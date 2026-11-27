@@ -7,7 +7,6 @@ import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
-import android.webkit.WebView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -44,6 +43,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Star
@@ -83,13 +83,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.audio.AudioSettingsState
 import com.example.audio.LocalAtelierAudio
+import com.example.audio.LocalAtelierVoice
 import com.example.audio.MusicTrackChoice
 import com.example.data.model.ThemeMode
 import com.example.data.model.UserProfile
@@ -141,6 +141,8 @@ fun PremiumSettingsAndShopScreen(
     val context = LocalContext.current
     val audio = LocalAtelierAudio.current
     val audioState by (audio?.settings?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(AudioSettingsState()) })
+    val voice = LocalAtelierVoice.current
+    val voiceEnabled by (voice?.voiceEnabled?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(true) })
     val notifState by AtelierNotificationManager.state.collectAsStateWithLifecycle()
     var pendingTestNotificationAfterPerm by remember { mutableStateOf(false) }
 
@@ -769,6 +771,28 @@ fun PremiumSettingsAndShopScreen(
                             )
                         }
 
+                        if (voice != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Filled.RecordVoiceOver, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column {
+                                        Text(strings.voiceLabel, style = MaterialTheme.typography.titleMedium)
+                                        Text(strings.voiceDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Switch(
+                                    checked = voiceEnabled,
+                                    onCheckedChange = { voice.setVoiceEnabled(it, langState.currentLanguage) },
+                                    modifier = Modifier.testTag("toggle_voice")
+                                )
+                            }
+                        }
+
                         Text(strings.chooseTrackLabel, style = MaterialTheme.typography.titleMedium)
                         MusicTrackChoice.entries.forEach { track ->
                             Row(
@@ -1131,21 +1155,36 @@ fun PremiumSettingsAndShopScreen(
                         }
                     }
                     HorizontalDivider()
-                    Spacer(modifier = Modifier.height(8.dp))
-                    AndroidView(
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                settings.javaScriptEnabled = false
-                                loadUrl(readerDoc.bundledAssetUrl)
-                            }
-                        },
-                        update = { webView ->
-                            webView.loadUrl(readerDoc.bundledAssetUrl)
-                        },
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(380.dp)
-                    )
+                            .verticalScroll(rememberScrollState())
+                            .testTag("policy_reader_content")
+                    ) {
+                        Text(
+                            text = readerDoc.shortDescription,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = GoldBurnished,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        readerDoc.paragraphs.forEach { paragraph ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = paragraph,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(12.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

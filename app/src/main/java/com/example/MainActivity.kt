@@ -79,7 +79,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.audio.AtelierAudioManager
+import com.example.audio.AtelierVoiceCoach
 import com.example.audio.LocalAtelierAudio
+import com.example.audio.LocalAtelierVoice
 import com.example.data.AtelierDataSource
 import com.example.data.firebase.GameRepository
 import com.example.data.local.LocalGameRepository
@@ -253,7 +255,9 @@ private fun AtelierAppSession(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val audioManager = remember(context) { AtelierAudioManager(context) }
+    val voiceCoach = remember(context) { AtelierVoiceCoach(context) }
     val audioSettings by audioManager.settings.collectAsStateWithLifecycle()
+    val isVoiceActive by voiceCoach.isVoiceActive.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -333,7 +337,12 @@ private fun AtelierAppSession(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             audioManager.release()
+            voiceCoach.release()
         }
+    }
+
+    LaunchedEffect(languageState.currentLanguage) {
+        voiceCoach.updateLanguage(languageState.currentLanguage)
     }
 
     LaunchedEffect(
@@ -352,13 +361,20 @@ private fun AtelierAppSession(
         audioManager.setDuckedForAd(rewardedAdState.isShowing)
     }
 
+    LaunchedEffect(isVoiceActive) {
+        audioManager.setVoiceDucking(isVoiceActive)
+    }
+
     LaunchedEffect(feedbackMessage) {
         val msg = feedbackMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearFeedback()
     }
 
-    CompositionLocalProvider(LocalAtelierAudio provides audioManager) {
+    CompositionLocalProvider(
+        LocalAtelierAudio provides audioManager,
+        LocalAtelierVoice provides voiceCoach
+    ) {
     AtelierTheme(
         themeMode = themeMode,
         seniorLargeText = seniorLargeText

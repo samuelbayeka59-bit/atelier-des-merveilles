@@ -241,7 +241,9 @@ data class AtelierStrings(
     val testNotificationBtn: String = "Send Test Notification Now",
     val testNotificationSentMsg: String = "Sample notification sent! Check your notification bar.",
     val notifPermissionRequiredMsg: String = "Allow notifications so the game can invite you to play.",
-    val ghostBossHint: String = "Spectral Labyrinth • Think ahead, 0 mistakes allowed!"
+    val ghostBossHint: String = "Spectral Labyrinth • Think ahead, 0 mistakes allowed!",
+    val voiceLabel: String = "Game Voice (Candy Style)",
+    val voiceDesc: String = "Male announcer voice (Good!, Sweet!, Magnificent!, Divine!)"
 )
 
 fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
@@ -492,7 +494,9 @@ private fun frenchStrings() = AtelierStrings(
     testNotificationBtn = "Tester une notification maintenant",
     testNotificationSentMsg = "Notification envoyée ! Regardez en haut de l'écran.",
     notifPermissionRequiredMsg = "Autorisez les notifications pour recevoir nos invitations à jouer.",
-    ghostBossHint = "Labyrinthe Spectral • 0 erreur tolérée !"
+    ghostBossHint = "Labyrinthe Spectral • 0 erreur tolérée !",
+    voiceLabel = "Voix du jeu (Style Candy)",
+    voiceDesc = "Voix d'homme (Good !, Génial !, Magnifique !, Divin !, Légendaire !)"
 )
 
 internal fun englishStrings() = AtelierStrings(

@@ -76,11 +76,13 @@ class AtelierAudioManager(context: Context) {
     private val buildSoundId: Int
     private val hintSoundId: Int
     private val errorSoundId: Int
+    private val fireworksSoundId: Int
 
     private var mediaPlayer: MediaPlayer? = null
     private var activeRawRes: Int? = null
     private var isPausedByLifecycle: Boolean = false
     private var isDuckedByAd: Boolean = false
+    private var isDuckedByVoice: Boolean = false
     private var lastContextLevel: Int? = null
     private var lastContextIsBoss: Boolean = false
 
@@ -104,6 +106,7 @@ class AtelierAudioManager(context: Context) {
         buildSoundId = soundPool.load(appContext, R.raw.sfx_build, 1)
         hintSoundId = soundPool.load(appContext, R.raw.sfx_hint, 1)
         errorSoundId = soundPool.load(appContext, R.raw.sfx_error, 1)
+        fireworksSoundId = soundPool.load(appContext, R.raw.sfx_fireworks, 1)
     }
 
     private fun readSystemVolumePercent(): Int {
@@ -237,6 +240,16 @@ class AtelierAudioManager(context: Context) {
         }
     }
 
+    fun setVoiceDucking(ducking: Boolean) {
+        if (isDuckedByVoice == ducking) return
+        isDuckedByVoice = ducking
+        val vol = currentMusicVolume()
+        runCatching { mediaPlayer?.setVolume(vol, vol) }
+    }
+
+    private fun currentMusicVolume(): Float =
+        if (isDuckedByVoice) MUSIC_VOLUME_DUCKED else MUSIC_VOLUME_NORMAL
+
     fun onAppPause() {
         isPausedByLifecycle = true
         runCatching {
@@ -285,7 +298,8 @@ class AtelierAudioManager(context: Context) {
                 setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                 afd.close()
                 isLooping = true
-                setVolume(0.80f, 0.80f)
+                val vol = currentMusicVolume()
+                setVolume(vol, vol)
                 prepare()
                 start()
             }
@@ -320,6 +334,7 @@ class AtelierAudioManager(context: Context) {
     fun playBuild() = playSfx(buildSoundId, 1.0f, 1.0f)
     fun playHint() = playSfx(hintSoundId, 0.95f, 1.0f)
     fun playError() = playSfx(errorSoundId, 0.92f, 1.0f)
+    fun playFireworks() = playSfx(fireworksSoundId, 1.0f, 1.0f)
 
     fun release() {
         releaseMediaPlayer()
@@ -331,5 +346,7 @@ class AtelierAudioManager(context: Context) {
         const val KEY_MUSIC_ENABLED = "music_enabled"
         const val KEY_SFX_ENABLED = "sfx_enabled"
         const val KEY_TRACK_CHOICE = "track_choice"
+        const val MUSIC_VOLUME_NORMAL = 0.52f
+        const val MUSIC_VOLUME_DUCKED = 0.14f
     }
 }

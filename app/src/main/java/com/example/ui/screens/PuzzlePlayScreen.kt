@@ -1,6 +1,13 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,14 +52,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -62,11 +72,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.audio.LocalAtelierAudio
+import com.example.audio.LocalAtelierVoice
+import com.example.audio.PraiseBanner
+import com.example.audio.PraiseCue
 import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
+import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
 import com.example.ui.components.PuzzleBoardCanvas
+import com.example.ui.components.VictoryCelebrationOverlay
 import com.example.ui.components.formatDurationMmSs
 import com.example.ui.theme.AmberStar
 import com.example.ui.theme.EmeraldBuilt
@@ -76,6 +92,7 @@ import com.example.ui.theme.RubyHeart
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.theme.WorldThemes
 import com.example.ui.viewmodel.PuzzleSessionState
+import kotlinx.coroutines.delay
 
 @Composable
 fun PuzzlePlayScreen(
@@ -96,19 +113,123 @@ fun PuzzlePlayScreen(
     BackHandler { onExit() }
 
     val audio = LocalAtelierAudio.current
+    val voice = LocalAtelierVoice.current
+    val langState = LocalAppLanguage.current
     val strings = LocalAtelierStrings.current
     var showTutorial by remember(session.level.levelNumber) {
         mutableStateOf(session.level.levelNumber == 1 && session.movesUsed == 0)
     }
+    var showVictoryDialog by remember(session.level.levelNumber, session.victorySummary == null) {
+        mutableStateOf(false)
+    }
+
+    val liveBanner by (voice?.liveBanner?.collectAsStateWithLifecycle()
+        ?: remember { mutableStateOf<PraiseBanner?>(null) })
+
+    DisposableEffect(session.level.levelNumber) {
+        voice?.clearBanner()
+        onDispose {
+            voice?.clearBanner()
+        }
+    }
+
+    val curPoweredTotal = session.cells.count { it.isPowered }
+    var prevMovesUsed by remember(session.level.levelNumber) { mutableIntStateOf(session.movesUsed) }
+    var prevSanctuaries by remember(session.level.levelNumber) { mutableIntStateOf(session.poweredSanctuaries) }
+    var prevCrystals by remember(session.level.levelNumber) { mutableIntStateOf(session.poweredCrystals) }
+    var prevPoweredTotal by remember(session.level.levelNumber) { mutableIntStateOf(curPoweredTotal) }
+    var comboStreak by remember(session.level.levelNumber) { mutableIntStateOf(0) }
+
+    LaunchedEffect(
+        session.level.levelNumber,
+        session.movesUsed,
+        session.poweredSanctuaries,
+        session.poweredCrystals,
+        curPoweredTotal,
+        session.victorySummary,
+        session.isOutOfMoves
+    ) {
+        val advanced = session.movesUsed > prevMovesUsed
+        val powerJump = curPoweredTotal - prevPoweredTotal
+        if (advanced && session.victorySummary == null && !session.isOutOfMoves) {
+            val madeProgress = session.poweredSanctuaries > prevSanctuaries ||
+                session.poweredCrystals > prevCrystals ||
+                powerJump >= 2
+            comboStreak = if (madeProgress) comboStreak + 1 else 0
+
+            when {
+                session.poweredSanctuaries > prevSanctuaries -> {
+                    val cue = when {
+                        session.poweredSanctuaries >= 4 || comboStreak >= 4 -> PraiseCue.DIVINE
+                        session.poweredSanctuaries == 3 || comboStreak == 3 -> PraiseCue.MAGNIFIQUE
+                        session.poweredSanctuaries == 2 -> PraiseCue.SWEET
+                        else -> PraiseCue.GOOD
+                    }
+                    audio?.playGain()
+                    voice?.triggerBannerAndSpeak(
+                        cue = cue,
+                        language = langState.currentLanguage,
+                        detailSubtitle = "${session.poweredSanctuaries}/${session.level.sanctuaryCount} ${strings.sanctuaries}"
+                    )
+                }
+                session.poweredCrystals > prevCrystals -> {
+                    audio?.playGain()
+                    val cue = if (comboStreak >= 3) PraiseCue.MAGNIFIQUE else PraiseCue.SWEET
+                    voice?.triggerBannerAndSpeak(
+                        cue = cue,
+                        language = langState.currentLanguage,
+                        detailSubtitle = "+60 ${strings.ptsUnit}"
+                    )
+                }
+                powerJump >= 3 -> {
+                    val cue = when {
+                        powerJump >= 9 -> PraiseCue.DIVINE
+                        powerJump >= 6 || comboStreak >= 3 -> PraiseCue.MAGNIFIQUE
+                        powerJump >= 4 -> PraiseCue.SWEET
+                        else -> PraiseCue.GOOD
+                    }
+                    voice?.triggerBannerAndSpeak(
+                        cue = cue,
+                        language = langState.currentLanguage
+                    )
+                }
+            }
+        }
+        prevMovesUsed = session.movesUsed
+        prevSanctuaries = session.poweredSanctuaries
+        prevCrystals = session.poweredCrystals
+        prevPoweredTotal = curPoweredTotal
+    }
 
     LaunchedEffect(session.victorySummary?.levelNumber) {
         val v = session.victorySummary ?: return@LaunchedEffect
+        showVictoryDialog = false
         audio?.playVictory(v.isBossLevel)
+        audio?.playFireworks()
+        val winCue = when {
+            v.isBossLevel -> PraiseCue.BOSS_CRUSHED
+            v.stars >= 3 -> PraiseCue.LEGENDARY
+            else -> PraiseCue.DIVINE
+        }
+        voice?.triggerBannerAndSpeak(
+            cue = winCue,
+            language = langState.currentLanguage,
+            bypassCooldown = true,
+            emitVisualBanner = false
+        )
+        delay(2600L)
+        showVictoryDialog = true
     }
 
     LaunchedEffect(session.isOutOfMoves) {
         if (session.isOutOfMoves && session.victorySummary == null) {
             audio?.playError()
+            voice?.triggerBannerAndSpeak(
+                cue = PraiseCue.ALMOST,
+                language = langState.currentLanguage,
+                bypassCooldown = true,
+                emitVisualBanner = false
+            )
         }
     }
 
@@ -121,18 +242,21 @@ fun PuzzlePlayScreen(
     val effectiveLives = profile.effectiveLives(nowMs)
     val nextLifeMs = profile.nextLifeRemainingMs(nowMs)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(worldTheme.screenBgTop, worldTheme.screenBgBottom)
+    val victory = session.victorySummary
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(worldTheme.screenBgTop, worldTheme.screenBgBottom)
+                    )
                 )
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
         // Header Row
         Row(
             modifier = Modifier
@@ -345,17 +469,79 @@ fun PuzzlePlayScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        PuzzleBoardCanvas(
-            gridSize = session.level.gridSize,
-            cells = session.cells,
-            hapticsEnabled = profile.hapticsEnabled,
-            lastHintedIndex = session.lastHintedIndex,
-            worldTheme = worldTheme,
-            onTileTap = { idx ->
-                audio?.playRotate()
-                onTapTile(idx)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            PuzzleBoardCanvas(
+                gridSize = session.level.gridSize,
+                cells = session.cells,
+                hapticsEnabled = profile.hapticsEnabled,
+                lastHintedIndex = session.lastHintedIndex,
+                worldTheme = worldTheme,
+                onTileTap = { idx ->
+                    audio?.playRotate()
+                    onTapTile(idx)
+                }
+            )
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = liveBanner != null && session.victorySummary == null,
+                enter = fadeIn() + scaleIn(
+                    initialScale = 0.62f,
+                    animationSpec = spring(
+                        dampingRatio = 0.50f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                ),
+                exit = fadeOut() + scaleOut(targetScale = 1.08f)
+            ) {
+                liveBanner?.let { banner ->
+                    val badgeColors = when (banner.cue) {
+                        PraiseCue.GOOD -> listOf(EmeraldBuilt, Color(0xFF0D9488))
+                        PraiseCue.SWEET -> listOf(Color(0xFFEC4899), Color(0xFF9333EA))
+                        PraiseCue.MAGNIFIQUE -> listOf(GoldBright, Color(0xFFD97706))
+                        PraiseCue.DIVINE, PraiseCue.LEGENDARY -> listOf(Color(0xFF7C3AED), Color(0xFFEC4899))
+                        PraiseCue.BOSS_CRUSHED -> listOf(RubyHeart, GoldBurnished)
+                        PraiseCue.WONDER_BUILT -> listOf(EmeraldBuilt, GoldBurnished)
+                        PraiseCue.ALMOST -> listOf(SapphireDeep, RubyHeart)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .shadow(14.dp, RoundedCornerShape(24.dp))
+                            .border(2.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
+                            .background(
+                                brush = Brush.horizontalGradient(badgeColors),
+                                shape = RoundedCornerShape(24.dp)
+                            )
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = banner.title,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                textAlign = TextAlign.Center
+                            )
+                            if (banner.subtitle.isNotBlank()) {
+                                Text(
+                                    text = banner.subtitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
             }
-        )
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -425,6 +611,14 @@ fun PuzzlePlayScreen(
                 Text("+4 (${profile.bonusMoves})", maxLines = 1)
             }
         }
+        }
+
+        // Full-screen glitter paillettes + multi-burst fireworks reveal while solved board shines!
+        VictoryCelebrationOverlay(
+            visible = victory != null,
+            isBoss = isBoss,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 
     if (showTutorial) {
@@ -454,8 +648,7 @@ fun PuzzlePlayScreen(
         )
     }
 
-    val victory = session.victorySummary
-    if (victory != null) {
+    if (victory != null && showVictoryDialog) {
         AlertDialog(
             onDismissRequest = {},
             icon = {

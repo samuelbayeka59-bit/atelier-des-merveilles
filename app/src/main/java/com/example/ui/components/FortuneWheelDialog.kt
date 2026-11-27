@@ -54,9 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.audio.LocalAtelierAudio
+import com.example.audio.LocalAtelierVoice
+import com.example.audio.PraiseCue
 import com.example.data.model.UserProfile
 import com.example.data.model.WheelRewardSpec
 import com.example.data.model.WorldCatalog
+import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
 import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
@@ -82,6 +85,8 @@ fun FortuneWheelDialog(
     val adsRemaining = (UserProfile.MAX_WHEEL_ADS_PER_DAY - adsUsedToday).coerceAtLeast(0)
 
     val audio = LocalAtelierAudio.current
+    val voice = LocalAtelierVoice.current
+    val langState = LocalAppLanguage.current
     val strings = LocalAtelierStrings.current
     var targetAngle by remember { mutableFloatStateOf(0f) }
 
@@ -110,8 +115,10 @@ fun FortuneWheelDialog(
         val won = wheelState.lastRewardWon ?: return@LaunchedEffect
         if (won.index >= 6) {
             audio?.playJackpot()
+            voice?.speakPraise(PraiseCue.LEGENDARY, langState.currentLanguage)
         } else {
             audio?.playGain()
+            voice?.speakPraise(PraiseCue.GOOD, langState.currentLanguage)
         }
     }
 

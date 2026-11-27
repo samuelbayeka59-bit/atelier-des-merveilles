@@ -109,41 +109,65 @@ class PuzzleEngineTest {
     }
 
     @Test
-    fun `world 1 stays accessible while worlds 2 to 100 and ghost bosses are strict`() {
+    fun `levels 1 to 2 onboard while levels 3 to 5000 and ghost bosses are strict labyrinths`() {
+        val lvl1 = PuzzleEngine.generateLevel(1)
+        assertEquals(5, lvl1.gridSize)
+        assertTrue(lvl1.maxMoves <= lvl1.parMoves + 1)
+
         val w1 = PuzzleEngine.generateLevel(10)
         assertEquals(1, w1.worldNumber)
-        assertEquals(5, w1.gridSize)
-        assertTrue(w1.maxMoves > w1.parMoves)
+        assertEquals(6, w1.gridSize)
+        assertEquals(w1.parMoves, w1.maxMoves)
+        assertEquals(0, w1.crystalCount)
 
         val w2 = PuzzleEngine.generateLevel(55)
         assertEquals(2, w2.worldNumber)
-        assertEquals(7, w2.gridSize)
-        assertTrue(w2.maxMoves <= w2.parMoves + 1)
+        assertEquals(8, w2.gridSize)
+        assertEquals(w2.parMoves, w2.maxMoves)
+        assertEquals(0, w2.crystalCount)
 
         val boss50 = PuzzleEngine.generateLevel(50)
         assertTrue(boss50.isBossLevel)
         assertEquals(8, boss50.gridSize)
         assertEquals(boss50.parMoves, boss50.maxMoves)
         assertEquals(0, boss50.crystalCount)
+        assertTrue("Boss 50 must require >= 24 exact moves", boss50.maxMoves >= 24)
     }
 
     @Test
-    fun `all 100 boss levels have strictly one unique winning path, zero empty cells, and exact moves`() {
-        for (bossLevelNum in 50..WorldCatalog.TOTAL_LEVELS step 50) {
-            val level = PuzzleEngine.generateLevel(bossLevelNum)
-            assertTrue(level.isBossLevel)
-            assertEquals(8, level.gridSize)
+    fun `all 100 boss levels and hard normal levels have unique paths, zero empty cells, low obstacles, and multi-branching forks`() {
+        val sampleHardLevels = (3..50).toList() + (51..WorldCatalog.TOTAL_LEVELS step 7).toList() + (50..WorldCatalog.TOTAL_LEVELS step 50).toList()
+        for (levelNum in sampleHardLevels.distinct()) {
+            val level = PuzzleEngine.generateLevel(levelNum)
             assertEquals(level.parMoves, level.maxMoves)
             assertEquals(0, level.crystalCount)
-            assertTrue("Boss $bossLevelNum should require at least 20 moves", level.maxMoves >= 20)
+            assertEquals(
+                "Level $levelNum must have 0 pre-lit sanctuaries at start",
+                0,
+                PuzzleEngine.countPoweredSanctuaries(level.initialCells)
+            )
 
             val emptyCount = level.initialCells.count { it.type == com.example.data.model.TileType.EMPTY }
-            assertEquals("Boss $bossLevelNum must have 0 empty cells", 0, emptyCount)
+            assertEquals("Level $levelNum must have 0 empty cells", 0, emptyCount)
+
+            val obstacleCount = level.initialCells.count { it.type == com.example.data.model.TileType.OBSTACLE }
+            assertTrue(
+                "Level $levelNum has too many obstacles ($obstacleCount) that would reveal the corridor",
+                obstacleCount <= if (level.gridSize >= 8) 20 else 15
+            )
+
+            if (level.isBossLevel) {
+                assertEquals(8, level.gridSize)
+                assertTrue("Boss $levelNum should require >= 24 exact moves", level.maxMoves >= 24)
+                val teeSolutionCount = level.initialCells.count {
+                    it.isPartOfSolution && it.type == com.example.data.model.TileType.TEE
+                }
+                assertTrue("Boss $levelNum must fork via TEE junctions (got $teeSolutionCount)", teeSolutionCount >= 2)
+            }
 
             // Adversarial uniqueness proof:
             // Upgrade EVERY non-obstacle cell (both solution and decoy pipes) to 4-way CROSS,
             // then remove each intermediate solution cell one by one and prove the puzzle becomes UNSOLVABLE.
-            // If no alternate path exists even when every pipe is a 4-way CROSS, strictly 1 path exists!
             val allCrossBoard = level.initialCells.map { cell ->
                 when (cell.type) {
                     com.example.data.model.TileType.SOURCE,
@@ -153,7 +177,7 @@ class PuzzleEngineTest {
                 }
             }
             assertTrue(
-                "Boss $bossLevelNum sanity check: all-CROSS board must be solved",
+                "Level $levelNum sanity check: all-CROSS board must be solved",
                 PuzzleEngine.isSolved(PuzzleEngine.evaluateConnectivity(level.gridSize, allCrossBoard))
             )
 
@@ -163,14 +187,14 @@ class PuzzleEngineTest {
                     c.type != com.example.data.model.TileType.SOURCE &&
                     c.type != com.example.data.model.TileType.SANCTUARY
             }
-            assertTrue("Boss $bossLevelNum must have substantial path", intermediateSolutionIndices.size >= 14)
+            assertTrue("Level $levelNum must have substantial path", intermediateSolutionIndices.size >= 8)
 
             for (cutIdx in intermediateSolutionIndices) {
                 val severedBoard = allCrossBoard.toMutableList()
                 severedBoard[cutIdx] = severedBoard[cutIdx].copy(type = com.example.data.model.TileType.EMPTY)
                 val evaluated = PuzzleEngine.evaluateConnectivity(level.gridSize, severedBoard)
                 assertFalse(
-                    "Boss $bossLevelNum has an alternate path bypassing solution tile index $cutIdx!",
+                    "Level $levelNum has an alternate path bypassing solution tile index $cutIdx!",
                     PuzzleEngine.isSolved(evaluated)
                 )
             }

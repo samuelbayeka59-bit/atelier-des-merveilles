@@ -50,8 +50,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.audio.LocalAtelierAudio
+import com.example.audio.LocalAtelierVoice
+import com.example.audio.PraiseCue
 import com.example.data.model.MonumentSpec
 import com.example.data.model.WorldCatalog
+import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
 import com.example.ui.components.WorldDioramaCanvas
 import com.example.ui.theme.EmeraldBuilt
@@ -67,6 +70,8 @@ fun BuilderWorkshopScreen(
     modifier: Modifier = Modifier
 ) {
     val audio = LocalAtelierAudio.current
+    val voice = LocalAtelierVoice.current
+    val langState = LocalAppLanguage.current
     val strings = LocalAtelierStrings.current
     val haptics = LocalHapticFeedback.current
     val currentWorldDefault = WorldCatalog.worldForLevel(state.profile.highestUnlockedLevel.toInt()).number
@@ -318,6 +323,7 @@ fun BuilderWorkshopScreen(
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
                                 audio?.playBuild()
+                                voice?.speakPraise(PraiseCue.WONDER_BUILT, langState.currentLanguage)
                                 onBuildMonument(spec)
                             },
                             enabled = canAfford,
