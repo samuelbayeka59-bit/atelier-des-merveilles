@@ -1,0 +1,684 @@
+package com.example
+
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.AccountBalance
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.audio.AtelierAudioManager
+import com.example.audio.LocalAtelierAudio
+import com.example.data.AtelierDataSource
+import com.example.data.firebase.GameRepository
+import com.example.data.local.LocalGameRepository
+import com.example.data.model.ThemeMode
+import com.example.data.network.ConnectivityObserver
+import com.example.i18n.AppLanguage
+import com.example.i18n.LanguageManager
+import com.example.i18n.LanguageState
+import com.example.i18n.LocalAppLanguage
+import com.example.i18n.LocalAtelierStrings
+import com.example.i18n.stringsForLanguage
+import com.example.notifications.AtelierNotificationManager
+import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.signOut
+import com.example.ui.components.AtelierTopHudBar
+import com.example.ui.components.FortuneWheelDialog
+import com.example.ui.components.LanguageSelectionDialog
+import com.example.ui.components.OutOfLivesDialog
+import com.example.ui.components.PseudoRegistrationDialog
+import com.example.ui.components.SimulatedAdBanner
+import com.example.ui.components.SimulatedRewardedAdOverlay
+import com.example.ui.screens.AtelierHomeScreen
+import com.example.ui.screens.BuilderWorkshopScreen
+import com.example.ui.screens.PremiumSettingsAndShopScreen
+import com.example.ui.screens.ProfileAndTrophiesScreen
+import com.example.ui.screens.PuzzlePlayScreen
+import com.example.ui.screens.WorldMapScreen
+import com.example.ui.theme.AtelierTheme
+import com.example.ui.viewmodel.AtelierDashboardState
+import com.example.ui.viewmodel.AtelierViewModel
+import com.example.ui.viewmodel.UiState
+import com.example.util.CommunityActions
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
+
+private data class NavTab(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            AppContent()
+        }
+    }
+}
+
+@Composable
+fun AppContent() {
+    val context = LocalContext.current
+    val languageManager = remember(context) { LanguageManager(context) }
+    val languageState by languageManager.state.collectAsStateWithLifecycle()
+    val atelierStrings = remember(languageState.currentLanguage) {
+        stringsForLanguage(languageState.currentLanguage)
+    }
+    val layoutDirection = if (languageState.currentLanguage.isRtl) {
+        LayoutDirection.Rtl
+    } else {
+        LayoutDirection.Ltr
+    }
+
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var showAuthScreen by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    CompositionLocalProvider(
+        LocalAppLanguage provides languageState,
+        LocalAtelierStrings provides atelierStrings,
+        LocalLayoutDirection provides layoutDirection
+    ) {
+        val user = currentUser
+        if (user == null && showAuthScreen) {
+            AtelierTheme {
+                AuthScreen(
+                    onPlayLocal = { showAuthScreen = false },
+                    onAuthSuccess = {
+                        showAuthScreen = false
+                        currentUser = Firebase.auth.currentUser
+                    }
+                )
+            }
+        } else {
+            val isCloudMode = user != null
+            val sessionId = user?.uid ?: "local_player"
+            val displayName = user?.displayName ?: user?.email?.substringBefore("@") ?: "Architecte"
+            key(sessionId) {
+                AtelierAppSession(
+                    currentUserId = sessionId,
+                    displayNameHint = displayName,
+                    isCloudMode = isCloudMode,
+                    languageState = languageState,
+                    onSelectLanguage = { lang, confirmed ->
+                        languageManager.selectLanguage(lang, markConfirmed = confirmed)
+                    },
+                    onConfirmLanguage = {
+                        languageManager.confirmCurrentLanguage()
+                    },
+                    onOpenAuthScreen = { showAuthScreen = true }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AtelierAppSession(
+    currentUserId: String,
+    displayNameHint: String?,
+    isCloudMode: Boolean,
+    languageState: LanguageState,
+    onSelectLanguage: (AppLanguage, Boolean) -> Unit,
+    onConfirmLanguage: () -> Unit,
+    onOpenAuthScreen: () -> Unit
+) {
+    val viewModel: AtelierViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY manquant"
+                }
+                val dataSource: AtelierDataSource = if (isCloudMode) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    GameRepository(FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    LocalGameRepository(app)
+                }
+                AtelierViewModel(
+                    dataSource = dataSource,
+                    connectivityObserver = ConnectivityObserver(app),
+                    currentUserId = currentUserId,
+                    displayNameHint = displayNameHint,
+                    isCloudMode = isCloudMode
+                )
+            }
+        }
+    )
+
+    val dashboardUiState by viewModel.dashboardState.collectAsStateWithLifecycle()
+    val isOnline by viewModel.isDeviceOnline.collectAsStateWithLifecycle()
+    val bannerTestMode by viewModel.bannerTestMode.collectAsStateWithLifecycle()
+    val shouldShowBannerAd by viewModel.shouldShowBannerAd.collectAsStateWithLifecycle()
+    val puzzleSession by viewModel.puzzleSession.collectAsStateWithLifecycle()
+    val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
+    val wheelState by viewModel.wheelState.collectAsStateWithLifecycle()
+    val outOfLivesLevel by viewModel.outOfLivesPromptLevel.collectAsStateWithLifecycle()
+    val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
+
+    val currentDash = (dashboardUiState as? UiState.Success)?.data
+    val themeMode = currentDash?.profile?.resolvedThemeMode ?: ThemeMode.DARK
+    val seniorLargeText = currentDash?.profile?.seniorLargeText ?: false
+
+    val strings = LocalAtelierStrings.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val audioManager = remember(context) { AtelierAudioManager(context) }
+    val audioSettings by audioManager.settings.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    var showLanguagePickerDialog by rememberSaveable { mutableStateOf(false) }
+
+    val appTabs = remember(strings) {
+        listOf(
+            NavTab("home", strings.tabHome, Icons.Filled.Home, Icons.Outlined.Home),
+            NavTab("worlds", strings.tabWorlds, Icons.Filled.Explore, Icons.Outlined.Explore),
+            NavTab("builder", strings.tabBuilder, Icons.Filled.AccountBalance, Icons.Outlined.AccountBalance),
+            NavTab("profile", strings.tabLeaderboard, Icons.Filled.EmojiEvents, Icons.Outlined.EmojiEvents),
+            NavTab("settings", strings.tabShop, Icons.Filled.Settings, Icons.Outlined.Settings)
+        )
+    }
+
+    val showToastFeedback: (String) -> Unit = { msg ->
+        scope.launch { snackbarHostState.showSnackbar(msg) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        AtelierNotificationManager.loadState(context)
+        val dash = (dashboardUiState as? UiState.Success)?.data
+        if (granted && dash != null) {
+            AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        AtelierNotificationManager.ensureChannels(context)
+        AtelierNotificationManager.loadState(context)
+    }
+
+    LaunchedEffect(
+        languageState.hasSelectedLanguage,
+        currentDash?.profile?.hasRegisteredPseudo
+    ) {
+        val dash = currentDash ?: return@LaunchedEffect
+        if (languageState.hasSelectedLanguage && dash.profile.hasRegisteredPseudo) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !AtelierNotificationManager.hasNotificationPermission(context)
+            ) {
+                val prefs = context.applicationContext.getSharedPreferences(
+                    "atelier_notification_prefs",
+                    Context.MODE_PRIVATE
+                )
+                if (!prefs.getBoolean("has_prompted_permission", false)) {
+                    prefs.edit().putBoolean("has_prompted_permission", true).apply()
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            } else {
+                AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, audioManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    audioManager.onAppPause()
+                    val dash = (dashboardUiState as? UiState.Success)?.data
+                    if (dash != null) {
+                        AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
+                    }
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    audioManager.onAppResume()
+                    AtelierNotificationManager.loadState(context)
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            audioManager.release()
+        }
+    }
+
+    LaunchedEffect(
+        puzzleSession?.level?.levelNumber,
+        puzzleSession?.level?.isBossLevel,
+        currentDestination?.route
+    ) {
+        audioManager.updateMusicContext(
+            activeLevel = puzzleSession?.level?.levelNumber,
+            isBossLevel = puzzleSession?.level?.isBossLevel == true,
+            activeTabRoute = currentDestination?.route
+        )
+    }
+
+    LaunchedEffect(rewardedAdState.isShowing) {
+        audioManager.setDuckedForAd(rewardedAdState.isShowing)
+    }
+
+    LaunchedEffect(feedbackMessage) {
+        val msg = feedbackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearFeedback()
+    }
+
+    CompositionLocalProvider(LocalAtelierAudio provides audioManager) {
+    AtelierTheme(
+        themeMode = themeMode,
+        seniorLargeText = seniorLargeText
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useNavRail = maxWidth >= 840.dp
+
+            Scaffold(
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                topBar = {
+                    if (currentDash != null) {
+                        AtelierTopHudBar(
+                            profile = currentDash.profile,
+                            nowMs = currentDash.nowMs,
+                            isOnline = isOnline,
+                            showBannerActive = shouldShowBannerAd,
+                            musicEnabled = audioSettings.musicEnabled,
+                            onToggleMusic = { audioManager.toggleMusicEnabled() },
+                            onWatchAdForLife = { viewModel.startRewardedAd() },
+                            modifier = Modifier.statusBarsPadding()
+                        )
+                    }
+                },
+                bottomBar = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                    ) {
+                        // Simulated banner ad stays active whenever connected
+                        SimulatedAdBanner(
+                            visible = shouldShowBannerAd,
+                            onBannerClick = {
+                                navController.navigate("settings") {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                        if (!useNavRail && puzzleSession == null) {
+                            NavigationBar(
+                                windowInsets = WindowInsets(0, 0, 0, 0)
+                            ) {
+                                appTabs.forEach { tab ->
+                                    val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = {
+                                            audioManager.playClick()
+                                            navController.navigate(tab.route) {
+                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                    saveState = true
+                                                }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        },
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = tab.label
+                                            )
+                                        },
+                                        label = { Text(tab.label, maxLines = 1) },
+                                        modifier = Modifier.testTag("nav_tab_${tab.route}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useNavRail && puzzleSession == null) {
+                        NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                            appTabs.forEach { tab ->
+                                val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
+                                NavigationRailItem(
+                                    selected = selected,
+                                    onClick = {
+                                        audioManager.playClick()
+                                        navController.navigate(tab.route) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    icon = {
+                                        Icon(
+                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                            contentDescription = tab.label
+                                        )
+                                    },
+                                    label = { Text(tab.label) }
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                    ) {
+                        when (val ui = dashboardUiState) {
+                            UiState.Loading -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        CircularProgressIndicator()
+                                        Text(
+                                            text = strings.appTitle,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.padding(top = 16.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            is UiState.Error -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(24.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text(
+                                            text = ui.message,
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Button(
+                                            onClick = {
+                                                signOut(credentialManager, scope)
+                                            },
+                                            modifier = Modifier.padding(top = 16.dp)
+                                        ) {
+                                            Text(strings.connectGoogleBtn)
+                                        }
+                                    }
+                                }
+                            }
+
+                            is UiState.Success -> {
+                                val dash: AtelierDashboardState = ui.data
+                                val activePuzzle = puzzleSession
+                                if (activePuzzle != null) {
+                                    PuzzlePlayScreen(
+                                        session = activePuzzle,
+                                        profile = dash.profile,
+                                        nowMs = dash.nowMs,
+                                        onTapTile = { idx -> viewModel.tapTile(idx) },
+                                        onUndo = { viewModel.undoLastMove() },
+                                        onHint = { viewModel.useHint() },
+                                        onBonusMove = { viewModel.useBonusMove() },
+                                        onRetry = { viewModel.retryCurrentLevel() },
+                                        onNextLevel = { nextLvl -> viewModel.requestStartLevel(nextLvl) },
+                                        onWatchAdForLife = { pendingLvl -> viewModel.startRewardedAd(pendingLvl) },
+                                        onOpenBuilder = {
+                                            viewModel.closePuzzleSession()
+                                            navController.navigate("builder") {
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                        onExit = { viewModel.closePuzzleSession() }
+                                    )
+                                } else {
+                                    NavHost(
+                                        navController = navController,
+                                        startDestination = "home"
+                                    ) {
+                                        composable("home") {
+                                            AtelierHomeScreen(
+                                                state = dash,
+                                                onPlayLevel = { lvl -> viewModel.requestStartLevel(lvl) },
+                                                onOpenWorlds = {
+                                                    navController.navigate("worlds") { launchSingleTop = true }
+                                                },
+                                                onOpenBuilder = {
+                                                    navController.navigate("builder") { launchSingleTop = true }
+                                                },
+                                                onOpenLeaderboard = {
+                                                    navController.navigate("profile") { launchSingleTop = true }
+                                                },
+                                                onOpenWheel = { viewModel.openFortuneWheel() },
+                                                onClaimDailyBonus = { viewModel.claimDailyBonus() },
+                                                onOpenLanguagePicker = { showLanguagePickerDialog = true },
+                                                onShareGame = {
+                                                    CommunityActions.shareGame(context, strings, showToastFeedback)
+                                                },
+                                                onRatePlayStore = {
+                                                    CommunityActions.openPlayStoreReview(context, strings, showToastFeedback)
+                                                }
+                                            )
+                                        }
+                                        composable("worlds") {
+                                            WorldMapScreen(
+                                                state = dash,
+                                                onSelectLevel = { lvl -> viewModel.requestStartLevel(lvl) }
+                                            )
+                                        }
+                                        composable("builder") {
+                                            BuilderWorkshopScreen(
+                                                state = dash,
+                                                onBuildMonument = { spec -> viewModel.buildOrUpgradeMonument(spec) }
+                                            )
+                                        }
+                                        composable("profile") {
+                                            ProfileAndTrophiesScreen(
+                                                state = dash,
+                                                isCloudMode = isCloudMode,
+                                                onRenamePseudo = { newName -> viewModel.registerPseudo(newName) },
+                                                onSignOut = {
+                                                    signOut(credentialManager, scope)
+                                                },
+                                                onConnectGoogle = onOpenAuthScreen
+                                            )
+                                        }
+                                        composable("settings") {
+                                            PremiumSettingsAndShopScreen(
+                                                state = dash,
+                                                isDeviceOnline = isOnline,
+                                                bannerTestMode = bannerTestMode,
+                                                onChangeBannerTestMode = { mode -> viewModel.setBannerTestMode(mode) },
+                                                onTestRewardedAd = { viewModel.startRewardedAd() },
+                                                onOpenWheel = { viewModel.openFortuneWheel() },
+                                                onActivateUnlimitedPass = { durationMs, label ->
+                                                    viewModel.activateTestUnlimitedPass(durationMs, label)
+                                                },
+                                                onPurchaseItem = { cost, lives, hints, moves, label ->
+                                                    viewModel.purchaseShopItem(cost, lives, hints, moves, label)
+                                                },
+                                                onUpdatePreferences = { large, haptics, theme ->
+                                                    viewModel.updatePreferences(large, haptics, theme)
+                                                },
+                                                onShowFeedback = showToastFeedback,
+                                                onOpenLanguagePicker = { showLanguagePickerDialog = true },
+                                                onShareGame = {
+                                                    CommunityActions.shareGame(context, strings, showToastFeedback)
+                                                },
+                                                onRatePlayStore = {
+                                                    CommunityActions.openPlayStoreReview(context, strings, showToastFeedback)
+                                                },
+                                                onSendEmailFeedback = {
+                                                    CommunityActions.sendFeedbackEmail(context, strings, showToastFeedback)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!languageState.hasSelectedLanguage || showLanguagePickerDialog) {
+                LanguageSelectionDialog(
+                    currentLanguage = languageState.currentLanguage,
+                    isDismissible = languageState.hasSelectedLanguage,
+                    onSelectLanguage = { lang ->
+                        onSelectLanguage(lang, languageState.hasSelectedLanguage)
+                    },
+                    onConfirm = {
+                        onConfirmLanguage()
+                        showLanguagePickerDialog = false
+                    },
+                    onDismiss = {
+                        if (languageState.hasSelectedLanguage) {
+                            showLanguagePickerDialog = false
+                        }
+                    }
+                )
+            }
+
+            if (currentDash != null && languageState.hasSelectedLanguage && !currentDash.profile.hasRegisteredPseudo) {
+                PseudoRegistrationDialog(
+                    initialName = currentDash.profile.displayName,
+                    isDismissible = false,
+                    onConfirmPseudo = { pseudo -> viewModel.registerPseudo(pseudo) }
+                )
+            }
+
+            if (currentDash != null) {
+                FortuneWheelDialog(
+                    wheelState = wheelState,
+                    profile = currentDash.profile,
+                    onSpinClick = { viewModel.triggerWheelSpin() },
+                    onDismiss = { viewModel.closeFortuneWheel() }
+                )
+            }
+
+            if (outOfLivesLevel != null) {
+                OutOfLivesDialog(
+                    nextLifeRemainingMs = currentDash?.profile?.nextLifeRemainingMs(currentDash.nowMs) ?: 0L,
+                    onWatchAd = { viewModel.startRewardedAd(outOfLivesLevel) },
+                    onOpenShop = {
+                        viewModel.dismissOutOfLivesPrompt()
+                        viewModel.closePuzzleSession()
+                        navController.navigate("settings") { launchSingleTop = true }
+                    },
+                    onDismiss = { viewModel.dismissOutOfLivesPrompt() }
+                )
+            }
+
+            SimulatedRewardedAdOverlay(
+                adState = rewardedAdState,
+                onClaimReward = { viewModel.claimRewardedAdReward() },
+                onCancel = { viewModel.cancelRewardedAd() }
+            )
+        }
+    }
+    }
+}

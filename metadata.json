@@ -1,0 +1,6 @@
+{
+  "name": "Atelier des Merveilles",
+  "description": "Jeu de réflexion et de construction architecturale à travers de nombreux lieux et niveaux.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

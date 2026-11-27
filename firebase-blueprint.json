@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player progress, points, lives, auto-recharge timestamps, wheel spins, boosters, and accessibility preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID." },
+        "displayName": { "type": "string", "description": "Player display name / pseudo." },
+        "hasRegisteredPseudo": { "type": "boolean", "description": "Whether player confirmed their architect nickname." },
+        "points": { "type": "integer", "description": "Current spendable architectural points." },
+        "totalPointsEarned": { "type": "integer", "description": "Lifetime points earned for rank calculation." },
+        "lives": { "type": "integer", "description": "Remaining lives (0 to 5)." },
+        "lastLifeUpdateMs": { "type": "integer", "description": "Epoch ms of last life loss or recharge." },
+        "unlimitedLivesUntilMs": { "type": "integer", "description": "Epoch ms when 24h unlimited lives pass expires." },
+        "hints": { "type": "integer", "description": "Available hint tokens." },
+        "bonusMoves": { "type": "integer", "description": "Available extra-move tokens." },
+        "highestUnlockedLevel": { "type": "integer", "description": "Highest unlocked puzzle level (1 to 5000)." },
+        "levelsCompletedCount": { "type": "integer", "description": "Count of completed levels (0 to 5000)." },
+        "totalStars": { "type": "integer", "description": "Total stars earned across levels (0 to 15000)." },
+        "monumentsBuiltCount": { "type": "integer", "description": "Count of constructed monuments." },
+        "adsWatchedCount": { "type": "integer", "description": "Total simulated rewarded ads watched." },
+        "dailyBonusCount": { "type": "integer", "description": "Count of daily bonus chests claimed." },
+        "lastDailyClaimDay": { "type": "integer", "description": "Epoch day of last daily bonus claim." },
+        "wheelLastDay": { "type": "integer", "description": "Epoch day of last wheel ad tracking." },
+        "wheelFreeUsedDay": { "type": "integer", "description": "Epoch day when daily free wheel spin was used." },
+        "wheelExtraAdsToday": { "type": "integer", "description": "Rewarded ad spins used today (0 to 5)." },
+        "seniorLargeText": { "type": "boolean", "description": "Large readable typography preference." },
+        "hapticsEnabled": { "type": "boolean", "description": "Tactile haptic feedback preference." },
+        "themeMode": { "type": "string", "enum": ["AUTO", "LIGHT", "DARK"], "description": "Visual theme mode." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "hasRegisteredPseudo",
+        "points",
+        "totalPointsEarned",
+        "lives",
+        "lastLifeUpdateMs",
+        "unlimitedLivesUntilMs",
+        "hints",
+        "bonusMoves",
+        "highestUnlockedLevel",
+        "levelsCompletedCount",
+        "totalStars",
+        "monumentsBuiltCount",
+        "adsWatchedCount",
+        "dailyBonusCount",
+        "lastDailyClaimDay",
+        "wheelLastDay",
+        "wheelFreeUsedDay",
+        "wheelExtraAdsToday",
+        "seniorLargeText",
+        "hapticsEnabled",
+        "themeMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LevelProgress": {
+      "title": "LevelProgress",
+      "description": "Completion record, best score, and star rating for a puzzle level (1 to 5000).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID." },
+        "levelNumber": { "type": "integer", "description": "Level number (1 to 5000)." },
+        "worldNumber": { "type": "integer", "description": "World index (1 to 100)." },
+        "stars": { "type": "integer", "description": "Stars earned (0 to 3)." },
+        "bestScore": { "type": "integer", "description": "Best score achieved on this level." },
+        "bestMovesUsed": { "type": "integer", "description": "Minimum moves used to complete level." },
+        "completed": { "type": "boolean", "description": "Whether the level has been completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": [
+        "userId",
+        "levelNumber",
+        "worldNumber",
+        "stars",
+        "bestScore",
+        "bestMovesUsed",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BuiltMonument": {
+      "title": "BuiltMonument",
+      "description": "Architectural monument constructed or upgraded across the 100 worlds.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID." },
+        "monumentId": { "type": "string", "description": "Identifier of the monument." },
+        "worldNumber": { "type": "integer", "description": "World index (1 to 100)." },
+        "tier": { "type": "integer", "description": "Construction tier (1 to 3)." },
+        "pointsInvested": { "type": "integer", "description": "Total points invested in this monument." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": [
+        "userId",
+        "monumentId",
+        "worldNumber",
+        "tier",
+        "pointsInvested",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public architect ranking summary for the world leaderboard.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID." },
+        "displayName": { "type": "string", "description": "Player public architect pseudo." },
+        "totalPointsEarned": { "type": "integer", "description": "Lifetime points used for ranking." },
+        "highestUnlockedLevel": { "type": "integer", "description": "Highest level reached (1 to 5000)." },
+        "levelsCompletedCount": { "type": "integer", "description": "Completed levels count." },
+        "totalStars": { "type": "integer", "description": "Total stars earned." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "totalPointsEarned",
+        "highestUnlockedLevel",
+        "levelsCompletedCount",
+        "totalStars",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Player profile and game economy state."
+    },
+    "/users/{userId}/level_progress/{levelDocId}": {
+      "schema": { "$ref": "#/entities/LevelProgress" },
+      "description": "Per-level completion and star records."
+    },
+    "/users/{userId}/built_monuments/{monumentDocId}": {
+      "schema": { "$ref": "#/entities/BuiltMonument" },
+      "description": "Constructed monuments across all worlds."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Global architect leaderboard entries."
+    }
+  }
+}

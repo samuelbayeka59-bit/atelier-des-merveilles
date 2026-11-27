@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Atelier des Merveilles</string>
+    <string name="tagline">Réflexion &amp; Architecture</string>
+    <string name="sign_in_google">Continuer avec Google</string>
+    <string name="sign_out">Se déconnecter</string>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_worlds">Lieux</string>
+    <string name="nav_builder">Construire</string>
+    <string name="nav_profile">Palmarès</string>
+    <string name="nav_settings">Options</string>
+    <string name="ad_banner_badge">PUB TEST</string>
+    <string name="ad_rewarded_title">Publicité Sponsorisée (Test 10s)</string>
+    <string name="ad_rewarded_claim">Réclamer +1 Vie</string>
+</resources>

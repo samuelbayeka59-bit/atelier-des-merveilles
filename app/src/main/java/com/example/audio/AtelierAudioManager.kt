@@ -1,0 +1,335 @@
+package com.example.audio
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.SoundPool
+import androidx.annotation.RawRes
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.example.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class MusicTrackChoice(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    @RawRes val rawRes: Int?
+) {
+    AUTO("AUTO", "Automatique (Variée selon les Mondes)", "Change entre l'Atelier, les 4 régions et les Boss", null),
+    ATELIER_ROYAL("ATELIER_ROYAL", "Atelier Royal", "Harpe & célesta apaisants", R.raw.music_atelier_royal),
+    SYRACUSE_DAWN("SYRACUSE_DAWN", "Aube de Syracuse", "Marimba méditerranéen (Mondes 1-25)", R.raw.music_syracuse_dawn),
+    BABYLONE_GARDENS("BABYLONE_GARDENS", "Jardins de Babylone", "Mélodie exotique suspendue (Mondes 26-50)", R.raw.music_babylone_gardens),
+    CITES_DOR("CITES_DOR", "Cités d'Or", "Célesta lumineux & rythme enjoué (Mondes 51-75)", R.raw.music_cites_dor),
+    SOMMETS_CELESTES("SOMMETS_CELESTES", "Sommets Célestes", "Cloches cristallines & hauteurs (Mondes 76-100)", R.raw.music_sommets_celestes),
+    BOSS_CITADELLE("BOSS_CITADELLE", "Citadelle du Boss", "Thème héroïque et intense", R.raw.music_boss_citadelle);
+
+    companion object {
+        fun fromId(raw: String?): MusicTrackChoice =
+            entries.firstOrNull { it.id == raw } ?: AUTO
+
+        val playableTracks: List<MusicTrackChoice> =
+            entries.filter { it.rawRes != null }
+    }
+}
+
+data class AudioSettingsState(
+    val musicEnabled: Boolean = true,
+    val sfxEnabled: Boolean = true,
+    val selectedTrackChoice: MusicTrackChoice = MusicTrackChoice.AUTO,
+    val currentlyPlayingTrack: MusicTrackChoice = MusicTrackChoice.ATELIER_ROYAL,
+    val systemVolumePercent: Int = 100,
+    val isMediaPlaying: Boolean = false
+)
+
+val LocalAtelierAudio = staticCompositionLocalOf<AtelierAudioManager?> { null }
+
+class AtelierAudioManager(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val systemAudioManager =
+        appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    private val _settings = MutableStateFlow(
+        AudioSettingsState(
+            musicEnabled = prefs.getBoolean(KEY_MUSIC_ENABLED, true),
+            sfxEnabled = prefs.getBoolean(KEY_SFX_ENABLED, true),
+            selectedTrackChoice = MusicTrackChoice.fromId(prefs.getString(KEY_TRACK_CHOICE, MusicTrackChoice.AUTO.id)),
+            currentlyPlayingTrack = MusicTrackChoice.ATELIER_ROYAL,
+            systemVolumePercent = readSystemVolumePercent(),
+            isMediaPlaying = false
+        )
+    )
+    val settings: StateFlow<AudioSettingsState> = _settings.asStateFlow()
+
+    private val soundPool: SoundPool
+    private val clickSoundId: Int
+    private val rotateSoundId: Int
+    private val gainSoundId: Int
+    private val victorySoundId: Int
+    private val bossVictorySoundId: Int
+    private val wheelTickSoundId: Int
+    private val jackpotSoundId: Int
+    private val buildSoundId: Int
+    private val hintSoundId: Int
+    private val errorSoundId: Int
+
+    private var mediaPlayer: MediaPlayer? = null
+    private var activeRawRes: Int? = null
+    private var isPausedByLifecycle: Boolean = false
+    private var isDuckedByAd: Boolean = false
+    private var lastContextLevel: Int? = null
+    private var lastContextIsBoss: Boolean = false
+
+    init {
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        soundPool = SoundPool.Builder()
+            .setMaxStreams(10)
+            .setAudioAttributes(attrs)
+            .build()
+
+        clickSoundId = soundPool.load(appContext, R.raw.sfx_click, 1)
+        rotateSoundId = soundPool.load(appContext, R.raw.sfx_rotate, 1)
+        gainSoundId = soundPool.load(appContext, R.raw.sfx_gain, 1)
+        victorySoundId = soundPool.load(appContext, R.raw.sfx_victory, 1)
+        bossVictorySoundId = soundPool.load(appContext, R.raw.sfx_boss_victory, 1)
+        wheelTickSoundId = soundPool.load(appContext, R.raw.sfx_wheel_tick, 1)
+        jackpotSoundId = soundPool.load(appContext, R.raw.sfx_jackpot, 1)
+        buildSoundId = soundPool.load(appContext, R.raw.sfx_build, 1)
+        hintSoundId = soundPool.load(appContext, R.raw.sfx_hint, 1)
+        errorSoundId = soundPool.load(appContext, R.raw.sfx_error, 1)
+    }
+
+    private fun readSystemVolumePercent(): Int {
+        val am = systemAudioManager ?: return 100
+        val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return ((current * 100f) / max).toInt().coerceIn(0, 100)
+    }
+
+    fun refreshSystemStatus() {
+        val vol = readSystemVolumePercent()
+        val playing = runCatching { mediaPlayer?.isPlaying == true }.getOrDefault(false)
+        _settings.value = _settings.value.copy(
+            systemVolumePercent = vol,
+            isMediaPlaying = playing
+        )
+    }
+
+    fun raiseDeviceVolumeAndTestGain() {
+        val am = systemAudioManager
+        if (am != null) {
+            runCatching {
+                val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val target = ((max * 7) / 10).coerceAtLeast(1)
+                if (current < target) {
+                    am.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI)
+                } else {
+                    am.adjustStreamVolume(
+                        AudioManager.STREAM_MUSIC,
+                        AudioManager.ADJUST_SAME,
+                        AudioManager.FLAG_SHOW_UI
+                    )
+                }
+            }
+        }
+        setMusicEnabled(true)
+        setSfxEnabled(true)
+        playGain()
+        refreshSystemStatus()
+    }
+
+    fun updateMusicContext(activeLevel: Int?, isBossLevel: Boolean, activeTabRoute: String?) {
+        lastContextLevel = activeLevel
+        lastContextIsBoss = isBossLevel
+
+        val choice = _settings.value.selectedTrackChoice
+        val resolved = if (choice != MusicTrackChoice.AUTO) {
+            choice
+        } else {
+            resolveAutoTrack(activeLevel, isBossLevel, activeTabRoute)
+        }
+
+        _settings.value = _settings.value.copy(
+            currentlyPlayingTrack = resolved,
+            systemVolumePercent = readSystemVolumePercent()
+        )
+        syncMediaPlayer(resolved)
+    }
+
+    private fun resolveAutoTrack(activeLevel: Int?, isBossLevel: Boolean, activeTabRoute: String?): MusicTrackChoice {
+        if (activeLevel != null) {
+            if (isBossLevel) return MusicTrackChoice.BOSS_CITADELLE
+            val world = ((activeLevel - 1) / 50) + 1
+            return when {
+                world <= 25 -> MusicTrackChoice.SYRACUSE_DAWN
+                world <= 50 -> MusicTrackChoice.BABYLONE_GARDENS
+                world <= 75 -> MusicTrackChoice.CITES_DOR
+                else -> MusicTrackChoice.SOMMETS_CELESTES
+            }
+        }
+        return when (activeTabRoute) {
+            "worlds" -> MusicTrackChoice.SYRACUSE_DAWN
+            "builder" -> MusicTrackChoice.BABYLONE_GARDENS
+            "profile" -> MusicTrackChoice.CITES_DOR
+            else -> MusicTrackChoice.ATELIER_ROYAL
+        }
+    }
+
+    fun setMusicEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MUSIC_ENABLED, enabled).apply()
+        _settings.value = _settings.value.copy(musicEnabled = enabled)
+        if (!enabled) {
+            runCatching { mediaPlayer?.pause() }
+            refreshSystemStatus()
+        } else {
+            syncMediaPlayer(_settings.value.currentlyPlayingTrack)
+        }
+    }
+
+    fun toggleMusicEnabled() {
+        playClick()
+        setMusicEnabled(!_settings.value.musicEnabled)
+    }
+
+    fun setSfxEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SFX_ENABLED, enabled).apply()
+        _settings.value = _settings.value.copy(sfxEnabled = enabled)
+        if (enabled) playClick()
+    }
+
+    fun selectMusicTrack(choice: MusicTrackChoice) {
+        playClick()
+        prefs.edit().putString(KEY_TRACK_CHOICE, choice.id).apply()
+        val resolved = if (choice == MusicTrackChoice.AUTO) {
+            resolveAutoTrack(lastContextLevel, lastContextIsBoss, null)
+        } else {
+            choice
+        }
+        _settings.value = _settings.value.copy(
+            selectedTrackChoice = choice,
+            currentlyPlayingTrack = resolved
+        )
+        syncMediaPlayer(resolved)
+    }
+
+    fun nextMusicTrack() {
+        val list = MusicTrackChoice.playableTracks
+        val currentIdx = list.indexOf(_settings.value.currentlyPlayingTrack)
+        val next = list[(currentIdx + 1) % list.size]
+        selectMusicTrack(next)
+    }
+
+    fun setDuckedForAd(ducked: Boolean) {
+        isDuckedByAd = ducked
+        if (ducked) {
+            runCatching { mediaPlayer?.pause() }
+            refreshSystemStatus()
+        } else if (!isPausedByLifecycle && _settings.value.musicEnabled) {
+            syncMediaPlayer(_settings.value.currentlyPlayingTrack)
+        }
+    }
+
+    fun onAppPause() {
+        isPausedByLifecycle = true
+        runCatching {
+            if (mediaPlayer?.isPlaying == true) {
+                mediaPlayer?.pause()
+            }
+        }
+        refreshSystemStatus()
+    }
+
+    fun onAppResume() {
+        isPausedByLifecycle = false
+        if (!isDuckedByAd && _settings.value.musicEnabled) {
+            syncMediaPlayer(_settings.value.currentlyPlayingTrack)
+        } else {
+            refreshSystemStatus()
+        }
+    }
+
+    private fun syncMediaPlayer(track: MusicTrackChoice) {
+        val rawRes = track.rawRes ?: R.raw.music_atelier_royal
+        if (!_settings.value.musicEnabled || isPausedByLifecycle || isDuckedByAd) {
+            refreshSystemStatus()
+            return
+        }
+        if (activeRawRes == rawRes && mediaPlayer != null) {
+            runCatching {
+                if (mediaPlayer?.isPlaying == false) {
+                    mediaPlayer?.start()
+                }
+            }
+            refreshSystemStatus()
+            return
+        }
+
+        releaseMediaPlayer()
+        runCatching {
+            val afd = appContext.resources.openRawResourceFd(rawRes)
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                isLooping = true
+                setVolume(0.80f, 0.80f)
+                prepare()
+                start()
+            }
+            mediaPlayer = mp
+            activeRawRes = rawRes
+        }
+        refreshSystemStatus()
+    }
+
+    private fun releaseMediaPlayer() {
+        runCatching {
+            mediaPlayer?.stop()
+            mediaPlayer?.release()
+        }
+        mediaPlayer = null
+        activeRawRes = null
+    }
+
+    private fun playSfx(soundId: Int, volume: Float = 0.95f, rate: Float = 1.0f) {
+        if (!_settings.value.sfxEnabled) return
+        runCatching {
+            soundPool.play(soundId, volume, volume, 1, 0, rate)
+        }
+    }
+
+    fun playClick() = playSfx(clickSoundId, 0.88f, 1.0f)
+    fun playRotate() = playSfx(rotateSoundId, 0.94f, 1.0f)
+    fun playGain() = playSfx(gainSoundId, 1.0f, 1.0f)
+    fun playVictory(isBoss: Boolean) = playSfx(if (isBoss) bossVictorySoundId else victorySoundId, 1.0f, 1.0f)
+    fun playWheelTick() = playSfx(wheelTickSoundId, 0.86f, 1.0f)
+    fun playJackpot() = playSfx(jackpotSoundId, 1.0f, 1.0f)
+    fun playBuild() = playSfx(buildSoundId, 1.0f, 1.0f)
+    fun playHint() = playSfx(hintSoundId, 0.95f, 1.0f)
+    fun playError() = playSfx(errorSoundId, 0.92f, 1.0f)
+
+    fun release() {
+        releaseMediaPlayer()
+        runCatching { soundPool.release() }
+    }
+
+    private companion object {
+        const val PREFS_NAME = "atelier_audio_prefs"
+        const val KEY_MUSIC_ENABLED = "music_enabled"
+        const val KEY_SFX_ENABLED = "sfx_enabled"
+        const val KEY_TRACK_CHOICE = "track_choice"
+    }
+}
