@@ -22,6 +22,7 @@ data class PolicyDocumentSpec(
 object GamePolicies {
 
     const val CONTACT_EMAIL = "samuelbayeka59@gmail.com"
+    const val DEFAULT_SITE_BASE_URL = "https://samuelbayeka59-bit.github.io/atelier-des-merveilles"
     private const val PREFS_NAME = "atelier_policies_prefs"
     private const val KEY_CUSTOM_BASE_URL = "custom_base_url"
 
@@ -75,32 +76,15 @@ object GamePolicies {
         )
     )
 
-    fun getCustomBaseUrl(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_CUSTOM_BASE_URL, "")?.trim().orEmpty()
-    }
+    fun getCustomBaseUrl(context: Context): String = DEFAULT_SITE_BASE_URL
 
-    fun saveCustomBaseUrl(context: Context, rawUrl: String): String {
-        val cleaned = rawUrl.trim().trimEnd('/')
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_CUSTOM_BASE_URL, cleaned).apply()
-        return cleaned
-    }
-
-    fun resolvedExternalUrl(context: Context, doc: PolicyDocumentSpec): String? {
-        val base = getCustomBaseUrl(context)
-        if (!base.startsWith("https://") && !base.startsWith("http://")) return null
-        return if (base.endsWith(".html", ignoreCase = true)) {
-            base
-        } else {
-            "$base/${doc.fileName}"
-        }
-    }
+    fun resolvedExternalUrl(context: Context, doc: PolicyDocumentSpec): String =
+        "$DEFAULT_SITE_BASE_URL/${doc.fileName}"
 
     fun exportPoliciesPdf(context: Context): File {
         val dir = File(context.cacheDir, "policies").apply { mkdirs() }
         val outFile = File(dir, "Politiques_Atelier_des_Merveilles.pdf")
-        val baseUrl = getCustomBaseUrl(context)
+        val baseUrl = DEFAULT_SITE_BASE_URL
 
         val pdf = PdfDocument()
         val pageWidth = 595

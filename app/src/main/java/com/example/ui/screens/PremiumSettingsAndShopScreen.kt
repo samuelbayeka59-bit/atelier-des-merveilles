@@ -61,7 +61,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -171,10 +170,6 @@ fun PremiumSettingsAndShopScreen(
     var pendingPassLabel by remember { mutableStateOf("") }
     var activePolicyReader by remember { mutableStateOf<PolicyDocumentSpec?>(null) }
     var activePdfPreviewFile by remember { mutableStateOf<File?>(null) }
-    var savedBaseUrl by remember { mutableStateOf(GamePolicies.getCustomBaseUrl(context)) }
-    var urlInput by remember(savedBaseUrl) { mutableStateOf(savedBaseUrl) }
-    var savedShareUrl by remember { mutableStateOf(CommunityActions.getCustomShareUrl(context)) }
-    var shareUrlInput by remember(savedShareUrl) { mutableStateOf(savedShareUrl) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -325,63 +320,18 @@ fun PremiumSettingsAndShopScreen(
                         Text(strings.sendFeedbackEmailBtn)
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    OutlinedButton(
+                        onClick = {
+                            audio?.playClick()
+                            CommunityActions.copyShareLink(context, strings, onShowFeedback)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_copy_share_url_button")
                     ) {
-                        OutlinedTextField(
-                            value = shareUrlInput,
-                            onValueChange = { shareUrlInput = it },
-                            label = { Text(strings.customShareUrlLabel) },
-                            placeholder = { Text("https://sites.google.com/view/...") },
-                            singleLine = true,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_share_url_input")
-                        )
-                        Button(
-                            onClick = {
-                                CommunityActions.saveCustomShareUrl(context, shareUrlInput)
-                                    .onSuccess { normalized ->
-                                        savedShareUrl = normalized
-                                        shareUrlInput = normalized
-                                        onShowFeedback(strings.customShareUrlSavedMsg)
-                                    }
-                                    .onFailure {
-                                        onShowFeedback(strings.invalidUrlMsg)
-                                    }
-                            },
-                            modifier = Modifier
-                                .height(52.dp)
-                                .testTag("settings_save_share_url_button")
-                        ) {
-                            Text(strings.okReady)
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = CommunityActions.resolvedShareUrl(context),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(
-                            onClick = {
-                                audio?.playClick()
-                                CommunityActions.copyShareLink(context, strings, onShowFeedback)
-                            },
-                            modifier = Modifier.testTag("settings_copy_share_url_button")
-                        ) {
-                            Text(strings.copyLinkBtn)
-                        }
+                        Text(strings.copyLinkBtn)
                     }
                 }
             }
@@ -615,30 +565,6 @@ fun PremiumSettingsAndShopScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = urlInput,
-                            onValueChange = { urlInput = it },
-                            label = { Text("URL HTTPS") },
-                            placeholder = { Text("https://votre-site.com") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Button(
-                            onClick = {
-                                savedBaseUrl = GamePolicies.saveCustomBaseUrl(context, urlInput)
-                                onShowFeedback(strings.okReady)
-                            },
-                            modifier = Modifier.height(52.dp)
-                        ) {
-                            Text("OK")
-                        }
-                    }
 
                     GamePolicies.documents.forEach { doc ->
                         val externalUrl = GamePolicies.resolvedExternalUrl(context, doc)

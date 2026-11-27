@@ -11,57 +11,9 @@ import com.example.i18n.AtelierStrings
 object CommunityActions {
 
     private const val SUPPORT_EMAIL = "samuelbayeka59@gmail.com"
-    private const val PREFS_NAME = "atelier_community_prefs"
-    private const val KEY_CUSTOM_SHARE_URL = "custom_share_url"
+    const val DEFAULT_SITE_URL = "https://samuelbayeka59-bit.github.io/atelier-des-merveilles"
 
-    fun isValidWebUrl(raw: String): Boolean {
-        val trimmed = raw.trim()
-        if (!trimmed.startsWith("https://", ignoreCase = true) &&
-            !trimmed.startsWith("http://", ignoreCase = true)
-        ) {
-            return false
-        }
-        return Patterns.WEB_URL.matcher(trimmed).matches()
-    }
-
-    fun getCustomShareUrl(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getString(KEY_CUSTOM_SHARE_URL, "")?.trim().orEmpty()
-    }
-
-    fun saveCustomShareUrl(context: Context, rawUrl: String): Result<String> {
-        val cleaned = rawUrl.trim().trimEnd('/')
-        if (cleaned.isEmpty()) {
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .remove(KEY_CUSTOM_SHARE_URL)
-                .apply()
-            return Result.success("")
-        }
-        val normalized = if (!cleaned.startsWith("http://", ignoreCase = true) &&
-            !cleaned.startsWith("https://", ignoreCase = true)
-        ) {
-            "https://$cleaned"
-        } else {
-            cleaned
-        }
-        if (!isValidWebUrl(normalized)) {
-            return Result.failure(IllegalArgumentException("Invalid URL"))
-        }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_CUSTOM_SHARE_URL, normalized)
-            .apply()
-        return Result.success(normalized)
-    }
-
-    fun resolvedShareUrl(context: Context): String {
-        val custom = getCustomShareUrl(context)
-        if (custom.isNotEmpty() && isValidWebUrl(custom)) {
-            return custom
-        }
-        return "https://play.google.com/store/apps/details?id=${context.packageName}"
-    }
+    fun resolvedShareUrl(context: Context): String = DEFAULT_SITE_URL
 
     fun copyShareLink(
         context: Context,

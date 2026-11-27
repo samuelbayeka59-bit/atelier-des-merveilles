@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atelier des Merveilles — Jeu de réflexion sur Android</title>
+  <style>
+    :root {
+      --bg: #0b101b;
+      --card: #151d2e;
+      --gold: #d4af37;
+      --text: #f4f1ea;
+      --muted: #b6bfd1;
+      --accent: #1e5f74;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      padding: 36px 18px;
+      background: radial-gradient(circle at top, #1b2842 0%, var(--bg) 70%);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid rgba(212, 175, 55, 0.3);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      color: var(--gold);
+      font-size: 0.85rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    h1 {
+      color: var(--gold);
+      margin: 14px 0 8px;
+      font-size: 2rem;
+    }
+    p {
+      color: var(--muted);
+    }
+    .highlights {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin: 24px 0;
+    }
+    .pill {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .pill strong {
+      display: block;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 24px;
+    }
+    .links a {
+      text-decoration: none;
+      color: var(--text);
+      background: rgba(30, 95, 116, 0.45);
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .links a:hover {
+      background: rgba(212, 175, 55, 0.22);
+    }
+    .footer {
+      margin-top: 26px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .footer a {
+      color: var(--gold);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <span class="badge">Jeu Android Officiel</span>
+      <h1>Atelier des Merveilles</h1>
+      <p>
+        Reliez les conduits d'énergie, illuminez les sanctuaires antiques, bâtissez des monuments
+        légendaires à travers <strong>100 mondes et 5 000 niveaux</strong>, et affrontez les
+        redoutables <strong>Citadelles Fantômes (Boss)</strong> pour atteindre le Top 100 mondial.
+      </p>
+
+      <div class="highlights">
+        <div class="pill">
+          <strong>100 Mondes</strong>
+          <span>5 000 niveaux progressifs et 100 niveaux Boss uniques.</span>
+        </div>
+        <div class="pill">
+          <strong>15 Langues</strong>
+          <span>Interface complète multilingue dès le premier lancement.</span>
+        </div>
+        <div class="pill">
+          <strong>Top 100 Mondial</strong>
+          <span>Classement en temps réel et construction de merveilles.</span>
+        </div>
+      </div>
+
+      <h2>Pages légales &amp; Informations Google Play</h2>
+      <div class="links">
+        <a href="confidentialite.html">Politique de Confidentialité</a>
+        <a href="suppression-donnees.html">Suppression des Données</a>
+        <a href="conditions.html">Conditions d'Utilisation</a>
+        <a href="publicites.html">Publicités &amp; AdMob</a>
+      </div>
+
+      <div class="footer">
+        Contact éditeur &amp; support :
+        <a href="mailto:samuelbayeka59@gmail.com">samuelbayeka59@gmail.com</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
