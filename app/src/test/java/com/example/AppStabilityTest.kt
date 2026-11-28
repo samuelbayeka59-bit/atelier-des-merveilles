@@ -1,0 +1,45 @@
+package com.example
+
+import com.example.data.model.UserProfile
+import com.example.data.model.WorldCatalog
+import com.example.i18n.AppLanguage
+import com.example.i18n.stringsForLanguage
+import com.example.util.ExternalLinkOpener
+import com.example.util.LinkPreflightResult
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppStabilityTest {
+
+    @Test
+    fun `all 15 languages produce non-blank core strings and valid world catalogs`() {
+        assertEquals(100, WorldCatalog.worlds.size)
+        for (world in WorldCatalog.worlds) {
+            assertNotEquals(0, world.imageRes)
+            assertTrue(world.name.isNotBlank())
+        }
+        for (lang in AppLanguage.entries) {
+            val s = stringsForLanguage(lang)
+            assertTrue("appTitle blank for $lang", s.appTitle.isNotBlank())
+            assertTrue("chooseLanguageTitle blank for $lang", s.chooseLanguageTitle.isNotBlank())
+            assertTrue("playLevelBtn blank for $lang", s.playLevelBtn(1).isNotBlank())
+        }
+    }
+
+    @Test
+    fun `leaderboard snapshot handles fresh default profile without exceptions`() {
+        val defaultProfile = UserProfile(userId = "", displayName = "")
+        val snap = WorldCatalog.buildLeaderboardSnapshot(defaultProfile, emptyList(), isCloudMode = false)
+        assertEquals(100, snap.topHundred.size)
+        assertTrue(snap.currentUserRow.isCurrentUser)
+    }
+
+    @Test
+    fun `external link preflight rejects malformed urls cleanly`() = runBlocking {
+        val res = ExternalLinkOpener.checkUrlReachable("ftp://example.com")
+        assertEquals(LinkPreflightResult.InvalidUrl, res)
+    }
+}

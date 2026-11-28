@@ -42,6 +42,8 @@ service cloud.firestore {
              data.bonusMoves is int && data.bonusMoves >= 0 && data.bonusMoves <= 99999 &&
              data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 5000 &&
              data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 5000 &&
+             (!('gamesWonCount' in data) || (data.gamesWonCount is int && data.gamesWonCount >= 0 && data.gamesWonCount <= 100000000)) &&
+             (!('gamesLostCount' in data) || (data.gamesLostCount is int && data.gamesLostCount >= 0 && data.gamesLostCount <= 100000000)) &&
              data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 15000 &&
              data.monumentsBuiltCount is int && data.monumentsBuiltCount >= 0 && data.monumentsBuiltCount <= 500 &&
              data.adsWatchedCount is int && data.adsWatchedCount >= 0 && data.adsWatchedCount <= 10000000 &&
@@ -106,7 +108,8 @@ service cloud.firestore {
                        incoming().keys().hasAll([
                          'userId', 'displayName', 'hasRegisteredPseudo', 'points', 'totalPointsEarned',
                          'lives', 'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
-                         'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars', 'monumentsBuiltCount',
+                         'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
+                         'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',
                          'wheelFreeUsedDay', 'wheelExtraAdsToday', 'seniorLargeText', 'hapticsEnabled',
                          'themeMode', 'createdAt', 'updatedAt'
@@ -114,7 +117,8 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'displayName', 'hasRegisteredPseudo', 'points', 'totalPointsEarned',
                          'lives', 'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
-                         'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars', 'monumentsBuiltCount',
+                         'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
+                         'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',
                          'wheelFreeUsedDay', 'wheelExtraAdsToday', 'seniorLargeText', 'hapticsEnabled',
                          'themeMode', 'createdAt', 'updatedAt'
@@ -129,7 +133,8 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'displayName', 'hasRegisteredPseudo', 'points', 'totalPointsEarned', 'lives',
                          'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
-                         'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars', 'monumentsBuiltCount',
+                         'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
+                         'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',
                          'wheelFreeUsedDay', 'wheelExtraAdsToday', 'seniorLargeText', 'hapticsEnabled',
                          'themeMode', 'updatedAt'

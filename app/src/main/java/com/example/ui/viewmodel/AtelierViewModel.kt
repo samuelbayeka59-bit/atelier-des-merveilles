@@ -70,7 +70,8 @@ data class PuzzleSessionState(
     val undoStack: List<List<PuzzleCell>> = emptyList(),
     val lastHintedIndex: Int? = null,
     val victorySummary: VictorySummary? = null,
-    val isOutOfMoves: Boolean = false
+    val isOutOfMoves: Boolean = false,
+    val hasRecordedLossForAttempt: Boolean = false
 ) {
     val remainingMoves: Int get() = (maxMovesAllowed - movesUsed).coerceAtLeast(0)
     val poweredSanctuaries: Int get() = PuzzleEngine.countPoweredSanctuaries(cells)
@@ -122,6 +123,7 @@ class AtelierViewModel(
     }
 
     val isDeviceOnline: StateFlow<Boolean> = connectivityObserver.observeIsOnline()
+        .catch { emit(false) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
 
     private val _bannerTestMode = MutableStateFlow(BannerAdTestMode.FOLLOW_NETWORK)
@@ -313,11 +315,15 @@ class AtelierViewModel(
         if (PuzzleEngine.isSolved(rotatedCells)) {
             finalizeVictory(updatedSession)
         } else if (nextMoves >= session.maxMovesAllowed) {
-            _puzzleSession.value = updatedSession.copy(isOutOfMoves = true)
+            val shouldRecordLoss = !session.hasRecordedLossForAttempt
+            _puzzleSession.value = updatedSession.copy(
+                isOutOfMoves = true,
+                hasRecordedLossForAttempt = true
+            )
             val currentDash = (dashboardState.value as? UiState.Success)?.data
-            if (currentDash != null) {
+            if (currentDash != null && shouldRecordLoss) {
                 viewModelScope.launch {
-                    dataSource.consumeLife(currentDash.profile, System.currentTimeMillis())
+                    dataSource.recordLevelLoss(currentDash.profile, System.currentTimeMillis())
                 }
             }
         } else {
@@ -382,7 +388,8 @@ class AtelierViewModel(
                 .onSuccess {
                     _puzzleSession.value = session.copy(
                         maxMovesAllowed = session.maxMovesAllowed + 4,
-                        isOutOfMoves = false
+                        isOutOfMoves = false,
+                        hasRecordedLossForAttempt = false
                     )
                     _feedbackMessage.value = "+4 coups accordés !"
                 }
@@ -397,7 +404,7 @@ class AtelierViewModel(
         val level = session.level
         val stars = when {
             level.isBossLevel || session.movesUsed <= level.parMoves -> 3
-            session.movesUsed <= level.maxMoves - 1 -> 2
+            session.movesUsed <= (level.parMoves + 2).coerceAtMost(level.maxMoves - 1) -> 2
             else -> 1
         }
         val remainingMoves = (session.maxMovesAllowed - session.movesUsed).coerceAtLeast(0)

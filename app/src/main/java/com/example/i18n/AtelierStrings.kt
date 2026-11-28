@@ -1,941 +1,763 @@
 package com.example.i18n
 
-data class AtelierStrings(
-    val appTitle: String,
+open class AtelierStrings {
+    open val appTitle: String = "Workshop of Wonders"
     // Language Picker
-    val chooseLanguageTitle: String,
-    val chooseLanguageSubtitle: String,
-    val confirmLanguageCta: String,
-    val changeLanguageBtn: String,
-    val currentLanguageLabel: String,
+    open val chooseLanguageTitle: String = "Choose Your Language"
+    open val chooseLanguageSubtitle: String = "Pick from 15 languages. You can switch anytime in Settings."
+    open val confirmLanguageCta: String = "Continue in this language"
+    open val changeLanguageBtn: String = "Change Language"
+    open val currentLanguageLabel: String = "Current language"
     // Tabs
-    val tabHome: String,
-    val tabWorlds: String,
-    val tabBuilder: String,
-    val tabLeaderboard: String,
-    val tabShop: String,
+    open val tabHome: String = "Home"
+    open val tabWorlds: String = "Worlds"
+    open val tabBuilder: String = "Build"
+    open val tabLeaderboard: String = "Ranking"
+    open val tabShop: String = "Shop"
     // Top HUD
-    val onlineLabel: String,
-    val offlineLabel: String,
-    val muteMusicDesc: String,
-    val enableMusicDesc: String,
-    val livesRemainingDesc: String,
-    val ptsUnit: String,
+    open val onlineLabel: String = "Online"
+    open val offlineLabel: String = "Offline"
+    open val muteMusicDesc: String = "Mute music"
+    open val enableMusicDesc: String = "Enable music"
+    open val livesRemainingDesc: String = "Lives left"
+    open val ptsUnit: String = "pts"
     // Pseudo Dialog
-    val pseudoTitle: String,
-    val pseudoSubtitle: String,
-    val pseudoLabel: String,
-    val pseudoPlaceholder: String,
-    val pseudoConfirm: String,
+    open val pseudoTitle: String = "Your Architect Name"
+    open val pseudoSubtitle: String = "Choose a nickname to identify yourself and appear on the global Architect leaderboard."
+    open val pseudoLabel: String = "Nickname (min. 2 letters)"
+    open val pseudoPlaceholder: String = "e.g. Master Samuel"
+    open val pseudoConfirm: String = "Save and Play"
     // Home Screen
-    val helloName: (String) -> String,
-    val rankLine: (String) -> String,
-    val worldBadge: (Int, Int) -> String,
-    val bossLevelBadge: String,
-    val levelOfTotal: (Int, Int) -> String,
-    val playLevelBtn: (Int) -> String,
-    val challengeBossBtn: (Int) -> String,
-    val dailyWheelTitle: String,
-    val wheelFreeReady: String,
-    val wheelAdsLeft: (Int, Int) -> String,
-    val wheelTomorrow: String,
-    val spinBtn: String,
-    val activeSiteWorld: (Int) -> String,
-    val buildNowBtn: String,
-    val view100WorldsBtn: String,
-    val dailyChestTitle: String,
-    val dailyChestReward: String,
-    val dailyChestClaimed: String,
-    val openBtn: String,
-    val tomorrowBtn: String,
-    val worlds5000CardTitle: String,
-    val completedOf5000: (Long) -> String,
-    val exploreBtn: String,
-    val starsAndBonusLine: (Long, Long) -> String,
+    open val helloName: (String) -> String = { "Hello, $it" }
+    open val rankLine: (String) -> String = { "Rank: $it" }
+    open val worldBadge: (Int, Int) -> String = { w, total -> "WORLD $w/$total" }
+    open val bossLevelBadge: String = "BOSS LEVEL"
+    open val levelOfTotal: (Int, Int) -> String = { lvl, tot -> "Level $lvl / $tot" }
+    open val playLevelBtn: (Int) -> String = { "Play Level $it" }
+    open val challengeBossBtn: (Int) -> String = { "Challenge BOSS ($it)" }
+    open val dailyWheelTitle: String = "Daily Wheel"
+    open val wheelFreeReady: String = "1 free spin ready! Win lives, points & boosters."
+    open val wheelAdsLeft: (Int, Int) -> String = { rem, max -> "$rem/$max ad spins (10s) left today." }
+    open val wheelTomorrow: String = "Come back tomorrow to spin again."
+    open val spinBtn: String = "Spin"
+    open val activeSiteWorld: (Int) -> String = { "Active project (World $it)" }
+    open val buildNowBtn: String = "Build now!"
+    open val view100WorldsBtn: String = "Browse all 100 Worlds"
+    open val dailyChestTitle: String = "Daily Chest"
+    open val dailyChestReward: String = "+250 pts & +1 Hint"
+    open val dailyChestClaimed: String = "Already claimed today"
+    open val openBtn: String = "Open"
+    open val tomorrowBtn: String = "Tomorrow"
+    open val worlds5000CardTitle: String = "100 Worlds • 5,000"
+    open val completedOf5000: (Long) -> String = { "$it/5,000 completed" }
+    open val exploreBtn: String = "Explore"
+    open val starsAndBonusLine: (Long, Long) -> String = { stars, bonus -> "$stars ★ earned • Active monument bonus: +$bonus pts/level." }
     // World Map
-    val worldsMapTitle: String,
-    val worldsMapSubtitle: String,
-    val worldXof100: (Int) -> String,
-    val currentWorldShortcut: (Int) -> String,
-    val worldLevelsCount: (Int) -> String,
-    val bestScoreLine: (Long) -> String,
-    val bossWorldChallengeDesc: String,
-    val readyToSolve: String,
-    val unlockByCompleting: (Int) -> String,
+    open val worldsMapTitle: String = "100 Worlds • 5,000 Levels"
+    open val worldsMapSubtitle: String = "50 levels per world ending with a Boss battle at stage 50. Difficulty rises as you advance!"
+    open val worldXof100: (Int) -> String = { "World $it / 100" }
+    open val currentWorldShortcut: (Int) -> String = { "Current world ($it)" }
+    open val worldLevelsCount: (Int) -> String = { "$it/50 Levels" }
+    open val bestScoreLine: (Long) -> String = { "Best score: $it pts" }
+    open val bossWorldChallengeDesc: String = "Final world Boss challenge! 2x Reward"
+    open val readyToSolve: String = "Ready to solve"
+    open val unlockByCompleting: (Int) -> String = { "Complete level $it to unlock" }
     // Puzzle Play
-    val boss2xBanner: String,
-    val movesLeft: String,
-    val sanctuaries: String,
-    val crystalsPlus60: String,
-    val puzzleHintText: String,
-    val undoBtn: String,
-    val hintBtn: (Long) -> String,
-    val retryDesc: String,
-    val howToPlayTitle: String,
-    val howToPlayStep1: String,
-    val howToPlayStep2: String,
-    val howToPlayStep3: String,
-    val gotItBtn: String,
-    val bossDefeatedTitle: String,
-    val wonderLitTitle: String,
-    val rewardLevelLine: (Int) -> String,
-    val efficiencyBonusLabel: String,
-    val crystalsLabel: (Int, Int) -> String,
-    val monumentBonusLabel: String,
-    val totalEarnedLabel: String,
-    val levelBtn: (Int) -> String,
-    val buildMonumentBtn: String,
-    val outOfMovesTitle: String,
-    val noLivesTitle: String,
-    val unlimitedActiveRetryMsg: String,
-    val lostLifeRetryMsg: (Long, String) -> String,
-    val zeroLivesWaitAdMsg: (String) -> String,
-    val retryLevelBtn: String,
-    val watchAd10sLifeBtn: String,
-    val use4MovesBtn: (Long) -> String,
-    val exitToMapBtn: String,
+    open val boss2xBanner: String = "GHOST BOSS • 2x REWARD"
+    open val movesLeft: String = "Moves left"
+    open val sanctuaries: String = "Sanctuaries"
+    open val crystalsPlus60: String = "Crystals (+60)"
+    open val puzzleHintText: String = "Tap a tile to rotate it. Undo is limited to your last 3 actions."
+    open val undoBtn: String = "Undo"
+    open val hintBtn: (Long) -> String = { "Hint ($it)" }
+    open val retryDesc: String = "Restart"
+    open val howToPlayTitle: String = "How to Play"
+    open val howToPlayStep1: String = "1. The golden circle is your energy Source."
+    open val howToPlayStep2: String = "2. Tap each stone tile to rotate it and extend the golden beam."
+    open val howToPlayStep3: String = "3. Light every Sanctuary before running out of moves. Each world gets harder!"
+    open val gotItBtn: String = "Got it!"
+    open val bossDefeatedTitle: String = "BOSS DEFEATED!"
+    open val wonderLitTitle: String = "Wonder Illuminated!"
+    open val rewardLevelLine: (Int) -> String = { "Level $it Reward" }
+    open val efficiencyBonusLabel: String = "Moves saved bonus"
+    open val crystalsLabel: (Int, Int) -> String = { a, b -> "Crystals ($a/$b)" }
+    open val monumentBonusLabel: String = "Monument Bonus"
+    open val totalEarnedLabel: String = "Total earned"
+    open val levelBtn: (Int) -> String = { "Level $it" }
+    open val buildMonumentBtn: String = "Build a Monument"
+    open val outOfMovesTitle: String = "Out of moves!"
+    open val noLivesTitle: String = "No lives remaining"
+    open val unlimitedActiveRetryMsg: String = "Unlimited Lives Pass active! Retry without losing a life."
+    open val lostLifeRetryMsg: (Long, String) -> String = { lives, timer -> "You lost 1 life ($lives/5 left). Auto +1 life in $timer." }
+    open val zeroLivesWaitAdMsg: (String) -> String = { timer -> "0 lives left. Auto recharge in $timer (every 1 hour), or watch a 10s ad!" }
+    open val retryLevelBtn: String = "Retry Level"
+    open val watchAd10sLifeBtn: String = "Watch Ad (10s) → +1 Life"
+    open val use4MovesBtn: (Long) -> String = { "Use +4 moves ($it in stock)" }
+    open val exitToMapBtn: String = "Back to Map"
     // Builder Workshop
-    val builderTitle: String,
-    val builderSubtitle: (Int) -> String,
-    val builderWorldXof100: (Int) -> String,
-    val monumentsBuiltInWorld: (String, Int, Int) -> String,
-    val activePassiveBonus: (Long) -> String,
-    val buildPassiveBonus: (Long) -> String,
-    val monumentMaxedBadge: String,
-    val buildBtn: (Long) -> String,
-    val upgradeBtn: (Int, Long) -> String,
-    val tierLabel0: String,
-    val tierLabel1: String,
-    val tierLabel2: String,
-    val tierLabel3: String,
+    open val builderTitle: String = "Builder Workshop"
+    open val builderSubtitle: (Int) -> String = { "Invest points to raise $it wonders across all 100 worlds." }
+    open val builderWorldXof100: (Int) -> String = { "World $it / 100 Site" }
+    open val monumentsBuiltInWorld: (String, Int, Int) -> String = { name, built, tot -> "$name: $built/$tot monuments built" }
+    open val activePassiveBonus: (Long) -> String = { "Active bonus: +$it pts/level" }
+    open val buildPassiveBonus: (Long) -> String = { "Build bonus: +$it pts/level" }
+    open val monumentMaxedBadge: String = "Wonder completed to supreme tier"
+    open val buildBtn: (Long) -> String = { "Build ($it pts)" }
+    open val upgradeBtn: (Int, Long) -> String = { tier, cost -> "Upgrade Tier $tier ($cost pts)" }
+    open val tierLabel0: String = "Empty Plot"
+    open val tierLabel1: String = "Foundations Laid"
+    open val tierLabel2: String = "Carved Structure"
+    open val tierLabel3: String = "Golden Wonder"
     // Leaderboard & Profile
-    val tabWorldRank: String,
-    val tabTrophiesProfile: String,
-    val globalRankTitle: String,
-    val cloudLeagueLive: String,
-    val top100LeagueSubtitle: String,
-    val architectPointsSummary: (String, Long) -> String,
-    val top100Header: String,
-    val yourCurrentRank: String,
-    val youTag: String,
-    val levelOf5000Short: (Int) -> String,
-    val worldRankTag: (Int) -> String,
-    val rankProgressLine: (Long, Long) -> String,
-    val supremeRankLine: (Long) -> String,
-    val statLevels: String,
-    val statStars: String,
-    val statMonuments: String,
-    val statTotalPoints: String,
-    val statTestAds: String,
-    val statTrophies: String,
-    val trophiesHeader: (Int, Int) -> String,
-    val obtainedBadge: String,
-    val cloudSaveActive: String,
-    val localSaveActive: String,
-    val cloudSaveDesc: String,
-    val localSaveDesc: String,
-    val signOutBtn: String,
-    val connectGoogleBtn: String,
+    open val tabWorldRank: String = "Global Ranking"
+    open val tabTrophiesProfile: String = "Trophies & Profile"
+    open val globalRankTitle: String = "Global Ranking"
+    open val cloudLeagueLive: String = "Live Cloud League (Top 100)"
+    open val top100LeagueSubtitle: String = "Global League (Top 100 + your rank)"
+    open val architectPointsSummary: (String, Long) -> String = { name, pts -> "Architect: $name • $pts total pts" }
+    open val top100Header: String = "Global Top 100 Players"
+    open val yourCurrentRank: String = "Your current standing"
+    open val youTag: String = "(You)"
+    open val levelOf5000Short: (Int) -> String = { "Level $it / 5,000" }
+    open val worldRankTag: (Int) -> String = { "#$it global" }
+    open val rankProgressLine: (Long, Long) -> String = { cur, next -> "Rank progress: $cur / $next total pts" }
+    open val supremeRankLine: (Long) -> String = { "Supreme rank reached ($it total pts)" }
+    open val statLevels: String = "Levels"
+    open val statStars: String = "Stars"
+    open val statMonuments: String = "Monuments"
+    open val statTotalPoints: String = "Total Points"
+    open val statTestAds: String = "10s Test Ads"
+    open val statTrophies: String = "Trophies"
+    open val trophiesHeader: (Int, Int) -> String = { u, t -> "Achievements & Trophies ($u/$t)" }
+    open val obtainedBadge: String = "Unlocked"
+    open val cloudSaveActive: String = "Google Cloud Sync active"
+    open val localSaveActive: String = "Local device save active"
+    open val cloudSaveDesc: String = "Your points, monuments and global rank are synced with your Google account."
+    open val localSaveDesc: String = "Playing freely without an account. Google Sign-In is optional."
+    open val signOutBtn: String = "Sign out of Google account"
+    open val connectGoogleBtn: String = "Connect Google Account (Optional)"
     // Shop, Community, Language, Share, Play Store & Settings
-    val shopSettingsTitle: String,
-    val shopSettingsSubtitle: String,
-    val communityCardTitle: String,
-    val communityCardSubtitle: String,
-    val shareGameBtn: String,
-    val shareGameText: String,
-    val shareChooserTitle: String,
-    val ratePlayStoreBtn: String,
-    val sendFeedbackEmailBtn: String,
-    val feedbackEmailSubject: String,
-    val playStoreFallbackMsg: String,
-    val emailFallbackMsg: String,
-    val passCardTitle: String,
-    val passCardSubtitle: String,
-    val passActiveTime: (String) -> String,
-    val pass48hBtn: String,
-    val passWeekBtn: String,
-    val passPreviewNote: String,
-    val shopCardTitle: String,
-    val shopCardSubtitle: String,
-    val nextLifeTimerLine: (String) -> String,
-    val shop1LifeTitle: String,
-    val shop1LifeDesc: String,
-    val shop3LivesTitle: String,
-    val shop3LivesDesc: String,
-    val shop3HintsTitle: String,
-    val shop3HintsDesc: String,
-    val shop2MovesTitle: String,
-    val shop2MovesDesc: String,
-    val audioCardTitle: String,
-    val nowPlayingLine: (String) -> String,
-    val nextTrackBtn: String,
-    val volumeStatusLine: (Int, Boolean) -> String,
-    val musicActiveLabel: String,
-    val musicPausedLabel: String,
-    val testSoundBtn: String,
-    val bgMusicLabel: String,
-    val bgMusicDesc: String,
-    val sfxLabel: String,
-    val sfxDesc: String,
-    val chooseTrackLabel: String,
-    val comfortTitle: String,
-    val largeTextTitle: String,
-    val largeTextDesc: String,
-    val hapticsTitle: String,
-    val hapticsDesc: String,
-    val visualThemeTitle: String,
-    val themeAuto: String,
-    val themeLight: String,
-    val themeDark: String,
-    val testAdsTitle: String,
-    val networkOnlineText: String,
-    val networkOfflineText: String,
-    val bannerBehaviorLabel: String,
-    val testVideoAdBtn: String,
-    val testVideoAdDisabledBtn: String,
-    val policiesTitle: String,
-    val policiesDesc: String,
-    val readInAppBtn: String,
-    val openChromeBtn: String,
-    val previewSharePdfBtn: String,
-    val closeBtn: String,
-    val cancelBtn: String,
+    open val shopSettingsTitle: String = "Shop, Wheel & Settings"
+    open val shopSettingsSubtitle: String = "Buy lives, change language, share the game and send feedback."
+    open val communityCardTitle: String = "Language, Share & Play Store"
+    open val communityCardSubtitle: String = "Switch between 15 languages, share with friends or leave a Play Store review."
+    open val shareGameBtn: String = "Share the Game"
+    open val shareGameText: String = "Join me in Workshop of Wonders: 100 worlds, 5,000 puzzles & a Top 100 global ranking!"
+    open val shareChooserTitle: String = "Share Workshop of Wonders"
+    open val ratePlayStoreBtn: String = "Rate & Review on Play Store"
+    open val sendFeedbackEmailBtn: String = "Send feedback via email"
+    open val feedbackEmailSubject: String = "Feedback for Workshop of Wonders"
+    open val playStoreFallbackMsg: String = "Play Store listing ready upon release."
+    open val emailFallbackMsg: String = "No email app found (contact: samuelbayeka59@gmail.com)."
+    open val passCardTitle: String = "Unlimited Lives Pass"
+    open val passCardSubtitle: String = "Play unlimited tries even on brutal worlds & Ghost Bosses!"
+    open val passActiveTime: (String) -> String = { "Pass active — Time left: $it" }
+    open val pass48hBtn: String = "48 Hours Pass — $1.99"
+    open val passWeekBtn: String = "1 Week Pass — $5.00"
+    open val passPreviewNote: String = "Preview Mode: simulates Google Play Billing with no real charge."
+    open val shopCardTitle: String = "Atelier Shop"
+    open val shopCardSubtitle: String = "Lives recharge every 1 hour, or can be bought with your earned points."
+    open val nextLifeTimerLine: (String) -> String = { "Next automatic life in $it (1h/life)" }
+    open val shop1LifeTitle: String = "+1 Life"
+    open val shop1LifeDesc: String = "Instant refill of one precious heart"
+    open val shop3LivesTitle: String = "3 Lives Pack"
+    open val shop3LivesDesc: String = "Ideal for tough Boss levels"
+    open val shop3HintsTitle: String = "3 Light Hints"
+    open val shop3HintsDesc: String = "Automatically aligns a key tile"
+    open val shop2MovesTitle: String = "2 Tokens (+4 Moves)"
+    open val shop2MovesDesc: String = "Adds 4 extra moves during a puzzle"
+    open val audioCardTitle: String = "Varied Music & Sound Effects"
+    open val nowPlayingLine: (String) -> String = { "Now playing: $it" }
+    open val nextTrackBtn: String = "Next"
+    open val volumeStatusLine: (Int, Boolean) -> String = { pct, playing -> "Media volume: $pct% • ${if (playing) "Music active" else "Paused"}" }
+    open val musicActiveLabel: String = "Music active"
+    open val musicPausedLabel: String = "Paused"
+    open val testSoundBtn: String = "Test sound"
+    open val bgMusicLabel: String = "Background Music"
+    open val bgMusicDesc: String = "6 varied orchestral themes across worlds & Boss battles."
+    open val sfxLabel: String = "Click & Reward Sounds"
+    open val sfxDesc: String = "Taps, rotations, point gains, wheel ticks, builds & victories."
+    open val chooseTrackLabel: String = "Choose music theme:"
+    open val comfortTitle: String = "Comfort & Accessibility"
+    open val largeTextTitle: String = "Large Text (Comfort Mode)"
+    open val largeTextDesc: String = "Enlarges text and labels throughout the app."
+    open val hapticsTitle: String = "Haptic Vibration"
+    open val hapticsDesc: String = "Gentle tactile feedback on tile turns and builds."
+    open val visualThemeTitle: String = "Visual Theme"
+    open val themeAuto: String = "Automatic"
+    open val themeLight: String = "Light Ivory"
+    open val themeDark: String = "Night Velvet"
+    open val testAdsTitle: String = "Test Ads (Before Play Store Launch)"
+    open val networkOnlineText: String = "Network status: Online (banner active)"
+    open val networkOfflineText: String = "Network status: Offline (no banner)"
+    open val bannerBehaviorLabel: String = "Banner ad behavior:"
+    open val testVideoAdBtn: String = "Test 10s Rewarded Ad → +1 Life"
+    open val testVideoAdDisabledBtn: String = "10s Ad available once a life is missing"
+    open val policiesTitle: String = "Policies & Legal Notice"
+    open val policiesDesc: String = "Read all 4 official documents inside the app, in Chrome or as PDF."
+    open val readInAppBtn: String = "Read here"
+    open val openChromeBtn: String = "Open in Chrome"
+    open val previewSharePdfBtn: String = "Preview & Share Full PDF"
+    open val closeBtn: String = "Close"
+    open val cancelBtn: String = "Cancel"
     // Wheel, Out of Lives, Ad Overlay
-    val wheelFreeAvailable: String,
-    val wheelBonusReady: String,
-    val wheelAdsRemaining: (Int) -> String,
-    val wheelAdsLimitReached: String,
-    val wheelLegend: String,
-    val wheelWonBanner: (String) -> String,
-    val wheelSpinningLabel: String,
-    val wheelSpinNowLabel: String,
-    val wheelAdSpinLabel: (Int) -> String,
-    val wheelComeTomorrowLabel: String,
-    val outOfLivesDialogTitle: String,
-    val outOfLivesTimerText: (String) -> String,
-    val outOfLivesAdHint: String,
-    val shopPassNavBtn: String,
-    val waitRechargeBtn: String,
-    val adOverlayBadge: String,
-    val adSalonTitle: String,
-    val adOverlayDesc: (String) -> String,
-    val rewardPlusLife: String,
-    val rewardPlusWheel: String,
-    val claimRewardBtn: (String) -> String,
-    val waitSecondsBtn: (Int) -> String,
-    val abandonAdBtn: String,
-    val okReady: String,
-    val customShareUrlLabel: String = "Game Share Link (HTTPS URL)",
-    val customShareUrlSavedMsg: String = "Share URL saved!",
-    val invalidUrlMsg: String = "Invalid URL: must start with https:// or http://",
-    val shareCopiedMsg: String = "Game link copied to clipboard!",
-    val copyLinkBtn: String = "Copy Link",
-    val notificationsCardTitle: String = "Inviting Notifications",
-    val notificationsCardSubtitle: String = "Charming reminders to play, spin the wheel, refill lives, and challenge Bosses.",
-    val notificationsMasterLabel: String = "Enable Game Notifications",
-    val notifLivesLabel: String = "Full Lives Ready (5/5 ❤️)",
-    val notifWheelLabel: String = "Daily Wheel & Jackpot (🎡)",
-    val notifBossLabel: String = "Boss & World Challenges (🔥)",
-    val notifFlirtLabel: String = "Playful Invitations (💫)",
-    val notifChestLabel: String = "Evening Golden Chest (🎁)",
-    val testNotificationBtn: String = "Send Test Notification Now",
-    val testNotificationSentMsg: String = "Sample notification sent! Check your notification bar.",
-    val notifPermissionRequiredMsg: String = "Allow notifications so the game can invite you to play.",
-    val ghostBossHint: String = "Spectral Labyrinth • Think ahead, 0 mistakes allowed!",
-    val voiceLabel: String = "Game Voice (Candy Style)",
-    val voiceDesc: String = "Male announcer voice (Good!, Sweet!, Magnificent!, Divine!)"
-)
-
-fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
-    AppLanguage.FR -> frenchStrings()
-    AppLanguage.EN -> englishStrings()
-    AppLanguage.ES -> spanishStrings()
-    AppLanguage.PT -> portugueseStrings()
-    AppLanguage.DE -> germanStrings()
-    AppLanguage.IT -> italianStrings()
-    AppLanguage.NL -> dutchStrings()
-    AppLanguage.PL -> polishStrings()
-    AppLanguage.TR -> turkishStrings()
-    AppLanguage.RU -> russianStrings()
-    AppLanguage.AR -> arabicStrings()
-    AppLanguage.HI -> hindiStrings()
-    AppLanguage.ZH -> chineseStrings()
-    AppLanguage.JA -> japaneseStrings()
-    AppLanguage.KO -> koreanStrings()
+    open val wheelFreeAvailable: String = "1 free spin available today!"
+    open val wheelBonusReady: String = "Bonus spin ready!"
+    open val wheelAdsRemaining: (Int) -> String = { "10s Ad: $it/5 spins left today" }
+    open val wheelAdsLimitReached: String = "5/5 ad spins used today"
+    open val wheelLegend: String = "Frequent small prizes, rarer jackpots — 1 free spin + 5 via 10s ad."
+    open val wheelWonBanner: (String) -> String = { "Won: $it!" }
+    open val wheelSpinningLabel: String = "Spinning..."
+    open val wheelSpinNowLabel: String = "Spin the Wheel!"
+    open val wheelAdSpinLabel: (Int) -> String = { "10s Ad → Spin again ($it/5)" }
+    open val wheelComeTomorrowLabel: String = "Come back tomorrow (5/5 done)"
+    open val outOfLivesDialogTitle: String = "All Lives Depleted"
+    open val outOfLivesTimerText: (String) -> String = { "Next automatic life in: $it (1 life every 1 hour)." }
+    open val outOfLivesAdHint: String = "Or watch a quick 10-second ad to get +1 Life right now."
+    open val shopPassNavBtn: String = "Shop (Points / 48h & 1 Week Pass)"
+    open val waitRechargeBtn: String = "Wait for recharge"
+    open val adOverlayBadge: String = "TEST AD • PREVIEW MODE"
+    open val adSalonTitle: String = "Grand Architecture Showcase"
+    open val adOverlayDesc: (String) -> String = { "Test advertisement (10 seconds) to unlock: $it." }
+    open val rewardPlusLife: String = "+1 Life"
+    open val rewardPlusWheel: String = "+1 Wheel Spin"
+    open val claimRewardBtn: (String) -> String = { "Claim $it" }
+    open val waitSecondsBtn: (Int) -> String = { "Please wait $it seconds..." }
+    open val abandonAdBtn: String = "Skip ad (no reward)"
+    open val okReady: String = "OK"
+    open val customShareUrlLabel: String = "Game Share Link (HTTPS URL)"
+    open val customShareUrlSavedMsg: String = "Share URL saved!"
+    open val invalidUrlMsg: String = "Invalid URL: must start with https:// or http://"
+    open val shareCopiedMsg: String = "Game link copied to clipboard!"
+    open val copyLinkBtn: String = "Copy Link"
+    open val notificationsCardTitle: String = "Inviting Notifications"
+    open val notificationsCardSubtitle: String = "Charming reminders to play, spin the wheel, refill lives, and challenge Bosses."
+    open val notificationsMasterLabel: String = "Enable Game Notifications"
+    open val notifLivesLabel: String = "Full Lives Ready (5/5 ❤️)"
+    open val notifWheelLabel: String = "Daily Wheel & Jackpot (🎡)"
+    open val notifBossLabel: String = "Boss & World Challenges (🔥)"
+    open val notifFlirtLabel: String = "Playful Invitations (💫)"
+    open val notifChestLabel: String = "Evening Golden Chest (🎁)"
+    open val testNotificationBtn: String = "Send Test Notification Now"
+    open val testNotificationSentMsg: String = "Sample notification sent! Check your notification bar."
+    open val notifPermissionRequiredMsg: String = "Allow notifications so the game can invite you to play."
+    open val ghostBossHint: String = "Spectral Labyrinth • Think ahead, 0 mistakes allowed!"
+    open val voiceLabel: String = "Game Voice (Candy Style)"
+    open val voiceDesc: String = "Male announcer voice (Good!, Sweet!, Magnificent!, Divine!)"
+    open val checkingLinkBtn: String = "Checking..."
+    open val linkOfflineTitle: String = "No Internet Connection"
+    open val linkOfflinePolicyMsg: String = "No active internet connection detected. Chrome cannot load this page right now, so you can read the built-in offline version directly in the game."
+    open val linkSlowTitle: String = "Page Unreachable or Too Slow"
+    open val linkSlowPolicyMsg: String = "This web page is taking too long to respond or the network is blocked, so Chrome would freeze while loading. Open the built-in offline copy instead!"
+    open val linkUnavailablePolicyMsg: (Int) -> String = { "This online page is not published yet (HTTP $it). You can read the complete document directly inside the app." }
+    open val readOfflineNowBtn: String = "Read in App (Offline)"
+    open val tryChromeAnywayBtn: String = "Try in Chrome anyway"
+    open val linkOfflineNoInternetMsg: String = "No active internet connection: cannot open this link in Chrome right now."
+    open val linkSlowOrBlockedMsg: String = "The link could not be reached (connection too slow or blocked)."
+    open val checkingLinkMsg: String = "Checking link availability..."
+    open val matchStatsTitle: String = "Match Statistics"
+    open val matchStatsPlayedLabel: String = "Played"
+    open val matchStatsWonLabel: String = "Won"
+    open val matchStatsLostLabel: String = "Lost"
+    open val matchStatsWinRateLabel: String = "Win Rate"
+    open val matchStatsSummaryLine: (String, Long, Long) -> String = { pct, won, played -> "Win rate: $pct ($won won out of $played played)" }
+    open val matchStatsEmptyHint: String = "Play your first level to start tracking your win rate."
 }
 
-private fun frenchStrings() = AtelierStrings(
-    appTitle = "Atelier des Merveilles",
-    chooseLanguageTitle = "Choisissez votre langue",
-    chooseLanguageSubtitle = "Sélectionnez parmi 15 langues. Vous pourrez en changer à tout moment dans les paramètres.",
-    confirmLanguageCta = "Continuer dans cette langue",
-    changeLanguageBtn = "Changer la langue",
-    currentLanguageLabel = "Langue actuelle",
-    tabHome = "Accueil",
-    tabWorlds = "Lieux",
-    tabBuilder = "Construire",
-    tabLeaderboard = "Classement",
-    tabShop = "Boutique",
-    onlineLabel = "En ligne",
-    offlineLabel = "Hors-ligne",
-    muteMusicDesc = "Couper la musique",
-    enableMusicDesc = "Activer la musique",
-    livesRemainingDesc = "Vies restantes",
-    ptsUnit = "pts",
-    pseudoTitle = "Votre nom d'Architecte",
-    pseudoSubtitle = "Choisissez un pseudonyme pour vous identifier dans le jeu et apparaître dans le classement mondial des Architectes.",
-    pseudoLabel = "Pseudonyme (min. 2 lettres)",
-    pseudoPlaceholder = "Ex : Maître Samuel",
-    pseudoConfirm = "Enregistrer et Jouer",
-    helloName = { "Bonjour, $it" },
-    rankLine = { "Rang : $it" },
-    worldBadge = { w, total -> "MONDE $w/$total" },
-    bossLevelBadge = "NIVEAU BOSS",
-    levelOfTotal = { lvl, tot -> "Niveau $lvl / $tot" },
-    playLevelBtn = { "Jouer au Niveau $it" },
-    challengeBossBtn = { "Défier le BOSS ($it)" },
-    dailyWheelTitle = "Roue Quotidienne",
-    wheelFreeReady = "1 tour gratuit prêt ! Gagnez vies, points et jokers.",
-    wheelAdsLeft = { rem, max -> "Encore $rem/$max tours pub (10s) aujourd'hui." },
-    wheelTomorrow = "Revenez demain pour tourner la roue.",
-    spinBtn = "Tourner",
-    activeSiteWorld = { "Chantier en cours (Monde $it)" },
-    buildNowBtn = "Construire maintenant !",
-    view100WorldsBtn = "Voir les 100 Mondes de Chantier",
-    dailyChestTitle = "Coffre du Jour",
-    dailyChestReward = "+250 pts & +1 Indice",
-    dailyChestClaimed = "Déjà récupéré aujourd'hui",
-    openBtn = "Ouvrir",
-    tomorrowBtn = "Demain",
-    worlds5000CardTitle = "100 Mondes • 5 000",
-    completedOf5000 = { "$it/5 000 terminés" },
-    exploreBtn = "Explorer",
-    starsAndBonusLine = { stars, bonus -> "$stars ★ obtenues • Bonus actif monuments : +$bonus pts/niveau." },
-    worldsMapTitle = "100 Mondes • 5 000 Niveaux",
-    worldsMapSubtitle = "50 épreuves par monde dont un Boss final au palier 50. La difficulté grandit à chaque étape !",
-    worldXof100 = { "Monde $it / 100" },
-    currentWorldShortcut = { "Monde actuel ($it)" },
-    worldLevelsCount = { "$it/50 Niveaux" },
-    bestScoreLine = { "Meilleur score : $it pts" },
-    bossWorldChallengeDesc = "Défi final du monde ! Récompense x2",
-    readyToSolve = "Prêt à être résolu",
-    unlockByCompleting = { "Terminez le niveau $it pour débloquer" },
-    boss2xBanner = "BOSS FANTÔME • RÉCOMPENSE x2",
-    movesLeft = "Coups restants",
-    sanctuaries = "Sanctuaires",
-    crystalsPlus60 = "Joyaux (+60)",
-    puzzleHintText = "Touchez une tuile pour la pivoter. Annulation limitée aux 3 derniers coups.",
-    undoBtn = "Annuler",
-    hintBtn = { "Indice ($it)" },
-    retryDesc = "Recommencer",
-    howToPlayTitle = "Comment jouer ?",
-    howToPlayStep1 = "1. Le cercle doré est votre Source d'énergie.",
-    howToPlayStep2 = "2. Touchez chaque dalle de pierre pour la faire pivoter et prolonger la lumière dorée.",
-    howToPlayStep3 = "3. Illuminez tous les Sanctuaires avant d'épuiser vos coups. Les niveaux se corsent à chaque monde !",
-    gotItBtn = "C'est compris !",
-    bossDefeatedTitle = "BOSS TERRASSÉ !",
-    wonderLitTitle = "Merveille Illuminée !",
-    rewardLevelLine = { "Récompense Niveau $it" },
-    efficiencyBonusLabel = "Économie de coups",
-    crystalsLabel = { a, b -> "Joyaux ($a/$b)" },
-    monumentBonusLabel = "Bonus Monuments",
-    totalEarnedLabel = "Total gagné",
-    levelBtn = { "Niveau $it" },
-    buildMonumentBtn = "Construire un Monument",
-    outOfMovesTitle = "Coups épuisés !",
-    noLivesTitle = "Plus de vies disponibles",
-    unlimitedActiveRetryMsg = "Pass Vies Illimitées actif ! Réessayez sans perdre de vie.",
-    lostLifeRetryMsg = { lives, timer -> "Vous avez perdu 1 vie ($lives/5 restantes). Recharge +1 vie dans $timer." },
-    zeroLivesWaitAdMsg = { timer -> "Vos vies sont à 0. Recharge auto dans $timer (toutes les 1h), ou regardez une pub de 10s !" },
-    retryLevelBtn = "Réessayer le niveau",
-    watchAd10sLifeBtn = "Regarder pub (10s) → +1 Vie",
-    use4MovesBtn = { "Utiliser +4 coups ($it en stock)" },
-    exitToMapBtn = "Quitter vers la carte",
-    builderTitle = "Atelier de Construction",
-    builderSubtitle = { "Investissez vos points pour ériger $it merveilles à travers les 100 mondes." },
-    builderWorldXof100 = { "Chantier Monde $it / 100" },
-    monumentsBuiltInWorld = { name, built, tot -> "$name : $built/$tot monuments érigés" },
-    activePassiveBonus = { "Bonus actif : +$it pts/niveau" },
-    buildPassiveBonus = { "Bonus à la construction : +$it pts/niveau" },
-    monumentMaxedBadge = "Merveille achevée au degré suprême",
-    buildBtn = { "Construire ($it pts)" },
-    upgradeBtn = { tier, cost -> "Améliorer Niveau $tier ($cost pts)" },
-    tierLabel0 = "Terrain Vierge",
-    tierLabel1 = "Fondations Posées",
-    tierLabel2 = "Édifice Sculpté",
-    tierLabel3 = "Merveille Dorée",
-    tabWorldRank = "Classement Mondial",
-    tabTrophiesProfile = "Trophées & Profil",
-    globalRankTitle = "Classement Mondial",
-    cloudLeagueLive = "Ligue Cloud en direct (Top 100)",
-    top100LeagueSubtitle = "Ligue mondiale (Top 100 + votre rang)",
-    architectPointsSummary = { name, pts -> "Architecte : $name • $pts pts cumulés" },
-    top100Header = "Les 100 Premiers Mondiaux",
-    yourCurrentRank = "Votre position actuelle",
-    youTag = "(Vous)",
-    levelOf5000Short = { "Niveau $it / 5 000" },
-    worldRankTag = { "#$it mondial" },
-    rankProgressLine = { cur, next -> "Progression du rang : $cur / $next pts cumulés" },
-    supremeRankLine = { "Rang suprême atteint ($it pts cumulés)" },
-    statLevels = "Niveaux",
-    statStars = "Étoiles",
-    statMonuments = "Monuments",
-    statTotalPoints = "Points Totaux",
-    statTestAds = "Pubs Test 10s",
-    statTrophies = "Trophées",
-    trophiesHeader = { u, t -> "Palmarès & Trophées ($u/$t)" },
-    obtainedBadge = "Obtenu",
-    cloudSaveActive = "Sauvegarde Cloud Google active",
-    localSaveActive = "Sauvegarde locale sur cet appareil",
-    cloudSaveDesc = "Vos points, monuments et rang mondial sont synchronisés avec votre compte Google.",
-    localSaveDesc = "Vous jouez librement sans compte. La connexion Google reste optionnelle.",
-    signOutBtn = "Se déconnecter du compte Google",
-    connectGoogleBtn = "Connecter un compte Google (Optionnel)",
-    shopSettingsTitle = "Boutique, Roue & Paramètres",
-    shopSettingsSubtitle = "Achetez des vies, changez de langue, partagez le jeu et envoyez votre avis.",
-    communityCardTitle = "Langue, Partage & Play Store",
-    communityCardSubtitle = "Jouez dans votre langue, invitez vos amis et laissez une note ou un commentaire.",
-    shareGameBtn = "Partager le jeu",
-    shareGameText = "Rejoins-moi dans Atelier des Merveilles : 100 mondes, 5 000 puzzles et un classement mondial !",
-    shareChooserTitle = "Partager Atelier des Merveilles",
-    ratePlayStoreBtn = "Noter & Commenter sur Play Store",
-    sendFeedbackEmailBtn = "Envoyer un commentaire par e-mail",
-    feedbackEmailSubject = "Avis sur Atelier des Merveilles",
-    playStoreFallbackMsg = "Page Play Store prête pour la publication.",
-    emailFallbackMsg = "Aucune application e-mail trouvée (contact : samuelbayeka59@gmail.com).",
-    passCardTitle = "Pass Vies Illimitées",
-    passCardSubtitle = "Jouez sans limite même sur les niveaux difficiles et les Boss Fantômes !",
-    passActiveTime = { "Pass actif — Temps restant : $it" },
-    pass48hBtn = "Pass 48 Heures — 1,99 $",
-    passWeekBtn = "Pass 1 Semaine — 5,00 $",
-    passPreviewNote = "Mode Aperçu : active la simulation Google Play Billing sans aucun débit bancaire.",
-    shopCardTitle = "Boutique de l'Atelier",
-    shopCardSubtitle = "Les vies se rechargent toutes les 1 heure, ou s'achètent au prix fort avec vos points.",
-    nextLifeTimerLine = { "Prochaine vie automatique dans $it (1h/vie)" },
-    shop1LifeTitle = "+1 Vie",
-    shop1LifeDesc = "Recharge immédiate d'un cœur précieux",
-    shop3LivesTitle = "Pack 3 Vies",
-    shop3LivesDesc = "Indispensable pour survivre aux Boss Fantômes",
-    shop3HintsTitle = "3 Indices Lumineux",
-    shop3HintsDesc = "Aligne automatiquement une dalle clé",
-    shop2MovesTitle = "2 Jetons (+4 Coups)",
-    shop2MovesDesc = "Ajoute 4 coups pendant une partie",
-    audioCardTitle = "Musiques Variées & Effets Sonores",
-    nowPlayingLine = { "En lecture : $it" },
-    nextTrackBtn = "Changer",
-    volumeStatusLine = { pct, playing -> "Volume multimédia : $pct% • ${if (playing) "Musique active" else "En pause"}" },
-    musicActiveLabel = "Musique active",
-    musicPausedLabel = "En pause",
-    testSoundBtn = "Tester le son",
-    bgMusicLabel = "Musique de fond",
-    bgMusicDesc = "6 thèmes orchestraux variés selon les mondes et Boss.",
-    sfxLabel = "Sons des clics & récompenses",
-    sfxDesc = "Clics, rotations, gains de points, roue, constructions et victoires.",
-    chooseTrackLabel = "Choisir l'ambiance musicale :",
-    comfortTitle = "Confort & Lisibilité Premium",
-    largeTextTitle = "Grands Caractères (Confort Senior)",
-    largeTextDesc = "Agrandit les textes et libellés dans toute l'application.",
-    hapticsTitle = "Vibrations Tactiles",
-    hapticsDesc = "Retour haptique doux lors des rotations et constructions.",
-    visualThemeTitle = "Ambiance Visuelle",
-    themeAuto = "Automatique",
-    themeLight = "Ivoire Clair",
-    themeDark = "Velours Nuit",
-    testAdsTitle = "Publicités Test (Avant sortie Play Store)",
-    networkOnlineText = "État réel du réseau : Connecté (bannière active)",
-    networkOfflineText = "État réel du réseau : Hors-ligne (sans bannière)",
-    bannerBehaviorLabel = "Comportement de la pub bannière :",
-    testVideoAdBtn = "Tester la pub vidéo 10s → +1 Vie",
-    testVideoAdDisabledBtn = "Pub 10s disponible dès qu'une vie est manquante",
-    policiesTitle = "Politiques & Mentions Légales",
-    policiesDesc = "Consultez les 4 documents officiels dans l'application, dans Chrome ou en PDF.",
-    readInAppBtn = "Lire ici",
-    openChromeBtn = "Ouvrir dans Chrome",
-    previewSharePdfBtn = "Afficher & Partager le PDF complet",
-    closeBtn = "Fermer",
-    cancelBtn = "Annuler",
-    wheelFreeAvailable = "1 tour gratuit disponible aujourd'hui !",
-    wheelBonusReady = "Tour bonus prêt !",
-    wheelAdsRemaining = { "Pub 10s : encore $it/5 tours aujourd'hui" },
-    wheelAdsLimitReached = "5/5 tours pub utilisés aujourd'hui",
-    wheelLegend = "Petits lots fréquents, gros jackpots plus rares — 1 tour gratuit + 5 tours pub 10s.",
-    wheelWonBanner = { "Gagné : $it !" },
-    wheelSpinningLabel = "La roue tourne...",
-    wheelSpinNowLabel = "Tourner la Roue !",
-    wheelAdSpinLabel = { "Pub 10s → Tourner encore ($it/5)" },
-    wheelComeTomorrowLabel = "Revenez demain (5/5 terminés)",
-    outOfLivesDialogTitle = "Toutes vos vies sont épuisées",
-    outOfLivesTimerText = { "Prochaine vie automatique dans : $it (1 vie toutes les 1 heure)." },
-    outOfLivesAdHint = "Ou regardez une courte pub de 10 secondes pour obtenir +1 Vie tout de suite.",
-    shopPassNavBtn = "Boutique (Points / Pass 48h & 1 Semaine)",
-    waitRechargeBtn = "Attendre la recharge",
-    adOverlayBadge = "PUB TEST • MODE APERÇU",
-    adSalonTitle = "Grand Salon de l'Architecture",
-    adOverlayDesc = { "Publicité de test (10 secondes) pour débloquer : $it." },
-    rewardPlusLife = "+1 Vie",
-    rewardPlusWheel = "+1 Tour de Roue",
-    claimRewardBtn = { "Réclamer $it" },
-    waitSecondsBtn = { "Patientez $it secondes..." },
-    abandonAdBtn = "Abandonner la publicité (aucune récompense)",
-    okReady = "OK",
-    customShareUrlLabel = "Lien de partage du jeu (URL HTTPS)",
-    customShareUrlSavedMsg = "Lien de partage enregistré !",
-    invalidUrlMsg = "URL invalide : entrez un lien valide commençant par https://",
-    shareCopiedMsg = "Message et lien du jeu copiés dans le presse-papiers !",
-    copyLinkBtn = "Copier le lien",
-    notificationsCardTitle = "Notifications & Invitations à Jouer",
-    notificationsCardSubtitle = "Recevez 5 types de messages complices et séduisants pour vos vies, la roue, les Boss et vos récompenses.",
-    notificationsMasterLabel = "Activer les notifications du jeu",
-    notifLivesLabel = "Vies rechargées à 5/5 (❤️)",
-    notifWheelLabel = "Roue Quotidienne & Jackpot (🎡)",
-    notifBossLabel = "Défis Boss & Classement (🔥)",
-    notifFlirtLabel = "Messages complices « On vous attend » (💫)",
-    notifChestLabel = "Coffre Doré du soir (🎁)",
-    testNotificationBtn = "Tester une notification maintenant",
-    testNotificationSentMsg = "Notification envoyée ! Regardez en haut de l'écran.",
-    notifPermissionRequiredMsg = "Autorisez les notifications pour recevoir nos invitations à jouer.",
-    ghostBossHint = "Labyrinthe Spectral • 0 erreur tolérée !",
-    voiceLabel = "Voix du jeu (Style Candy)",
-    voiceDesc = "Voix d'homme (Good !, Génial !, Magnifique !, Divin !, Légendaire !)"
-)
+fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
+    AppLanguage.FR -> FRENCH_STRINGS
+    AppLanguage.EN -> ENGLISH_STRINGS
+    AppLanguage.ES -> SPANISH_STRINGS
+    AppLanguage.PT -> PORTUGUESE_STRINGS
+    AppLanguage.DE -> GERMAN_STRINGS
+    AppLanguage.IT -> ITALIAN_STRINGS
+    AppLanguage.NL -> DUTCH_STRINGS
+    AppLanguage.PL -> POLISH_STRINGS
+    AppLanguage.TR -> TURKISH_STRINGS
+    AppLanguage.RU -> RUSSIAN_STRINGS
+    AppLanguage.AR -> ARABIC_STRINGS
+    AppLanguage.HI -> HINDI_STRINGS
+    AppLanguage.ZH -> CHINESE_STRINGS
+    AppLanguage.JA -> JAPANESE_STRINGS
+    AppLanguage.KO -> KOREAN_STRINGS
+}
 
-internal fun englishStrings() = AtelierStrings(
-    appTitle = "Workshop of Wonders",
-    chooseLanguageTitle = "Choose Your Language",
-    chooseLanguageSubtitle = "Pick from 15 languages. You can switch anytime in Settings.",
-    confirmLanguageCta = "Continue in this language",
-    changeLanguageBtn = "Change Language",
-    currentLanguageLabel = "Current language",
-    tabHome = "Home",
-    tabWorlds = "Worlds",
-    tabBuilder = "Build",
-    tabLeaderboard = "Ranking",
-    tabShop = "Shop",
-    onlineLabel = "Online",
-    offlineLabel = "Offline",
-    muteMusicDesc = "Mute music",
-    enableMusicDesc = "Enable music",
-    livesRemainingDesc = "Lives left",
-    ptsUnit = "pts",
-    pseudoTitle = "Your Architect Name",
-    pseudoSubtitle = "Choose a nickname to identify yourself and appear on the global Architect leaderboard.",
-    pseudoLabel = "Nickname (min. 2 letters)",
-    pseudoPlaceholder = "e.g. Master Samuel",
-    pseudoConfirm = "Save and Play",
-    helloName = { "Hello, $it" },
-    rankLine = { "Rank: $it" },
-    worldBadge = { w, total -> "WORLD $w/$total" },
-    bossLevelBadge = "BOSS LEVEL",
-    levelOfTotal = { lvl, tot -> "Level $lvl / $tot" },
-    playLevelBtn = { "Play Level $it" },
-    challengeBossBtn = { "Challenge BOSS ($it)" },
-    dailyWheelTitle = "Daily Wheel",
-    wheelFreeReady = "1 free spin ready! Win lives, points & boosters.",
-    wheelAdsLeft = { rem, max -> "$rem/$max ad spins (10s) left today." },
-    wheelTomorrow = "Come back tomorrow to spin again.",
-    spinBtn = "Spin",
-    activeSiteWorld = { "Active project (World $it)" },
-    buildNowBtn = "Build now!",
-    view100WorldsBtn = "Browse all 100 Worlds",
-    dailyChestTitle = "Daily Chest",
-    dailyChestReward = "+250 pts & +1 Hint",
-    dailyChestClaimed = "Already claimed today",
-    openBtn = "Open",
-    tomorrowBtn = "Tomorrow",
-    worlds5000CardTitle = "100 Worlds • 5,000",
-    completedOf5000 = { "$it/5,000 completed" },
-    exploreBtn = "Explore",
-    starsAndBonusLine = { stars, bonus -> "$stars ★ earned • Active monument bonus: +$bonus pts/level." },
-    worldsMapTitle = "100 Worlds • 5,000 Levels",
-    worldsMapSubtitle = "50 levels per world ending with a Boss battle at stage 50. Difficulty rises as you advance!",
-    worldXof100 = { "World $it / 100" },
-    currentWorldShortcut = { "Current world ($it)" },
-    worldLevelsCount = { "$it/50 Levels" },
-    bestScoreLine = { "Best score: $it pts" },
-    bossWorldChallengeDesc = "Final world Boss challenge! 2x Reward",
-    readyToSolve = "Ready to solve",
-    unlockByCompleting = { "Complete level $it to unlock" },
-    boss2xBanner = "GHOST BOSS • 2x REWARD",
-    movesLeft = "Moves left",
-    sanctuaries = "Sanctuaries",
-    crystalsPlus60 = "Crystals (+60)",
-    puzzleHintText = "Tap a tile to rotate it. Undo is limited to your last 3 actions.",
-    undoBtn = "Undo",
-    hintBtn = { "Hint ($it)" },
-    retryDesc = "Restart",
-    howToPlayTitle = "How to Play",
-    howToPlayStep1 = "1. The golden circle is your energy Source.",
-    howToPlayStep2 = "2. Tap each stone tile to rotate it and extend the golden beam.",
-    howToPlayStep3 = "3. Light every Sanctuary before running out of moves. Each world gets harder!",
-    gotItBtn = "Got it!",
-    bossDefeatedTitle = "BOSS DEFEATED!",
-    wonderLitTitle = "Wonder Illuminated!",
-    rewardLevelLine = { "Level $it Reward" },
-    efficiencyBonusLabel = "Moves saved bonus",
-    crystalsLabel = { a, b -> "Crystals ($a/$b)" },
-    monumentBonusLabel = "Monument Bonus",
-    totalEarnedLabel = "Total earned",
-    levelBtn = { "Level $it" },
-    buildMonumentBtn = "Build a Monument",
-    outOfMovesTitle = "Out of moves!",
-    noLivesTitle = "No lives remaining",
-    unlimitedActiveRetryMsg = "Unlimited Lives Pass active! Retry without losing a life.",
-    lostLifeRetryMsg = { lives, timer -> "You lost 1 life ($lives/5 left). Auto +1 life in $timer." },
-    zeroLivesWaitAdMsg = { timer -> "0 lives left. Auto recharge in $timer (every 1 hour), or watch a 10s ad!" },
-    retryLevelBtn = "Retry Level",
-    watchAd10sLifeBtn = "Watch Ad (10s) → +1 Life",
-    use4MovesBtn = { "Use +4 moves ($it in stock)" },
-    exitToMapBtn = "Back to Map",
-    builderTitle = "Builder Workshop",
-    builderSubtitle = { "Invest points to raise $it wonders across all 100 worlds." },
-    builderWorldXof100 = { "World $it / 100 Site" },
-    monumentsBuiltInWorld = { name, built, tot -> "$name: $built/$tot monuments built" },
-    activePassiveBonus = { "Active bonus: +$it pts/level" },
-    buildPassiveBonus = { "Build bonus: +$it pts/level" },
-    monumentMaxedBadge = "Wonder completed to supreme tier",
-    buildBtn = { "Build ($it pts)" },
-    upgradeBtn = { tier, cost -> "Upgrade Tier $tier ($cost pts)" },
-    tierLabel0 = "Empty Plot",
-    tierLabel1 = "Foundations Laid",
-    tierLabel2 = "Carved Structure",
-    tierLabel3 = "Golden Wonder",
-    tabWorldRank = "Global Ranking",
-    tabTrophiesProfile = "Trophies & Profile",
-    globalRankTitle = "Global Ranking",
-    cloudLeagueLive = "Live Cloud League (Top 100)",
-    top100LeagueSubtitle = "Global League (Top 100 + your rank)",
-    architectPointsSummary = { name, pts -> "Architect: $name • $pts total pts" },
-    top100Header = "Global Top 100 Players",
-    yourCurrentRank = "Your current standing",
-    youTag = "(You)",
-    levelOf5000Short = { "Level $it / 5,000" },
-    worldRankTag = { "#$it global" },
-    rankProgressLine = { cur, next -> "Rank progress: $cur / $next total pts" },
-    supremeRankLine = { "Supreme rank reached ($it total pts)" },
-    statLevels = "Levels",
-    statStars = "Stars",
-    statMonuments = "Monuments",
-    statTotalPoints = "Total Points",
-    statTestAds = "10s Test Ads",
-    statTrophies = "Trophies",
-    trophiesHeader = { u, t -> "Achievements & Trophies ($u/$t)" },
-    obtainedBadge = "Unlocked",
-    cloudSaveActive = "Google Cloud Sync active",
-    localSaveActive = "Local device save active",
-    cloudSaveDesc = "Your points, monuments and global rank are synced with your Google account.",
-    localSaveDesc = "Playing freely without an account. Google Sign-In is optional.",
-    signOutBtn = "Sign out of Google account",
-    connectGoogleBtn = "Connect Google Account (Optional)",
-    shopSettingsTitle = "Shop, Wheel & Settings",
-    shopSettingsSubtitle = "Buy lives, change language, share the game and send feedback.",
-    communityCardTitle = "Language, Share & Play Store",
-    communityCardSubtitle = "Switch between 15 languages, share with friends or leave a Play Store review.",
-    shareGameBtn = "Share the Game",
-    shareGameText = "Join me in Workshop of Wonders: 100 worlds, 5,000 puzzles & a Top 100 global ranking!",
-    shareChooserTitle = "Share Workshop of Wonders",
-    ratePlayStoreBtn = "Rate & Review on Play Store",
-    sendFeedbackEmailBtn = "Send feedback via email",
-    feedbackEmailSubject = "Feedback for Workshop of Wonders",
-    playStoreFallbackMsg = "Play Store listing ready upon release.",
-    emailFallbackMsg = "No email app found (contact: samuelbayeka59@gmail.com).",
-    passCardTitle = "Unlimited Lives Pass",
-    passCardSubtitle = "Play unlimited tries even on brutal worlds & Ghost Bosses!",
-    passActiveTime = { "Pass active — Time left: $it" },
-    pass48hBtn = "48 Hours Pass — $1.99",
-    passWeekBtn = "1 Week Pass — $5.00",
-    passPreviewNote = "Preview Mode: simulates Google Play Billing with no real charge.",
-    shopCardTitle = "Atelier Shop",
-    shopCardSubtitle = "Lives recharge every 1 hour, or can be bought with your earned points.",
-    nextLifeTimerLine = { "Next automatic life in $it (1h/life)" },
-    shop1LifeTitle = "+1 Life",
-    shop1LifeDesc = "Instant refill of one precious heart",
-    shop3LivesTitle = "3 Lives Pack",
-    shop3LivesDesc = "Ideal for tough Boss levels",
-    shop3HintsTitle = "3 Light Hints",
-    shop3HintsDesc = "Automatically aligns a key tile",
-    shop2MovesTitle = "2 Tokens (+4 Moves)",
-    shop2MovesDesc = "Adds 4 extra moves during a puzzle",
-    audioCardTitle = "Varied Music & Sound Effects",
-    nowPlayingLine = { "Now playing: $it" },
-    nextTrackBtn = "Next",
-    volumeStatusLine = { pct, playing -> "Media volume: $pct% • ${if (playing) "Music active" else "Paused"}" },
-    musicActiveLabel = "Music active",
-    musicPausedLabel = "Paused",
-    testSoundBtn = "Test sound",
-    bgMusicLabel = "Background Music",
-    bgMusicDesc = "6 varied orchestral themes across worlds & Boss battles.",
-    sfxLabel = "Click & Reward Sounds",
-    sfxDesc = "Taps, rotations, point gains, wheel ticks, builds & victories.",
-    chooseTrackLabel = "Choose music theme:",
-    comfortTitle = "Comfort & Accessibility",
-    largeTextTitle = "Large Text (Comfort Mode)",
-    largeTextDesc = "Enlarges text and labels throughout the app.",
-    hapticsTitle = "Haptic Vibration",
-    hapticsDesc = "Gentle tactile feedback on tile turns and builds.",
-    visualThemeTitle = "Visual Theme",
-    themeAuto = "Automatic",
-    themeLight = "Light Ivory",
-    themeDark = "Night Velvet",
-    testAdsTitle = "Test Ads (Before Play Store Launch)",
-    networkOnlineText = "Network status: Online (banner active)",
-    networkOfflineText = "Network status: Offline (no banner)",
-    bannerBehaviorLabel = "Banner ad behavior:",
-    testVideoAdBtn = "Test 10s Rewarded Ad → +1 Life",
-    testVideoAdDisabledBtn = "10s Ad available once a life is missing",
-    policiesTitle = "Policies & Legal Notice",
-    policiesDesc = "Read all 4 official documents inside the app, in Chrome or as PDF.",
-    readInAppBtn = "Read here",
-    openChromeBtn = "Open in Chrome",
-    previewSharePdfBtn = "Preview & Share Full PDF",
-    closeBtn = "Close",
-    cancelBtn = "Cancel",
-    wheelFreeAvailable = "1 free spin available today!",
-    wheelBonusReady = "Bonus spin ready!",
-    wheelAdsRemaining = { "10s Ad: $it/5 spins left today" },
-    wheelAdsLimitReached = "5/5 ad spins used today",
-    wheelLegend = "Frequent small prizes, rarer jackpots — 1 free spin + 5 via 10s ad.",
-    wheelWonBanner = { "Won: $it!" },
-    wheelSpinningLabel = "Spinning...",
-    wheelSpinNowLabel = "Spin the Wheel!",
-    wheelAdSpinLabel = { "10s Ad → Spin again ($it/5)" },
-    wheelComeTomorrowLabel = "Come back tomorrow (5/5 done)",
-    outOfLivesDialogTitle = "All Lives Depleted",
-    outOfLivesTimerText = { "Next automatic life in: $it (1 life every 1 hour)." },
-    outOfLivesAdHint = "Or watch a quick 10-second ad to get +1 Life right now.",
-    shopPassNavBtn = "Shop (Points / 48h & 1 Week Pass)",
-    waitRechargeBtn = "Wait for recharge",
-    adOverlayBadge = "TEST AD • PREVIEW MODE",
-    adSalonTitle = "Grand Architecture Showcase",
-    adOverlayDesc = { "Test advertisement (10 seconds) to unlock: $it." },
-    rewardPlusLife = "+1 Life",
-    rewardPlusWheel = "+1 Wheel Spin",
-    claimRewardBtn = { "Claim $it" },
-    waitSecondsBtn = { "Please wait $it seconds..." },
-    abandonAdBtn = "Skip ad (no reward)",
-    okReady = "OK"
-)
+private val ENGLISH_STRINGS = AtelierStrings()
 
-private fun spanishStrings() = englishStrings().copy(
-    appTitle = "Taller de Maravillas",
-    chooseLanguageTitle = "Elige tu idioma",
-    chooseLanguageSubtitle = "Selecciona entre 15 idiomas. Puedes cambiarlo cuando quieras en Ajustes.",
-    confirmLanguageCta = "Continuar en este idioma",
-    changeLanguageBtn = "Cambiar idioma",
-    currentLanguageLabel = "Idioma actual",
-    tabHome = "Inicio",
-    tabWorlds = "Mundos",
-    tabBuilder = "Construir",
-    tabLeaderboard = "Top 100",
-    tabShop = "Tienda",
-    onlineLabel = "En línea",
-    offlineLabel = "Sin conexión",
-    pseudoTitle = "Tu nombre de Arquitecto",
-    pseudoSubtitle = "Elige un apodo para identificarte y aparecer en el ranking mundial.",
-    pseudoLabel = "Apodo (mín. 2 letras)",
-    pseudoConfirm = "Guardar y Jugar",
-    helloName = { "Hola, $it" },
-    rankLine = { "Rango: $it" },
-    worldBadge = { w, total -> "MUNDO $w/$total" },
-    bossLevelBadge = "NIVEL JEFE",
-    playLevelBtn = { "Jugar Nivel $it" },
-    challengeBossBtn = { "Desafiar JEFE ($it)" },
-    dailyWheelTitle = "Ruleta Diaria",
-    spinBtn = "Girar",
-    buildNowBtn = "¡Construir ahora!",
-    dailyChestTitle = "Cofre del Día",
-    openBtn = "Abrir",
-    exploreBtn = "Explorar",
-    movesLeft = "Movimientos",
-    sanctuaries = "Santuarios",
-    undoBtn = "Deshacer",
-    hintBtn = { "Pista ($it)" },
-    gotItBtn = "¡Entendido!",
-    bossDefeatedTitle = "¡JEFE DERROTADO!",
-    wonderLitTitle = "¡Maravilla Iluminada!",
-    retryLevelBtn = "Reintentar nivel",
-    watchAd10sLifeBtn = "Ver anuncio (10s) → +1 Vida",
-    tabWorldRank = "Ranking Mundial",
-    tabTrophiesProfile = "Trofeos y Perfil",
-    globalRankTitle = "Ranking Mundial",
-    top100LeagueSubtitle = "Liga mundial (Top 100 + tu puesto)",
-    top100Header = "Los 100 Primeros del Mundo",
-    yourCurrentRank = "Tu posición actual",
-    youTag = "(Tú)",
-    shopSettingsTitle = "Tienda, Ruleta y Ajustes",
-    communityCardTitle = "Idioma, Compartir y Play Store",
-    shareGameBtn = "Compartir el juego",
-    shareGameText = "¡Únete a Taller de Maravillas: 100 mundos, 5.000 puzles y Top 100 mundial!",
-    ratePlayStoreBtn = "Valorar y comentar en Play Store",
-    sendFeedbackEmailBtn = "Enviar opinión por correo",
-    closeBtn = "Cerrar",
-    cancelBtn = "Cancelar"
-)
+private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Atelier des Merveilles"
+    override val chooseLanguageTitle = "Choisissez votre langue"
+    override val chooseLanguageSubtitle = "Sélectionnez parmi 15 langues. Vous pourrez en changer à tout moment dans les paramètres."
+    override val confirmLanguageCta = "Continuer dans cette langue"
+    override val changeLanguageBtn = "Changer la langue"
+    override val currentLanguageLabel = "Langue actuelle"
+    override val tabHome = "Accueil"
+    override val tabWorlds = "Lieux"
+    override val tabBuilder = "Construire"
+    override val tabLeaderboard = "Classement"
+    override val tabShop = "Boutique"
+    override val onlineLabel = "En ligne"
+    override val offlineLabel = "Hors-ligne"
+    override val muteMusicDesc = "Couper la musique"
+    override val enableMusicDesc = "Activer la musique"
+    override val livesRemainingDesc = "Vies restantes"
+    override val ptsUnit = "pts"
+    override val pseudoTitle = "Votre nom d'Architecte"
+    override val pseudoSubtitle = "Choisissez un pseudonyme pour vous identifier dans le jeu et apparaître dans le classement mondial des Architectes."
+    override val pseudoLabel = "Pseudonyme (min. 2 lettres)"
+    override val pseudoPlaceholder = "Ex : Maître Samuel"
+    override val pseudoConfirm = "Enregistrer et Jouer"
+    override val helloName: (String) -> String = { "Bonjour, $it" }
+    override val rankLine: (String) -> String = { "Rang : $it" }
+    override val worldBadge: (Int, Int) -> String = { w, total -> "MONDE $w/$total" }
+    override val bossLevelBadge = "NIVEAU BOSS"
+    override val levelOfTotal: (Int, Int) -> String = { lvl, tot -> "Niveau $lvl / $tot" }
+    override val playLevelBtn: (Int) -> String = { "Jouer au Niveau $it" }
+    override val challengeBossBtn: (Int) -> String = { "Défier le BOSS ($it)" }
+    override val dailyWheelTitle = "Roue Quotidienne"
+    override val wheelFreeReady = "1 tour gratuit prêt ! Gagnez vies, points et jokers."
+    override val wheelAdsLeft: (Int, Int) -> String = { rem, max -> "Encore $rem/$max tours pub (10s) aujourd'hui." }
+    override val wheelTomorrow = "Revenez demain pour tourner la roue."
+    override val spinBtn = "Tourner"
+    override val activeSiteWorld: (Int) -> String = { "Chantier en cours (Monde $it)" }
+    override val buildNowBtn = "Construire maintenant !"
+    override val view100WorldsBtn = "Voir les 100 Mondes de Chantier"
+    override val dailyChestTitle = "Coffre du Jour"
+    override val dailyChestReward = "+250 pts & +1 Indice"
+    override val dailyChestClaimed = "Déjà récupéré aujourd'hui"
+    override val openBtn = "Ouvrir"
+    override val tomorrowBtn = "Demain"
+    override val worlds5000CardTitle = "100 Mondes • 5 000"
+    override val completedOf5000: (Long) -> String = { "$it/5 000 terminés" }
+    override val exploreBtn = "Explorer"
+    override val starsAndBonusLine: (Long, Long) -> String = { stars, bonus -> "$stars ★ obtenues • Bonus actif monuments : +$bonus pts/niveau." }
+    override val worldsMapTitle = "100 Mondes • 5 000 Niveaux"
+    override val worldsMapSubtitle = "50 épreuves par monde dont un Boss final au palier 50. La difficulté grandit à chaque étape !"
+    override val worldXof100: (Int) -> String = { "Monde $it / 100" }
+    override val currentWorldShortcut: (Int) -> String = { "Monde actuel ($it)" }
+    override val worldLevelsCount: (Int) -> String = { "$it/50 Niveaux" }
+    override val bestScoreLine: (Long) -> String = { "Meilleur score : $it pts" }
+    override val bossWorldChallengeDesc = "Défi final du monde ! Récompense x2"
+    override val readyToSolve = "Prêt à être résolu"
+    override val unlockByCompleting: (Int) -> String = { "Terminez le niveau $it pour débloquer" }
+    override val boss2xBanner = "BOSS FANTÔME • RÉCOMPENSE x2"
+    override val movesLeft = "Coups restants"
+    override val sanctuaries = "Sanctuaires"
+    override val crystalsPlus60 = "Joyaux (+60)"
+    override val puzzleHintText = "Touchez une tuile pour la pivoter. Annulation limitée aux 3 derniers coups."
+    override val undoBtn = "Annuler"
+    override val hintBtn: (Long) -> String = { "Indice ($it)" }
+    override val retryDesc = "Recommencer"
+    override val howToPlayTitle = "Comment jouer ?"
+    override val howToPlayStep1 = "1. Le cercle doré est votre Source d'énergie."
+    override val howToPlayStep2 = "2. Touchez chaque dalle de pierre pour la faire pivoter et prolonger la lumière dorée."
+    override val howToPlayStep3 = "3. Illuminez tous les Sanctuaires avant d'épuiser vos coups. Les niveaux se corsent à chaque monde !"
+    override val gotItBtn = "C'est compris !"
+    override val bossDefeatedTitle = "BOSS TERRASSÉ !"
+    override val wonderLitTitle = "Merveille Illuminée !"
+    override val rewardLevelLine: (Int) -> String = { "Récompense Niveau $it" }
+    override val efficiencyBonusLabel = "Économie de coups"
+    override val crystalsLabel: (Int, Int) -> String = { a, b -> "Joyaux ($a/$b)" }
+    override val monumentBonusLabel = "Bonus Monuments"
+    override val totalEarnedLabel = "Total gagné"
+    override val levelBtn: (Int) -> String = { "Niveau $it" }
+    override val buildMonumentBtn = "Construire un Monument"
+    override val outOfMovesTitle = "Coups épuisés !"
+    override val noLivesTitle = "Plus de vies disponibles"
+    override val unlimitedActiveRetryMsg = "Pass Vies Illimitées actif ! Réessayez sans perdre de vie."
+    override val lostLifeRetryMsg: (Long, String) -> String = { lives, timer -> "Vous avez perdu 1 vie ($lives/5 restantes). Recharge +1 vie dans $timer." }
+    override val zeroLivesWaitAdMsg: (String) -> String = { timer -> "Vos vies sont à 0. Recharge auto dans $timer (toutes les 1h), ou regardez une pub de 10s !" }
+    override val retryLevelBtn = "Réessayer le niveau"
+    override val watchAd10sLifeBtn = "Regarder pub (10s) → +1 Vie"
+    override val use4MovesBtn: (Long) -> String = { "Utiliser +4 coups ($it en stock)" }
+    override val exitToMapBtn = "Quitter vers la carte"
+    override val builderTitle = "Atelier de Construction"
+    override val builderSubtitle: (Int) -> String = { "Investissez vos points pour ériger $it merveilles à travers les 100 mondes." }
+    override val builderWorldXof100: (Int) -> String = { "Chantier Monde $it / 100" }
+    override val monumentsBuiltInWorld: (String, Int, Int) -> String = { name, built, tot -> "$name : $built/$tot monuments érigés" }
+    override val activePassiveBonus: (Long) -> String = { "Bonus actif : +$it pts/niveau" }
+    override val buildPassiveBonus: (Long) -> String = { "Bonus à la construction : +$it pts/niveau" }
+    override val monumentMaxedBadge = "Merveille achevée au degré suprême"
+    override val buildBtn: (Long) -> String = { "Construire ($it pts)" }
+    override val upgradeBtn: (Int, Long) -> String = { tier, cost -> "Améliorer Niveau $tier ($cost pts)" }
+    override val tierLabel0 = "Terrain Vierge"
+    override val tierLabel1 = "Fondations Posées"
+    override val tierLabel2 = "Édifice Sculpté"
+    override val tierLabel3 = "Merveille Dorée"
+    override val tabWorldRank = "Classement Mondial"
+    override val tabTrophiesProfile = "Trophées & Profil"
+    override val globalRankTitle = "Classement Mondial"
+    override val cloudLeagueLive = "Ligue Cloud en direct (Top 100)"
+    override val top100LeagueSubtitle = "Ligue mondiale (Top 100 + votre rang)"
+    override val architectPointsSummary: (String, Long) -> String = { name, pts -> "Architecte : $name • $pts pts cumulés" }
+    override val top100Header = "Les 100 Premiers Mondiaux"
+    override val yourCurrentRank = "Votre position actuelle"
+    override val youTag = "(Vous)"
+    override val levelOf5000Short: (Int) -> String = { "Niveau $it / 5 000" }
+    override val worldRankTag: (Int) -> String = { "#$it mondial" }
+    override val rankProgressLine: (Long, Long) -> String = { cur, next -> "Progression du rang : $cur / $next pts cumulés" }
+    override val supremeRankLine: (Long) -> String = { "Rang suprême atteint ($it pts cumulés)" }
+    override val statLevels = "Niveaux"
+    override val statStars = "Étoiles"
+    override val statMonuments = "Monuments"
+    override val statTotalPoints = "Points Totaux"
+    override val statTestAds = "Pubs Test 10s"
+    override val statTrophies = "Trophées"
+    override val trophiesHeader: (Int, Int) -> String = { u, t -> "Palmarès & Trophées ($u/$t)" }
+    override val obtainedBadge = "Obtenu"
+    override val cloudSaveActive = "Sauvegarde Cloud Google active"
+    override val localSaveActive = "Sauvegarde locale sur cet appareil"
+    override val cloudSaveDesc = "Vos points, monuments et rang mondial sont synchronisés avec votre compte Google."
+    override val localSaveDesc = "Vous jouez librement sans compte. La connexion Google reste optionnelle."
+    override val signOutBtn = "Se déconnecter du compte Google"
+    override val connectGoogleBtn = "Connecter un compte Google (Optionnel)"
+    override val shopSettingsTitle = "Boutique, Roue & Paramètres"
+    override val shopSettingsSubtitle = "Achetez des vies, changez de langue, partagez le jeu et envoyez votre avis."
+    override val communityCardTitle = "Langue, Partage & Play Store"
+    override val communityCardSubtitle = "Jouez dans votre langue, invitez vos amis et laissez une note ou un commentaire."
+    override val shareGameBtn = "Partager le jeu"
+    override val shareGameText = "Rejoins-moi dans Atelier des Merveilles : 100 mondes, 5 000 puzzles et un classement mondial !"
+    override val shareChooserTitle = "Partager Atelier des Merveilles"
+    override val ratePlayStoreBtn = "Noter & Commenter sur Play Store"
+    override val sendFeedbackEmailBtn = "Envoyer un commentaire par e-mail"
+    override val feedbackEmailSubject = "Avis sur Atelier des Merveilles"
+    override val playStoreFallbackMsg = "Page Play Store prête pour la publication."
+    override val emailFallbackMsg = "Aucune application e-mail trouvée (contact : samuelbayeka59@gmail.com)."
+    override val passCardTitle = "Pass Vies Illimitées"
+    override val passCardSubtitle = "Jouez sans limite même sur les niveaux difficiles et les Boss Fantômes !"
+    override val passActiveTime: (String) -> String = { "Pass actif — Temps restant : $it" }
+    override val pass48hBtn = "Pass 48 Heures — 1,99 $"
+    override val passWeekBtn = "Pass 1 Semaine — 5,00 $"
+    override val passPreviewNote = "Mode Aperçu : active la simulation Google Play Billing sans aucun débit bancaire."
+    override val shopCardTitle = "Boutique de l'Atelier"
+    override val shopCardSubtitle = "Les vies se rechargent toutes les 1 heure, ou s'achètent au prix fort avec vos points."
+    override val nextLifeTimerLine: (String) -> String = { "Prochaine vie automatique dans $it (1h/vie)" }
+    override val shop1LifeTitle = "+1 Vie"
+    override val shop1LifeDesc = "Recharge immédiate d'un cœur précieux"
+    override val shop3LivesTitle = "Pack 3 Vies"
+    override val shop3LivesDesc = "Indispensable pour survivre aux Boss Fantômes"
+    override val shop3HintsTitle = "3 Indices Lumineux"
+    override val shop3HintsDesc = "Aligne automatiquement une dalle clé"
+    override val shop2MovesTitle = "2 Jetons (+4 Coups)"
+    override val shop2MovesDesc = "Ajoute 4 coups pendant une partie"
+    override val audioCardTitle = "Musiques Variées & Effets Sonores"
+    override val nowPlayingLine: (String) -> String = { "En lecture : $it" }
+    override val nextTrackBtn = "Changer"
+    override val volumeStatusLine: (Int, Boolean) -> String = { pct, playing -> "Volume multimédia : $pct% • ${if (playing) "Musique active" else "En pause"}" }
+    override val musicActiveLabel = "Musique active"
+    override val musicPausedLabel = "En pause"
+    override val testSoundBtn = "Tester le son"
+    override val bgMusicLabel = "Musique de fond"
+    override val bgMusicDesc = "6 thèmes orchestraux variés selon les mondes et Boss."
+    override val sfxLabel = "Sons des clics & récompenses"
+    override val sfxDesc = "Clics, rotations, gains de points, roue, constructions et victoires."
+    override val chooseTrackLabel = "Choisir l'ambiance musicale :"
+    override val comfortTitle = "Confort & Lisibilité Premium"
+    override val largeTextTitle = "Grands Caractères (Confort Senior)"
+    override val largeTextDesc = "Agrandit les textes et libellés dans toute l'application."
+    override val hapticsTitle = "Vibrations Tactiles"
+    override val hapticsDesc = "Retour haptique doux lors des rotations et constructions."
+    override val visualThemeTitle = "Ambiance Visuelle"
+    override val themeAuto = "Automatique"
+    override val themeLight = "Ivoire Clair"
+    override val themeDark = "Velours Nuit"
+    override val testAdsTitle = "Publicités Test (Avant sortie Play Store)"
+    override val networkOnlineText = "État réel du réseau : Connecté (bannière active)"
+    override val networkOfflineText = "État réel du réseau : Hors-ligne (sans bannière)"
+    override val bannerBehaviorLabel = "Comportement de la pub bannière :"
+    override val testVideoAdBtn = "Tester la pub vidéo 10s → +1 Vie"
+    override val testVideoAdDisabledBtn = "Pub 10s disponible dès qu'une vie est manquante"
+    override val policiesTitle = "Politiques & Mentions Légales"
+    override val policiesDesc = "Consultez les 4 documents officiels dans l'application, dans Chrome ou en PDF."
+    override val readInAppBtn = "Lire ici"
+    override val openChromeBtn = "Ouvrir dans Chrome"
+    override val previewSharePdfBtn = "Afficher & Partager le PDF complet"
+    override val closeBtn = "Fermer"
+    override val cancelBtn = "Annuler"
+    override val wheelFreeAvailable = "1 tour gratuit disponible aujourd'hui !"
+    override val wheelBonusReady = "Tour bonus prêt !"
+    override val wheelAdsRemaining: (Int) -> String = { "Pub 10s : encore $it/5 tours aujourd'hui" }
+    override val wheelAdsLimitReached = "5/5 tours pub utilisés aujourd'hui"
+    override val wheelLegend = "Petits lots fréquents, gros jackpots plus rares — 1 tour gratuit + 5 tours pub 10s."
+    override val wheelWonBanner: (String) -> String = { "Gagné : $it !" }
+    override val wheelSpinningLabel = "La roue tourne..."
+    override val wheelSpinNowLabel = "Tourner la Roue !"
+    override val wheelAdSpinLabel: (Int) -> String = { "Pub 10s → Tourner encore ($it/5)" }
+    override val wheelComeTomorrowLabel = "Revenez demain (5/5 terminés)"
+    override val outOfLivesDialogTitle = "Toutes vos vies sont épuisées"
+    override val outOfLivesTimerText: (String) -> String = { "Prochaine vie automatique dans : $it (1 vie toutes les 1 heure)." }
+    override val outOfLivesAdHint = "Ou regardez une courte pub de 10 secondes pour obtenir +1 Vie tout de suite."
+    override val shopPassNavBtn = "Boutique (Points / Pass 48h & 1 Semaine)"
+    override val waitRechargeBtn = "Attendre la recharge"
+    override val adOverlayBadge = "PUB TEST • MODE APERÇU"
+    override val adSalonTitle = "Grand Salon de l'Architecture"
+    override val adOverlayDesc: (String) -> String = { "Publicité de test (10 secondes) pour débloquer : $it." }
+    override val rewardPlusLife = "+1 Vie"
+    override val rewardPlusWheel = "+1 Tour de Roue"
+    override val claimRewardBtn: (String) -> String = { "Réclamer $it" }
+    override val waitSecondsBtn: (Int) -> String = { "Patientez $it secondes..." }
+    override val abandonAdBtn = "Abandonner la publicité (aucune récompense)"
+    override val okReady = "OK"
+    override val customShareUrlLabel = "Lien de partage du jeu (URL HTTPS)"
+    override val customShareUrlSavedMsg = "Lien de partage enregistré !"
+    override val invalidUrlMsg = "URL invalide : entrez un lien valide commençant par https://"
+    override val shareCopiedMsg = "Message et lien du jeu copiés dans le presse-papiers !"
+    override val copyLinkBtn = "Copier le lien"
+    override val notificationsCardTitle = "Notifications & Invitations à Jouer"
+    override val notificationsCardSubtitle = "Recevez 5 types de messages complices et séduisants pour vos vies, la roue, les Boss et vos récompenses."
+    override val notificationsMasterLabel = "Activer les notifications du jeu"
+    override val notifLivesLabel = "Vies rechargées à 5/5 (❤️)"
+    override val notifWheelLabel = "Roue Quotidienne & Jackpot (🎡)"
+    override val notifBossLabel = "Défis Boss & Classement (🔥)"
+    override val notifFlirtLabel = "Messages complices « On vous attend » (💫)"
+    override val notifChestLabel = "Coffre Doré du soir (🎁)"
+    override val testNotificationBtn = "Tester une notification maintenant"
+    override val testNotificationSentMsg = "Notification envoyée ! Regardez en haut de l'écran."
+    override val notifPermissionRequiredMsg = "Autorisez les notifications pour recevoir nos invitations à jouer."
+    override val ghostBossHint = "Labyrinthe Spectral • 0 erreur tolérée !"
+    override val voiceLabel = "Voix du jeu (Style Candy)"
+    override val voiceDesc = "Voix d'homme (Good !, Génial !, Magnifique !, Divin !, Légendaire !)"
+    override val checkingLinkBtn = "Vérification..."
+    override val linkOfflineTitle = "Pas de connexion Internet"
+    override val linkOfflinePolicyMsg = "Aucune connexion Internet active détectée. Chrome ne peut pas charger cette page pour le moment : vous pouvez lire la copie complète intégrée au jeu (hors-ligne)."
+    override val linkSlowTitle = "Page inaccessible ou trop lente"
+    override val linkSlowPolicyMsg = "La page met trop de temps à répondre ou le réseau est bloqué : Chrome risquerait de rester bloqué au chargement. Ouvrez plutôt la version intégrée au jeu !"
+    override val linkUnavailablePolicyMsg: (Int) -> String = { "Cette page web n'est pas encore publiée en ligne (erreur HTTP $it). Vous pouvez lire le document complet directement dans l'application." }
+    override val readOfflineNowBtn = "Lire dans l'application (hors-ligne)"
+    override val tryChromeAnywayBtn = "Essayer quand même dans Chrome"
+    override val linkOfflineNoInternetMsg = "Pas de connexion Internet active : impossible d'ouvrir ce lien dans Chrome pour le moment."
+    override val linkSlowOrBlockedMsg = "Impossible de joindre ce lien (connexion trop lente ou bloquée)."
+    override val checkingLinkMsg = "Vérification du lien en cours..."
+    override val matchStatsTitle = "Bilan des Parties"
+    override val matchStatsPlayedLabel = "Joués"
+    override val matchStatsWonLabel = "Gagnés"
+    override val matchStatsLostLabel = "Perdus"
+    override val matchStatsWinRateLabel = "Victoire"
+    override val matchStatsSummaryLine: (String, Long, Long) -> String = { pct, won, played -> "Pourcentage de victoire : $pct ($won gagné${if (won > 1) "s" else ""} sur $played joué${if (played > 1) "s" else ""})" }
+    override val matchStatsEmptyHint = "Jouez votre première partie pour calculer votre pourcentage de victoire."
+}
 
-private fun portugueseStrings() = englishStrings().copy(
-    appTitle = "Ateliê das Maravilhas",
-    chooseLanguageTitle = "Escolha seu idioma",
-    chooseLanguageSubtitle = "Selecione entre 15 idiomas. Você pode mudar a qualquer momento nas Configurações.",
-    confirmLanguageCta = "Continuar neste idioma",
-    changeLanguageBtn = "Alterar idioma",
-    currentLanguageLabel = "Idioma atual",
-    tabHome = "Início",
-    tabWorlds = "Mundos",
-    tabBuilder = "Construir",
-    tabLeaderboard = "Top 100",
-    tabShop = "Loja",
-    onlineLabel = "Online",
-    offlineLabel = "Offline",
-    pseudoTitle = "Seu nome de Arquiteto",
-    pseudoConfirm = "Salvar e Jogar",
-    helloName = { "Olá, $it" },
-    rankLine = { "Título: $it" },
-    playLevelBtn = { "Jogar Nível $it" },
-    challengeBossBtn = { "Desafiar CHEFE ($it)" },
-    dailyWheelTitle = "Roleta Diária",
-    spinBtn = "Girar",
-    openBtn = "Abrir",
-    exploreBtn = "Explorar",
-    undoBtn = "Desfazer",
-    gotItBtn = "Entendi!",
-    retryLevelBtn = "Tentar novamente",
-    watchAd10sLifeBtn = "Ver anúncio (10s) → +1 Vida",
-    tabWorldRank = "Ranking Mundial",
-    tabTrophiesProfile = "Troféus e Perfil",
-    globalRankTitle = "Ranking Mundial",
-    top100LeagueSubtitle = "Liga mundial (Top 100 + sua posição)",
-    top100Header = "Top 100 Jogadores Mundiais",
-    yourCurrentRank = "Sua posição atual",
-    youTag = "(Você)",
-    shopSettingsTitle = "Loja, Roleta e Ajustes",
-    communityCardTitle = "Idioma, Compartilhar e Play Store",
-    shareGameBtn = "Compartilhar jogo",
-    shareGameText = "Venha jogar Ateliê das Maravilhas: 100 mundos, 5.000 níveis e Top 100 mundial!",
-    ratePlayStoreBtn = "Avaliar e comentar na Play Store",
-    sendFeedbackEmailBtn = "Enviar comentário por e-mail",
-    closeBtn = "Fechar",
-    cancelBtn = "Cancelar"
-)
+private val SPANISH_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Taller de Maravillas"
+    override val chooseLanguageTitle = "Elige tu idioma"
+    override val chooseLanguageSubtitle = "Selecciona entre 15 idiomas. Puedes cambiarlo cuando quieras en Ajustes."
+    override val confirmLanguageCta = "Continuar en este idioma"
+    override val changeLanguageBtn = "Cambiar idioma"
+    override val currentLanguageLabel = "Idioma actual"
+    override val tabHome = "Inicio"
+    override val tabWorlds = "Mundos"
+    override val tabBuilder = "Construir"
+    override val tabLeaderboard = "Top 100"
+    override val tabShop = "Tienda"
+    override val onlineLabel = "En línea"
+    override val offlineLabel = "Sin conexión"
+    override val pseudoTitle = "Tu nombre de Arquitecto"
+    override val pseudoSubtitle = "Elige un apodo para identificarte y aparecer en el ranking mundial."
+    override val pseudoLabel = "Apodo (mín. 2 letras)"
+    override val pseudoConfirm = "Guardar y Jugar"
+    override val helloName: (String) -> String = { "Hola, $it" }
+    override val rankLine: (String) -> String = { "Rango: $it" }
+    override val worldBadge: (Int, Int) -> String = { w, total -> "MUNDO $w/$total" }
+    override val bossLevelBadge = "NIVEL JEFE"
+    override val playLevelBtn: (Int) -> String = { "Jugar Nivel $it" }
+    override val challengeBossBtn: (Int) -> String = { "Desafiar JEFE ($it)" }
+    override val dailyWheelTitle = "Ruleta Diaria"
+    override val spinBtn = "Girar"
+    override val buildNowBtn = "¡Construir ahora!"
+    override val dailyChestTitle = "Cofre del Día"
+    override val openBtn = "Abrir"
+    override val exploreBtn = "Explorar"
+    override val movesLeft = "Movimientos"
+    override val sanctuaries = "Santuarios"
+    override val undoBtn = "Deshacer"
+    override val hintBtn: (Long) -> String = { "Pista ($it)" }
+    override val gotItBtn = "¡Entendido!"
+    override val bossDefeatedTitle = "¡JEFE DERROTADO!"
+    override val wonderLitTitle = "¡Maravilla Iluminada!"
+    override val retryLevelBtn = "Reintentar nivel"
+    override val watchAd10sLifeBtn = "Ver anuncio (10s) → +1 Vida"
+    override val tabWorldRank = "Ranking Mundial"
+    override val tabTrophiesProfile = "Trofeos y Perfil"
+    override val globalRankTitle = "Ranking Mundial"
+    override val top100LeagueSubtitle = "Liga mundial (Top 100 + tu puesto)"
+    override val top100Header = "Los 100 Primeros del Mundo"
+    override val yourCurrentRank = "Tu posición actual"
+    override val youTag = "(Tú)"
+    override val shopSettingsTitle = "Tienda, Ruleta y Ajustes"
+    override val communityCardTitle = "Idioma, Compartir y Play Store"
+    override val shareGameBtn = "Compartir el juego"
+    override val shareGameText = "¡Únete a Taller de Maravillas: 100 mundos, 5.000 puzles y Top 100 mundial!"
+    override val ratePlayStoreBtn = "Valorar y comentar en Play Store"
+    override val sendFeedbackEmailBtn = "Enviar opinión por correo"
+    override val closeBtn = "Cerrar"
+    override val cancelBtn = "Cancelar"
+}
 
-private fun germanStrings() = englishStrings().copy(
-    appTitle = "Atelier der Wunder",
-    chooseLanguageTitle = "Sprache wählen",
-    chooseLanguageSubtitle = "Wähle aus 15 Sprachen. Du kannst sie jederzeit in den Einstellungen ändern.",
-    confirmLanguageCta = "In dieser Sprache fortfahren",
-    changeLanguageBtn = "Sprache ändern",
-    currentLanguageLabel = "Aktuelle Sprache",
-    tabHome = "Start",
-    tabWorlds = "Welten",
-    tabBuilder = "Bauen",
-    tabLeaderboard = "Top 100",
-    tabShop = "Shop",
-    pseudoTitle = "Dein Architekten-Name",
-    pseudoConfirm = "Speichern & Spielen",
-    helloName = { "Hallo, $it" },
-    playLevelBtn = { "Level $it spielen" },
-    dailyWheelTitle = "Glücksrad",
-    spinBtn = "Drehen",
-    openBtn = "Öffnen",
-    exploreBtn = "Entdecken",
-    undoBtn = "Zurück",
-    gotItBtn = "Verstanden!",
-    tabWorldRank = "Weltrangliste",
-    tabTrophiesProfile = "Trophäen & Profil",
-    globalRankTitle = "Weltrangliste",
-    top100LeagueSubtitle = "Weltliga (Top 100 + dein Platz)",
-    top100Header = "Die Top 100 Weltweit",
-    yourCurrentRank = "Dein aktueller Platz",
-    youTag = "(Du)",
-    shopSettingsTitle = "Shop, Rad & Einstellungen",
-    communityCardTitle = "Sprache, Teilen & Play Store",
-    shareGameBtn = "Spiel teilen",
-    ratePlayStoreBtn = "Im Play Store bewerten",
-    sendFeedbackEmailBtn = "Feedback per E-Mail senden",
-    closeBtn = "Schließen",
-    cancelBtn = "Abbrechen"
-)
+private val PORTUGUESE_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Ateliê das Maravilhas"
+    override val chooseLanguageTitle = "Escolha seu idioma"
+    override val chooseLanguageSubtitle = "Selecione entre 15 idiomas. Você pode mudar a qualquer momento nas Configurações."
+    override val confirmLanguageCta = "Continuar neste idioma"
+    override val changeLanguageBtn = "Alterar idioma"
+    override val currentLanguageLabel = "Idioma atual"
+    override val tabHome = "Início"
+    override val tabWorlds = "Mundos"
+    override val tabBuilder = "Construir"
+    override val tabLeaderboard = "Top 100"
+    override val tabShop = "Loja"
+    override val onlineLabel = "Online"
+    override val offlineLabel = "Offline"
+    override val pseudoTitle = "Seu nome de Arquiteto"
+    override val pseudoConfirm = "Salvar e Jogar"
+    override val helloName: (String) -> String = { "Olá, $it" }
+    override val rankLine: (String) -> String = { "Título: $it" }
+    override val playLevelBtn: (Int) -> String = { "Jogar Nível $it" }
+    override val challengeBossBtn: (Int) -> String = { "Desafiar CHEFE ($it)" }
+    override val dailyWheelTitle = "Roleta Diária"
+    override val spinBtn = "Girar"
+    override val openBtn = "Abrir"
+    override val exploreBtn = "Explorar"
+    override val undoBtn = "Desfazer"
+    override val gotItBtn = "Entendi!"
+    override val retryLevelBtn = "Tentar novamente"
+    override val watchAd10sLifeBtn = "Ver anúncio (10s) → +1 Vida"
+    override val tabWorldRank = "Ranking Mundial"
+    override val tabTrophiesProfile = "Troféus e Perfil"
+    override val globalRankTitle = "Ranking Mundial"
+    override val top100LeagueSubtitle = "Liga mundial (Top 100 + sua posição)"
+    override val top100Header = "Top 100 Jogadores Mundiais"
+    override val yourCurrentRank = "Sua posição atual"
+    override val youTag = "(Você)"
+    override val shopSettingsTitle = "Loja, Roleta e Ajustes"
+    override val communityCardTitle = "Idioma, Compartilhar e Play Store"
+    override val shareGameBtn = "Compartilhar jogo"
+    override val shareGameText = "Venha jogar Ateliê das Maravilhas: 100 mundos, 5.000 níveis e Top 100 mundial!"
+    override val ratePlayStoreBtn = "Avaliar e comentar na Play Store"
+    override val sendFeedbackEmailBtn = "Enviar comentário por e-mail"
+    override val closeBtn = "Fechar"
+    override val cancelBtn = "Cancelar"
+}
 
-private fun italianStrings() = englishStrings().copy(
-    appTitle = "Atelier delle Meraviglie",
-    chooseLanguageTitle = "Scegli la tua lingua",
-    chooseLanguageSubtitle = "Scegli tra 15 lingue. Puoi cambiarla in qualsiasi momento nelle Impostazioni.",
-    confirmLanguageCta = "Continua in questa lingua",
-    changeLanguageBtn = "Cambia lingua",
-    currentLanguageLabel = "Lingua attuale",
-    tabHome = "Home",
-    tabWorlds = "Mondi",
-    tabBuilder = "Costruisci",
-    tabLeaderboard = "Top 100",
-    tabShop = "Negozio",
-    pseudoTitle = "Il tuo nome da Architetto",
-    pseudoConfirm = "Salva e Gioca",
-    helloName = { "Ciao, $it" },
-    playLevelBtn = { "Gioca Livello $it" },
-    dailyWheelTitle = "Ruota Quotidiana",
-    spinBtn = "Gira",
-    openBtn = "Apri",
-    exploreBtn = "Esplora",
-    tabWorldRank = "Classifica Mondiale",
-    tabTrophiesProfile = "Trofei e Profilo",
-    globalRankTitle = "Classifica Mondiale",
-    top100LeagueSubtitle = "Lega mondiale (Top 100 + il tuo posto)",
-    top100Header = "I Primi 100 al Mondo",
-    yourCurrentRank = "La tua posizione attuale",
-    youTag = "(Tu)",
-    shopSettingsTitle = "Negozio, Ruota e Impostazioni",
-    communityCardTitle = "Lingua, Condividi e Play Store",
-    shareGameBtn = "Condividi il gioco",
-    ratePlayStoreBtn = "Valuta e commenta su Play Store",
-    sendFeedbackEmailBtn = "Invia feedback via e-mail",
-    closeBtn = "Chiudi",
-    cancelBtn = "Annulla"
-)
+private val GERMAN_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Atelier der Wunder"
+    override val chooseLanguageTitle = "Sprache wählen"
+    override val chooseLanguageSubtitle = "Wähle aus 15 Sprachen. Du kannst sie jederzeit in den Einstellungen ändern."
+    override val confirmLanguageCta = "In dieser Sprache fortfahren"
+    override val changeLanguageBtn = "Sprache ändern"
+    override val currentLanguageLabel = "Aktuelle Sprache"
+    override val tabHome = "Start"
+    override val tabWorlds = "Welten"
+    override val tabBuilder = "Bauen"
+    override val tabLeaderboard = "Top 100"
+    override val tabShop = "Shop"
+    override val pseudoTitle = "Dein Architekten-Name"
+    override val pseudoConfirm = "Speichern & Spielen"
+    override val helloName: (String) -> String = { "Hallo, $it" }
+    override val playLevelBtn: (Int) -> String = { "Level $it spielen" }
+    override val dailyWheelTitle = "Glücksrad"
+    override val spinBtn = "Drehen"
+    override val openBtn = "Öffnen"
+    override val exploreBtn = "Entdecken"
+    override val undoBtn = "Zurück"
+    override val gotItBtn = "Verstanden!"
+    override val tabWorldRank = "Weltrangliste"
+    override val tabTrophiesProfile = "Trophäen & Profil"
+    override val globalRankTitle = "Weltrangliste"
+    override val top100LeagueSubtitle = "Weltliga (Top 100 + dein Platz)"
+    override val top100Header = "Die Top 100 Weltweit"
+    override val yourCurrentRank = "Dein aktueller Platz"
+    override val youTag = "(Du)"
+    override val shopSettingsTitle = "Shop, Rad & Einstellungen"
+    override val communityCardTitle = "Sprache, Teilen & Play Store"
+    override val shareGameBtn = "Spiel teilen"
+    override val ratePlayStoreBtn = "Im Play Store bewerten"
+    override val sendFeedbackEmailBtn = "Feedback per E-Mail senden"
+    override val closeBtn = "Schließen"
+    override val cancelBtn = "Abbrechen"
+}
 
-private fun dutchStrings() = englishStrings().copy(
-    appTitle = "Atelier der Wonderen",
-    chooseLanguageTitle = "Kies je taal",
-    chooseLanguageSubtitle = "Kies uit 15 talen. Je kunt dit altijd wijzigen in Instellingen.",
-    confirmLanguageCta = "Doorgaan in deze taal",
-    changeLanguageBtn = "Taal wijzigen",
-    currentLanguageLabel = "Huidige taal",
-    tabHome = "Home",
-    tabWorlds = "Werelden",
-    tabBuilder = "Bouwen",
-    tabLeaderboard = "Top 100",
-    tabShop = "Winkel",
-    pseudoConfirm = "Opslaan en Spelen",
-    helloName = { "Hallo, $it" },
-    top100Header = "Wereldwijde Top 100",
-    yourCurrentRank = "Jouw huidige positie",
-    youTag = "(Jij)",
-    communityCardTitle = "Taal, Delen & Play Store",
-    shareGameBtn = "Spel delen",
-    ratePlayStoreBtn = "Beoordeel in Play Store",
-    sendFeedbackEmailBtn = "Feedback sturen via e-mail",
-    closeBtn = "Sluiten",
-    cancelBtn = "Annuleren"
-)
+private val ITALIAN_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Atelier delle Meraviglie"
+    override val chooseLanguageTitle = "Scegli la tua lingua"
+    override val chooseLanguageSubtitle = "Scegli tra 15 lingue. Puoi cambiarla in qualsiasi momento nelle Impostazioni."
+    override val confirmLanguageCta = "Continua in questa lingua"
+    override val changeLanguageBtn = "Cambia lingua"
+    override val currentLanguageLabel = "Lingua attuale"
+    override val tabHome = "Home"
+    override val tabWorlds = "Mondi"
+    override val tabBuilder = "Costruisci"
+    override val tabLeaderboard = "Top 100"
+    override val tabShop = "Negozio"
+    override val pseudoTitle = "Il tuo nome da Architetto"
+    override val pseudoConfirm = "Salva e Gioca"
+    override val helloName: (String) -> String = { "Ciao, $it" }
+    override val playLevelBtn: (Int) -> String = { "Gioca Livello $it" }
+    override val dailyWheelTitle = "Ruota Quotidiana"
+    override val spinBtn = "Gira"
+    override val openBtn = "Apri"
+    override val exploreBtn = "Esplora"
+    override val tabWorldRank = "Classifica Mondiale"
+    override val tabTrophiesProfile = "Trofei e Profilo"
+    override val globalRankTitle = "Classifica Mondiale"
+    override val top100LeagueSubtitle = "Lega mondiale (Top 100 + il tuo posto)"
+    override val top100Header = "I Primi 100 al Mondo"
+    override val yourCurrentRank = "La tua posizione attuale"
+    override val youTag = "(Tu)"
+    override val shopSettingsTitle = "Negozio, Ruota e Impostazioni"
+    override val communityCardTitle = "Lingua, Condividi e Play Store"
+    override val shareGameBtn = "Condividi il gioco"
+    override val ratePlayStoreBtn = "Valuta e commenta su Play Store"
+    override val sendFeedbackEmailBtn = "Invia feedback via e-mail"
+    override val closeBtn = "Chiudi"
+    override val cancelBtn = "Annulla"
+}
 
-private fun polishStrings() = englishStrings().copy(
-    appTitle = "Atelier Cudów",
-    chooseLanguageTitle = "Wybierz swój język",
-    chooseLanguageSubtitle = "Wybierz spośród 15 języków. Możesz zmienić w każdej chwili w Ustawieniach.",
-    confirmLanguageCta = "Kontynuuj w tym języku",
-    changeLanguageBtn = "Zmień język",
-    currentLanguageLabel = "Obecny język",
-    tabHome = "Start",
-    tabWorlds = "Światy",
-    tabBuilder = "Buduj",
-    tabLeaderboard = "Top 100",
-    tabShop = "Sklep",
-    pseudoConfirm = "Zapisz i Graj",
-    helloName = { "Cześć, $it" },
-    top100Header = "Najlepszych 100 na Świecie",
-    yourCurrentRank = "Twoja aktualna pozycja",
-    youTag = "(Ty)",
-    communityCardTitle = "Język, Udostępnij i Play Store",
-    shareGameBtn = "Udostępnij grę",
-    ratePlayStoreBtn = "Oceń i napisz opinię w Play Store",
-    sendFeedbackEmailBtn = "Wyślij opinię e-mailem",
-    closeBtn = "Zamknij",
-    cancelBtn = "Anuluj"
-)
+private val DUTCH_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Atelier der Wonderen"
+    override val chooseLanguageTitle = "Kies je taal"
+    override val chooseLanguageSubtitle = "Kies uit 15 talen. Je kunt dit altijd wijzigen in Instellingen."
+    override val confirmLanguageCta = "Doorgaan in deze taal"
+    override val changeLanguageBtn = "Taal wijzigen"
+    override val currentLanguageLabel = "Huidige taal"
+    override val tabHome = "Home"
+    override val tabWorlds = "Werelden"
+    override val tabBuilder = "Bouwen"
+    override val tabLeaderboard = "Top 100"
+    override val tabShop = "Winkel"
+    override val pseudoConfirm = "Opslaan en Spelen"
+    override val helloName: (String) -> String = { "Hallo, $it" }
+    override val top100Header = "Wereldwijde Top 100"
+    override val yourCurrentRank = "Jouw huidige positie"
+    override val youTag = "(Jij)"
+    override val communityCardTitle = "Taal, Delen & Play Store"
+    override val shareGameBtn = "Spel delen"
+    override val ratePlayStoreBtn = "Beoordeel in Play Store"
+    override val sendFeedbackEmailBtn = "Feedback sturen via e-mail"
+    override val closeBtn = "Sluiten"
+    override val cancelBtn = "Annuleren"
+}
+
+private val POLISH_STRINGS: AtelierStrings = object : AtelierStrings() {
+    override val appTitle = "Atelier Cudów"
+    override val chooseLanguageTitle = "Wybierz swój język"
+    override val chooseLanguageSubtitle = "Wybierz spośród 15 języków. Możesz zmienić w każdej chwili w Ustawieniach."
+    override val confirmLanguageCta = "Kontynuuj w tym języku"
+    override val changeLanguageBtn = "Zmień język"
+    override val currentLanguageLabel = "Obecny język"
+    override val tabHome = "Start"
+    override val tabWorlds = "Światy"
+    override val tabBuilder = "Buduj"
+    override val tabLeaderboard = "Top 100"
+    override val tabShop = "Sklep"
+    override val pseudoConfirm = "Zapisz i Graj"
+    override val helloName: (String) -> String = { "Cześć, $it" }
+    override val top100Header = "Najlepszych 100 na Świecie"
+    override val yourCurrentRank = "Twoja aktualna pozycja"
+    override val youTag = "(Ty)"
+    override val communityCardTitle = "Język, Udostępnij i Play Store"
+    override val shareGameBtn = "Udostępnij grę"
+    override val ratePlayStoreBtn = "Oceń i napisz opinię w Play Store"
+    override val sendFeedbackEmailBtn = "Wyślij opinię e-mailem"
+    override val closeBtn = "Zamknij"
+    override val cancelBtn = "Anuluj"
+}

@@ -65,7 +65,7 @@ class AtelierAudioManager(context: Context) {
     )
     val settings: StateFlow<AudioSettingsState> = _settings.asStateFlow()
 
-    private val soundPool: SoundPool
+    private val soundPool: SoundPool?
     private val clickSoundId: Int
     private val rotateSoundId: Int
     private val gainSoundId: Int
@@ -79,6 +79,7 @@ class AtelierAudioManager(context: Context) {
     private val fireworksSoundId: Int
 
     private var mediaPlayer: MediaPlayer? = null
+    private var mediaPlayerPrepared: Boolean = false
     private var activeRawRes: Int? = null
     private var isPausedByLifecycle: Boolean = false
     private var isDuckedByAd: Boolean = false
@@ -87,34 +88,41 @@ class AtelierAudioManager(context: Context) {
     private var lastContextIsBoss: Boolean = false
 
     init {
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(10)
-            .setAudioAttributes(attrs)
-            .build()
+        soundPool = runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            SoundPool.Builder()
+                .setMaxStreams(10)
+                .setAudioAttributes(attrs)
+                .build()
+        }.getOrNull()
 
-        clickSoundId = soundPool.load(appContext, R.raw.sfx_click, 1)
-        rotateSoundId = soundPool.load(appContext, R.raw.sfx_rotate, 1)
-        gainSoundId = soundPool.load(appContext, R.raw.sfx_gain, 1)
-        victorySoundId = soundPool.load(appContext, R.raw.sfx_victory, 1)
-        bossVictorySoundId = soundPool.load(appContext, R.raw.sfx_boss_victory, 1)
-        wheelTickSoundId = soundPool.load(appContext, R.raw.sfx_wheel_tick, 1)
-        jackpotSoundId = soundPool.load(appContext, R.raw.sfx_jackpot, 1)
-        buildSoundId = soundPool.load(appContext, R.raw.sfx_build, 1)
-        hintSoundId = soundPool.load(appContext, R.raw.sfx_hint, 1)
-        errorSoundId = soundPool.load(appContext, R.raw.sfx_error, 1)
-        fireworksSoundId = soundPool.load(appContext, R.raw.sfx_fireworks, 1)
+        clickSoundId = safeLoadSfx(R.raw.sfx_click)
+        rotateSoundId = safeLoadSfx(R.raw.sfx_rotate)
+        gainSoundId = safeLoadSfx(R.raw.sfx_gain)
+        victorySoundId = safeLoadSfx(R.raw.sfx_victory)
+        bossVictorySoundId = safeLoadSfx(R.raw.sfx_boss_victory)
+        wheelTickSoundId = safeLoadSfx(R.raw.sfx_wheel_tick)
+        jackpotSoundId = safeLoadSfx(R.raw.sfx_jackpot)
+        buildSoundId = safeLoadSfx(R.raw.sfx_build)
+        hintSoundId = safeLoadSfx(R.raw.sfx_hint)
+        errorSoundId = safeLoadSfx(R.raw.sfx_error)
+        fireworksSoundId = safeLoadSfx(R.raw.sfx_fireworks)
     }
 
-    private fun readSystemVolumePercent(): Int {
+    private fun safeLoadSfx(@RawRes resId: Int): Int {
+        val pool = soundPool ?: return 0
+        return runCatching { pool.load(appContext, resId, 1) }.getOrDefault(0)
+    }
+
+    private fun readSystemVolumePercent(): Int = runCatching {
         val am = systemAudioManager ?: return 100
         val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        return ((current * 100f) / max).toInt().coerceIn(0, 100)
-    }
+        ((current * 100f) / max).toInt().coerceIn(0, 100)
+    }.getOrDefault(100)
 
     fun refreshSystemStatus() {
         val vol = readSystemVolumePercent()
@@ -276,9 +284,11 @@ class AtelierAudioManager(context: Context) {
             return
         }
         if (activeRawRes == rawRes && mediaPlayer != null) {
-            runCatching {
-                if (mediaPlayer?.isPlaying == false) {
-                    mediaPlayer?.start()
+            if (mediaPlayerPrepared) {
+                runCatching {
+                    if (mediaPlayer?.isPlaying == false) {
+                        mediaPlayer?.start()
+                    }
                 }
             }
             refreshSystemStatus()
@@ -287,41 +297,72 @@ class AtelierAudioManager(context: Context) {
 
         releaseMediaPlayer()
         runCatching {
-            val afd = appContext.resources.openRawResourceFd(rawRes)
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
+            val afd = appContext.resources.openRawResourceFd(rawRes) ?: return@runCatching
+            val mp = MediaPlayer()
+            try {
+                mp.setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
-                isLooping = true
-                val vol = currentMusicVolume()
-                setVolume(vol, vol)
-                prepare()
-                start()
+                mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            } finally {
+                runCatching { afd.close() }
+            }
+            mp.isLooping = true
+            val vol = currentMusicVolume()
+            mp.setVolume(vol, vol)
+            mp.setOnPreparedListener { preparedPlayer ->
+                if (mediaPlayer === preparedPlayer && activeRawRes == rawRes) {
+                    mediaPlayerPrepared = true
+                    if (_settings.value.musicEnabled && !isPausedByLifecycle && !isDuckedByAd) {
+                        runCatching {
+                            val curVol = currentMusicVolume()
+                            preparedPlayer.setVolume(curVol, curVol)
+                            preparedPlayer.start()
+                        }
+                    }
+                    refreshSystemStatus()
+                } else {
+                    runCatching { preparedPlayer.release() }
+                }
+            }
+            mp.setOnErrorListener { failedPlayer, _, _ ->
+                if (mediaPlayer === failedPlayer) {
+                    releaseMediaPlayer()
+                    refreshSystemStatus()
+                } else {
+                    runCatching { failedPlayer.release() }
+                }
+                true
             }
             mediaPlayer = mp
+            mediaPlayerPrepared = false
             activeRawRes = rawRes
+            mp.prepareAsync()
+        }.onFailure {
+            releaseMediaPlayer()
         }
         refreshSystemStatus()
     }
 
     private fun releaseMediaPlayer() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
+        val old = mediaPlayer
         mediaPlayer = null
+        mediaPlayerPrepared = false
         activeRawRes = null
+        if (old != null) {
+            runCatching { old.reset() }
+            runCatching { old.release() }
+        }
     }
 
     private fun playSfx(soundId: Int, volume: Float = 0.95f, rate: Float = 1.0f) {
-        if (!_settings.value.sfxEnabled) return
+        if (!_settings.value.sfxEnabled || soundId <= 0) return
+        val pool = soundPool ?: return
         runCatching {
-            soundPool.play(soundId, volume, volume, 1, 0, rate)
+            pool.play(soundId, volume, volume, 1, 0, rate)
         }
     }
 
@@ -338,7 +379,7 @@ class AtelierAudioManager(context: Context) {
 
     fun release() {
         releaseMediaPlayer()
-        runCatching { soundPool.release() }
+        runCatching { soundPool?.release() }
     }
 
     private companion object {

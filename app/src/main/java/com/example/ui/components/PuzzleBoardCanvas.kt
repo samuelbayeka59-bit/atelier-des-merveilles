@@ -131,7 +131,9 @@ fun PuzzleBoardCanvas(
                                 onClick = {
                                     if (cell.type.isRotatable && !cell.isLocked) {
                                         if (hapticsEnabled) {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            runCatching {
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
                                         }
                                         onTileTap(idx)
                                     }

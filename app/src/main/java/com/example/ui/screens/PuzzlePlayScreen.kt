@@ -458,7 +458,11 @@ fun PuzzlePlayScreen(
                             color = AmberStar
                         )
                         Text(
-                            text = "${session.level.maxMoves}/${session.level.maxMoves}",
+                            text = if (isBoss) {
+                                "${session.level.maxMoves}/${session.level.maxMoves}"
+                            } else {
+                                "≤ ${session.level.parMoves}"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

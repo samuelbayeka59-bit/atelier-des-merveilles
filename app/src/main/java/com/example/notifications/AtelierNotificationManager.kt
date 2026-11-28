@@ -67,8 +67,8 @@ object AtelierNotificationManager {
     private val _state = MutableStateFlow(NotificationSettingsState())
     val state: StateFlow<NotificationSettingsState> = _state.asStateFlow()
 
-    fun hasNotificationPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    fun hasNotificationPermission(context: Context): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
                 Manifest.permission.POST_NOTIFICATIONS
@@ -76,9 +76,9 @@ object AtelierNotificationManager {
         } else {
             true
         }
-    }
+    }.getOrDefault(false)
 
-    fun loadState(context: Context): NotificationSettingsState {
+    fun loadState(context: Context): NotificationSettingsState = runCatching {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val loaded = NotificationSettingsState(
             masterEnabled = prefs.getBoolean(KEY_MASTER, true),
@@ -90,70 +90,77 @@ object AtelierNotificationManager {
             permissionGranted = hasNotificationPermission(context)
         )
         _state.value = loaded
-        return loaded
-    }
+        loaded
+    }.getOrElse { _state.value }
 
     fun setMasterEnabled(context: Context, enabled: Boolean) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(KEY_MASTER, enabled).apply()
-        loadState(context)
-        if (!enabled) {
-            cancelAllScheduled(context)
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(KEY_MASTER, enabled).apply()
+            loadState(context)
+            if (!enabled) {
+                cancelAllScheduled(context)
+            }
         }
     }
 
     fun setTypeEnabled(context: Context, type: AtelierNotificationType, enabled: Boolean) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putBoolean(type.prefKey, enabled).apply()
-        loadState(context)
-        if (!enabled) {
-            cancelType(context, type)
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            prefs.edit().putBoolean(type.prefKey, enabled).apply()
+            loadState(context)
+            if (!enabled) {
+                cancelType(context, type)
+            }
         }
     }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-        val channels = listOf(
-            NotificationChannel(
-                "atelier_play_channel",
-                "Invitations & Défis",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Messages complices, niveaux Boss et rappels de jeu."
-            },
-            NotificationChannel(
-                "atelier_rewards_channel",
-                "Roue Quotidienne & Coffres",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Rappels pour vos tours gratuits et coffres quotidiens."
-            },
-            NotificationChannel(
-                "atelier_lives_channel",
-                "Recharge des Vies",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alerte dès que vos 5 vies sont prêtes à jouer."
-            }
-        )
-        nm.createNotificationChannels(channels)
+        runCatching {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val channels = listOf(
+                NotificationChannel(
+                    "atelier_play_channel",
+                    "Invitations & Défis",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Messages complices, niveaux Boss et rappels de jeu."
+                },
+                NotificationChannel(
+                    "atelier_rewards_channel",
+                    "Roue Quotidienne & Coffres",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Rappels pour vos tours gratuits et coffres quotidiens."
+                },
+                NotificationChannel(
+                    "atelier_lives_channel",
+                    "Recharge des Vies",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Alerte dès que vos 5 vies sont prêtes à jouer."
+                }
+            )
+            nm.createNotificationChannels(channels)
+        }
     }
 
     fun scheduleSmartReminders(context: Context, profile: UserProfile, nowMs: Long = System.currentTimeMillis()) {
-        val current = loadState(context)
-        if (!current.masterEnabled || !hasNotificationPermission(context)) {
-            return
-        }
-        ensureChannels(context)
+        runCatching {
+            val current = loadState(context)
+            if (!current.masterEnabled || !hasNotificationPermission(context)) {
+                return
+            }
+            ensureChannels(context)
 
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val level = profile.highestUnlockedLevel.toInt().coerceIn(1, WorldCatalog.TOTAL_LEVELS)
-        val playerName = profile.displayName.ifBlank { "Architecte" }
-        prefs.edit()
-            .putInt(KEY_LAST_LEVEL, level)
-            .putString(KEY_LAST_PLAYER_NAME, playerName)
-            .apply()
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val level = profile.highestUnlockedLevel.toInt().coerceIn(1, WorldCatalog.TOTAL_LEVELS)
+            val playerName = profile.displayName.ifBlank { "Architecte" }
+            prefs.edit()
+                .putInt(KEY_LAST_LEVEL, level)
+                .putString(KEY_LAST_PLAYER_NAME, playerName)
+                .apply()
 
         // 1. Lives Full Recharge notification (when < 5 lives)
         val effectiveLives = profile.effectiveLives(nowMs)
@@ -198,15 +205,16 @@ object AtelierNotificationManager {
             )
         }
 
-        // 5. Evening Chest reminder (19:30)
-        if (current.chestEnabled) {
-            scheduleOneShot(
-                context,
-                AtelierNotificationType.EVENING_CHEST,
-                nextTargetHourMs(nowMs, 19, 30),
-                level,
-                playerName
-            )
+            // 5. Evening Chest reminder (19:30)
+            if (current.chestEnabled) {
+                scheduleOneShot(
+                    context,
+                    AtelierNotificationType.EVENING_CHEST,
+                    nextTargetHourMs(nowMs, 19, 30),
+                    level,
+                    playerName
+                )
+            }
         }
     }
 
@@ -274,9 +282,11 @@ object AtelierNotificationManager {
     }
 
     private fun cancelType(context: Context, type: AtelierNotificationType) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = receiverPendingIntent(context, type, 1, "Architecte")
-        runCatching { am.cancel(pi) }
+        runCatching {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = receiverPendingIntent(context, type, 1, "Architecte")
+            am.cancel(pi)
+        }
     }
 
     private fun scheduleOneShot(
@@ -286,12 +296,14 @@ object AtelierNotificationManager {
         levelNumber: Int,
         playerName: String
     ) {
-        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = receiverPendingIntent(context, type, levelNumber, playerName)
         runCatching {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
-        }.onFailure {
-            runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
+            val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val pi = receiverPendingIntent(context, type, levelNumber, playerName)
+            runCatching {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            }.onFailure {
+                runCatching { am.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
+            }
         }
     }
 

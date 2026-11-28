@@ -155,6 +155,8 @@ class GameRepository(
                     "bonusMoves" to 2L,
                     "highestUnlockedLevel" to 1L,
                     "levelsCompletedCount" to 0L,
+                    "gamesWonCount" to 0L,
+                    "gamesLostCount" to 0L,
                     "totalStars" to 0L,
                     "monumentsBuiltCount" to 0L,
                     "adsWatchedCount" to 0L,
@@ -296,6 +298,7 @@ class GameRepository(
             )
             val newTotalPoints = (currentProfile.totalPointsEarned + scoreEarned).coerceAtMost(1_000_000_000L)
             val safeCompleted = allLevelsCompletedCount.coerceIn(0, WorldCatalog.TOTAL_LEVELS).toLong()
+            val nextWonCount = (currentProfile.gamesWonCount + 1L).coerceAtMost(100_000_000L)
             val safeStarsTotal = newTotalStars.coerceIn(0, WorldCatalog.TOTAL_MAX_STARS).toLong()
 
             userRef.update(
@@ -304,6 +307,7 @@ class GameRepository(
                     "totalPointsEarned" to newTotalPoints,
                     "highestUnlockedLevel" to nextUnlocked,
                     "levelsCompletedCount" to safeCompleted,
+                    "gamesWonCount" to nextWonCount,
                     "totalStars" to safeStarsTotal,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -319,12 +323,21 @@ class GameRepository(
         }
     }
 
-    override suspend fun consumeLife(currentProfile: UserProfile, nowMs: Long): Result<Unit> {
+    override suspend fun recordLevelLoss(currentProfile: UserProfile, nowMs: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
-        if (currentProfile.isUnlimitedLivesActive(nowMs)) return Result.success(Unit)
         val userRef = db.collection("users").document(uid)
+        val nextLostCount = (currentProfile.gamesLostCount + 1L).coerceAtMost(100_000_000L)
         return try {
+            if (currentProfile.isUnlimitedLivesActive(nowMs)) {
+                userRef.update(
+                    mapOf(
+                        "gamesLostCount" to nextLostCount,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                return Result.success(Unit)
+            }
             val effective = currentProfile.effectiveLives(nowMs)
             val nextLives = (effective - 1L).coerceIn(0L, UserProfile.MAX_LIVES)
             val nextTs = when {
@@ -336,6 +349,7 @@ class GameRepository(
                 mapOf(
                     "lives" to nextLives,
                     "lastLifeUpdateMs" to nextTs,
+                    "gamesLostCount" to nextLostCount,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

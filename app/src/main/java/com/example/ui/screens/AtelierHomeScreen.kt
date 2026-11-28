@@ -58,6 +58,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.components.MatchStatsCard
 import com.example.ui.theme.AmberStar
 import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
@@ -530,6 +531,17 @@ fun AtelierHomeScreen(
                     }
                 }
             }
+        }
+
+        // Match Statistics Card (Played / Won / Lost / Win %)
+        item {
+            MatchStatsCard(
+                profile = profile,
+                strings = strings,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+            )
         }
 
         // Quick Language, Share & Play Store Actions Card

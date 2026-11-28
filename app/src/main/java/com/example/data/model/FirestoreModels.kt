@@ -3,6 +3,7 @@ package com.example.data.model
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 
 enum class ThemeMode {
@@ -32,6 +33,8 @@ data class UserProfile(
     val bonusMoves: Long = 2L,
     val highestUnlockedLevel: Long = 1L,
     val levelsCompletedCount: Long = 0L,
+    val gamesWonCount: Long = 0L,
+    val gamesLostCount: Long = 0L,
     val totalStars: Long = 0L,
     val monumentsBuiltCount: Long = 0L,
     val adsWatchedCount: Long = 0L,
@@ -46,8 +49,17 @@ data class UserProfile(
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
+    @get:Exclude
     val resolvedThemeMode: ThemeMode
         get() = ThemeMode.fromRaw(themeMode)
+
+    @get:Exclude
+    val gamesPlayedCount: Long
+        get() = (gamesWonCount.coerceAtLeast(0L) + gamesLostCount.coerceAtLeast(0L))
+
+    @get:Exclude
+    val winRatePercent: Double
+        get() = if (gamesPlayedCount <= 0L) 0.0 else (gamesWonCount.coerceAtLeast(0L) * 100.0) / gamesPlayedCount.toDouble()
 
     fun isUnlimitedLivesActive(nowMs: Long = System.currentTimeMillis()): Boolean =
         unlimitedLivesUntilMs > nowMs

@@ -33,7 +33,7 @@ interface AtelierDataSource {
         newTotalStars: Int
     ): Result<Unit>
 
-    suspend fun consumeLife(currentProfile: UserProfile, nowMs: Long): Result<Unit>
+    suspend fun recordLevelLoss(currentProfile: UserProfile, nowMs: Long): Result<Unit>
     suspend fun grantRewardedAdLife(currentProfile: UserProfile, nowMs: Long): Result<Unit>
     suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit>
     suspend fun consumeHintToken(currentHints: Long): Result<Unit>

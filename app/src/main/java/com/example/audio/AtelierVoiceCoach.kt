@@ -65,7 +65,9 @@ class AtelierVoiceCoach(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val cacheDir = File(appContext.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
+    private val cacheDir: File? = runCatching {
+        File(appContext.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
+    }.getOrNull()
 
     private val _voiceEnabled = MutableStateFlow(prefs.getBoolean(KEY_VOICE_ENABLED, true))
     val voiceEnabled: StateFlow<Boolean> = _voiceEnabled.asStateFlow()
@@ -76,7 +78,7 @@ class AtelierVoiceCoach(context: Context) {
     private val _isVoiceActive = MutableStateFlow(false)
     val isVoiceActive: StateFlow<Boolean> = _isVoiceActive.asStateFlow()
 
-    private val soundPool: SoundPool
+    private val soundPool: SoundPool?
     private val sampleIdsByKey = ConcurrentHashMap<String, Int>()
     private val loadedSampleIds = ConcurrentHashMap.newKeySet<Int>()
 
@@ -101,33 +103,41 @@ class AtelierVoiceCoach(context: Context) {
     private val pendingTimeoutRunnables = ConcurrentHashMap<String, Runnable>()
 
     init {
-        val speechAttrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_GAME)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
+        val speechAttrs = runCatching {
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        }.getOrNull()
 
-        soundPool = SoundPool.Builder()
-            .setMaxStreams(4)
-            .setAudioAttributes(speechAttrs)
-            .build().apply {
-                setOnLoadCompleteListener { _, sampleId, status ->
-                    if (status == 0) {
-                        loadedSampleIds.add(sampleId)
+        soundPool = runCatching {
+            SoundPool.Builder()
+                .setMaxStreams(4)
+                .apply { if (speechAttrs != null) setAudioAttributes(speechAttrs) }
+                .build().apply {
+                    setOnLoadCompleteListener { _, sampleId, status ->
+                        if (status == 0) {
+                            loadedSampleIds.add(sampleId)
+                        }
                     }
                 }
-            }
+        }.getOrNull()
 
         runCatching {
             var engine: TextToSpeech? = null
             engine = TextToSpeech(appContext) { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    val readyEngine = engine ?: return@TextToSpeech
-                    runCatching {
-                        readyEngine.setAudioAttributes(speechAttrs)
-                        readyEngine.setOnUtteranceProgressListener(progressListener)
+                runCatching {
+                    if (status == TextToSpeech.SUCCESS) {
+                        val readyEngine = engine ?: return@runCatching
+                        runCatching {
+                            if (speechAttrs != null) {
+                                readyEngine.setAudioAttributes(speechAttrs)
+                            }
+                            readyEngine.setOnUtteranceProgressListener(progressListener)
+                        }
+                        isReady.set(true)
+                        configureVoicesAndPrebake(readyEngine, currentLanguage)
                     }
-                    isReady.set(true)
-                    configureVoicesAndPrebake(readyEngine, currentLanguage)
                 }
             }
             tts = engine
@@ -277,13 +287,18 @@ class AtelierVoiceCoach(context: Context) {
         if (bakedCandidates.isNotEmpty()) {
             val phrase = pickNonRepeating(cue, bakedCandidates)
             val sampleId = sampleIdsByKey[cacheKeyFor(language, phrase)]
-            if (sampleId != null && loadedSampleIds.contains(sampleId)) {
-                markVoiceSpeaking(1150L)
-                soundPool.play(sampleId, 1.0f, 1.0f, 2, 0, 1.0f)
+            val pool = soundPool
+            if (pool != null && sampleId != null && loadedSampleIds.contains(sampleId)) {
+                val played = runCatching {
+                    pool.play(sampleId, 1.0f, 1.0f, 2, 0, 1.0f) != 0
+                }.getOrDefault(false)
+                if (played) {
+                    markVoiceSpeaking(1150L)
+                }
                 if (emitVisualBanner) {
                     emitBannerNow(PraiseBanner(System.nanoTime(), cue, phrase.display, detailSubtitle))
                 }
-                return
+                if (played) return
             }
         }
 
@@ -352,7 +367,7 @@ class AtelierVoiceCoach(context: Context) {
             tts?.shutdown()
         }
         tts = null
-        runCatching { soundPool.release() }
+        runCatching { soundPool?.release() }
         loadedSampleIds.clear()
         sampleIdsByKey.clear()
     }
@@ -402,58 +417,60 @@ class AtelierVoiceCoach(context: Context) {
     }
 
     private fun configureVoicesAndPrebake(engine: TextToSpeech, language: AppLanguage) {
-        val targetLocale = localeFor(language)
-        primaryMaleVoice = selectBestMaleVoice(engine, targetLocale)
-        englishMaleVoice = selectBestMaleVoice(engine, Locale.US)
+        runCatching {
+            val targetLocale = localeFor(language)
+            primaryMaleVoice = selectBestMaleVoice(engine, targetLocale)
+            englishMaleVoice = selectBestMaleVoice(engine, Locale.US)
 
-        applyVoiceForLanguage(engine, primaryMaleVoice, targetLocale)
+            applyVoiceForLanguage(engine, primaryMaleVoice, targetLocale)
 
-        // Prioritize core Candy Crush cues first so every major trigger gets 0ms SoundPool quickly,
-        // followed by the full varied announcer repertoire.
-        bakeQueue.clear()
-        val orderedCues = listOf(
-            PraiseCue.GOOD,
-            PraiseCue.SWEET,
-            PraiseCue.MAGNIFIQUE,
-            PraiseCue.DIVINE,
-            PraiseCue.BOSS_CRUSHED,
-            PraiseCue.LEGENDARY,
-            PraiseCue.ALMOST,
-            PraiseCue.WONDER_BUILT
-        )
+            val dir = cacheDir ?: return@runCatching
+            bakeQueue.clear()
+            val orderedCues = listOf(
+                PraiseCue.GOOD,
+                PraiseCue.SWEET,
+                PraiseCue.MAGNIFIQUE,
+                PraiseCue.DIVINE,
+                PraiseCue.BOSS_CRUSHED,
+                PraiseCue.LEGENDARY,
+                PraiseCue.ALMOST,
+                PraiseCue.WONDER_BUILT
+            )
 
-        val pools = orderedCues.map { it to phrasePoolFor(it, language) }
-        val maxLen = pools.maxOfOrNull { it.second.size } ?: 0
-        val seenKeys = HashSet<String>()
+            val pools = orderedCues.map { it to phrasePoolFor(it, language) }
+            val maxLen = pools.maxOfOrNull { it.second.size } ?: 0
+            val seenKeys = HashSet<String>()
 
-        for (round in 0 until maxLen) {
-            for ((cue, list) in pools) {
-                val phrase = list.getOrNull(round) ?: continue
-                val key = cacheKeyFor(language, phrase)
-                if (!seenKeys.add(key)) continue
-                val file = File(cacheDir, "$key.wav")
-                if (file.exists() && file.length() > MIN_WAV_BYTES) {
-                    loadWavIntoSoundPool(key, file)
-                } else {
-                    bakeQueue.add(
-                        BakeTask(
-                            cacheKey = key,
-                            phrase = phrase,
-                            cue = cue,
-                            useEnglishVoice = phrase.preferEnglishVoice,
-                            file = file
+            for (round in 0 until maxLen) {
+                for ((cue, list) in pools) {
+                    val phrase = list.getOrNull(round) ?: continue
+                    val key = cacheKeyFor(language, phrase)
+                    if (!seenKeys.add(key)) continue
+                    val file = File(dir, "$key.wav")
+                    if (file.exists() && file.length() > MIN_WAV_BYTES) {
+                        loadWavIntoSoundPool(key, file)
+                    } else {
+                        bakeQueue.add(
+                            BakeTask(
+                                cacheKey = key,
+                                phrase = phrase,
+                                cue = cue,
+                                useEnglishVoice = phrase.preferEnglishVoice,
+                                file = file
+                            )
                         )
-                    )
+                    }
                 }
             }
-        }
 
-        mainHandler.post { pumpBakeQueue() }
+            mainHandler.post { pumpBakeQueue() }
+        }
     }
 
     private fun pumpBakeQueue() {
         val engine = tts ?: return
         if (!isReady.get() || isLiveSpeaking.get() || isBakingNow.get()) return
+        if (soundPool == null || cacheDir == null) return
 
         while (true) {
             val next = bakeQueue.poll() ?: return
@@ -473,7 +490,7 @@ class AtelierVoiceCoach(context: Context) {
                 val (pitch, rate) = tuningFor(next.cue)
                 engine.setPitch(pitch)
                 engine.setSpeechRate(rate)
-                val res = engine.synthesizeToFile(next.phrase.spoken, null, next.file, uttId)
+                val res = engine.synthesizeToFile(next.phrase.spoken, Bundle(), next.file, uttId)
                 // Restore primary voice immediately so live fallback stays warm
                 applyVoiceForLanguage(engine, primaryMaleVoice, localeFor(currentLanguage))
                 res == TextToSpeech.SUCCESS
@@ -489,9 +506,10 @@ class AtelierVoiceCoach(context: Context) {
     }
 
     private fun loadWavIntoSoundPool(cacheKey: String, file: File) {
+        val pool = soundPool ?: return
         if (sampleIdsByKey.containsKey(cacheKey)) return
         runCatching {
-            val sid = soundPool.load(file.absolutePath, 1)
+            val sid = pool.load(file.absolutePath, 1)
             if (sid > 0) {
                 sampleIdsByKey[cacheKey] = sid
             }
@@ -590,24 +608,25 @@ class AtelierVoiceCoach(context: Context) {
         }
     }
 
-    private fun selectBestMaleVoice(engine: TextToSpeech, desiredLocale: Locale): Voice? {
-        val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+    private fun selectBestMaleVoice(engine: TextToSpeech, desiredLocale: Locale): Voice? = runCatching {
+        val voices = engine.voices.orEmpty()
         if (voices.isEmpty()) return null
 
         val matching = voices.filter { voice ->
-            voice.locale != null && voice.locale.language.equals(desiredLocale.language, ignoreCase = true)
+            voice?.locale?.language?.equals(desiredLocale.language, ignoreCase = true) == true
         }
         if (matching.isEmpty()) return null
 
-        return matching.maxByOrNull { voice ->
+        matching.maxByOrNull { voice ->
             scoreMaleGameVoice(voice, desiredLocale)
         }
-    }
+    }.getOrNull()
 
-    private fun scoreMaleGameVoice(voice: Voice, desiredLocale: Locale): Int {
+    private fun scoreMaleGameVoice(voice: Voice, desiredLocale: Locale): Int = runCatching {
         var score = 0
-        val name = voice.name.lowercase(Locale.ROOT)
+        val name = (voice.name ?: "").lowercase(Locale.ROOT)
         val features = runCatching { voice.features }.getOrNull().orEmpty()
+            .filterNotNull()
             .joinToString(" ") { it.lowercase(Locale.ROOT) }
 
         // Strongly prefer offline voices for low latency & reliability
@@ -641,13 +660,13 @@ class AtelierVoiceCoach(context: Context) {
         if (maleTokens.any { name.contains(it) }) score += 1000
         if (femaleTokens.any { name.contains(it) }) score -= 1000
 
-        if (voice.locale.country.equals(desiredLocale.country, ignoreCase = true)) {
+        if (voice.locale?.country?.equals(desiredLocale.country, ignoreCase = true) == true) {
             score += 120
         }
         score += (voice.quality / 10)
         score -= (voice.latency / 10)
-        return score
-    }
+        score
+    }.getOrDefault(0)
 
     private fun tuningFor(cue: PraiseCue): Pair<Float, Float> = when (cue) {
         PraiseCue.ALMOST -> 0.72f to 0.90f

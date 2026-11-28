@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Patterns
 import com.example.i18n.AtelierStrings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 object CommunityActions {
 
@@ -48,7 +50,10 @@ object CommunityActions {
                 putExtra(Intent.EXTRA_SUBJECT, strings.appTitle)
                 putExtra(Intent.EXTRA_TEXT, shareBody)
             }
-            context.startActivity(Intent.createChooser(intent, strings.shareChooserTitle))
+            val chooser = Intent.createChooser(intent, strings.shareChooserTitle).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
         }.onFailure {
             onFeedback(strings.shareCopiedMsg)
         }
@@ -56,23 +61,46 @@ object CommunityActions {
 
     fun openPlayStoreReview(
         context: Context,
+        scope: kotlinx.coroutines.CoroutineScope,
         strings: AtelierStrings,
         onFeedback: (String) -> Unit
     ) {
-        val pkg = context.packageName
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
-        val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+        if (!ExternalLinkOpener.hasValidatedInternet(context)) {
+            onFeedback(strings.linkOfflineNoInternetMsg)
+            return
+        }
 
-        val openedMarket = runCatching {
-            context.startActivity(marketIntent)
-            true
+        val pkg = context.packageName
+        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val canOpenMarket = runCatching {
+            marketIntent.resolveActivity(context.packageManager) != null
         }.getOrDefault(false)
+        val openedMarket = if (canOpenMarket) {
+            runCatching {
+                context.startActivity(marketIntent)
+                true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
 
         if (!openedMarket) {
-            runCatching {
-                context.startActivity(webIntent)
-            }.onFailure {
-                onFeedback(strings.playStoreFallbackMsg)
+            val webUrl = "https://play.google.com/store/apps/details?id=$pkg"
+            onFeedback(strings.checkingLinkMsg)
+            scope.launch {
+                when (ExternalLinkOpener.checkUrlReachable(webUrl)) {
+                    LinkPreflightResult.Reachable -> {
+                        if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
+                            onFeedback(strings.playStoreFallbackMsg)
+                        }
+                    }
+                    LinkPreflightResult.NoInternet -> onFeedback(strings.linkOfflineNoInternetMsg)
+                    LinkPreflightResult.NetworkSlowOrBlocked -> onFeedback(strings.linkSlowOrBlockedMsg)
+                    is LinkPreflightResult.PageUnavailable -> onFeedback(strings.playStoreFallbackMsg)
+                    LinkPreflightResult.InvalidUrl -> onFeedback(strings.playStoreFallbackMsg)
+                }
             }
         }
     }
@@ -87,7 +115,10 @@ object CommunityActions {
                 data = Uri.parse("mailto:$SUPPORT_EMAIL")
                 putExtra(Intent.EXTRA_SUBJECT, strings.feedbackEmailSubject)
             }
-            context.startActivity(Intent.createChooser(intent, strings.sendFeedbackEmailBtn))
+            val chooser = Intent.createChooser(intent, strings.sendFeedbackEmailBtn).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
         }.onFailure {
             onFeedback(strings.emailFallbackMsg)
         }

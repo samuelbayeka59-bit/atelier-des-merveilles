@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +45,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Star
@@ -51,11 +53,13 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -71,8 +75,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,6 +86,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -100,7 +105,10 @@ import com.example.i18n.LocalAtelierStrings
 import com.example.notifications.AtelierNotificationManager
 import com.example.notifications.AtelierNotificationType
 import com.example.util.CommunityActions
+import com.example.util.ExternalLinkOpener
+import com.example.util.LinkPreflightResult
 import java.io.File
+import kotlinx.coroutines.launch
 import com.example.ui.components.formatDurationHoursMinutes
 import com.example.ui.components.formatDurationMmSs
 import com.example.ui.theme.EmeraldBuilt
@@ -168,10 +176,70 @@ fun PremiumSettingsAndShopScreen(
         AtelierNotificationManager.loadState(context)
     }
 
+    val scope = rememberCoroutineScope()
     var pendingPassDurationMs by remember { mutableStateOf<Long?>(null) }
     var pendingPassLabel by remember { mutableStateOf("") }
     var activePolicyReader by remember { mutableStateOf<PolicyDocumentSpec?>(null) }
     var activePdfPreviewFile by remember { mutableStateOf<File?>(null) }
+    var checkingPolicyId by remember { mutableStateOf<String?>(null) }
+    var policyLinkIssue by remember { mutableStateOf<PolicyLinkIssueState?>(null) }
+
+    val openPolicySafely: (PolicyDocumentSpec, String) -> Unit = { doc, externalUrl ->
+        if (checkingPolicyId == null) {
+            if (!ExternalLinkOpener.hasValidatedInternet(context)) {
+                policyLinkIssue = PolicyLinkIssueState(
+                    doc = doc,
+                    url = externalUrl,
+                    title = strings.linkOfflineTitle,
+                    message = strings.linkOfflinePolicyMsg,
+                    allowForceChrome = false
+                )
+            } else {
+                checkingPolicyId = doc.id
+                scope.launch {
+                    val result = ExternalLinkOpener.checkUrlReachable(externalUrl)
+                    checkingPolicyId = null
+                    when (result) {
+                        LinkPreflightResult.Reachable -> {
+                            if (!ExternalLinkOpener.openInBrowser(context, externalUrl)) {
+                                activePolicyReader = doc
+                            }
+                        }
+                        LinkPreflightResult.NoInternet -> {
+                            policyLinkIssue = PolicyLinkIssueState(
+                                doc = doc,
+                                url = externalUrl,
+                                title = strings.linkOfflineTitle,
+                                message = strings.linkOfflinePolicyMsg,
+                                allowForceChrome = false
+                            )
+                        }
+                        LinkPreflightResult.NetworkSlowOrBlocked -> {
+                            policyLinkIssue = PolicyLinkIssueState(
+                                doc = doc,
+                                url = externalUrl,
+                                title = strings.linkSlowTitle,
+                                message = strings.linkSlowPolicyMsg,
+                                allowForceChrome = true
+                            )
+                        }
+                        is LinkPreflightResult.PageUnavailable -> {
+                            policyLinkIssue = PolicyLinkIssueState(
+                                doc = doc,
+                                url = externalUrl,
+                                title = strings.linkSlowTitle,
+                                message = strings.linkUnavailablePolicyMsg(result.httpCode),
+                                allowForceChrome = true
+                            )
+                        }
+                        LinkPreflightResult.InvalidUrl -> {
+                            activePolicyReader = doc
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -583,10 +651,15 @@ fun PremiumSettingsAndShopScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = externalUrl ?: "docs/${doc.fileName}",
+                                    text = externalUrl,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 4.dp)
+                                    textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier
+                                        .clickable(enabled = checkingPolicyId == null) {
+                                            openPolicySafely(doc, externalUrl)
+                                        }
+                                        .padding(top = 4.dp, bottom = 2.dp)
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -596,26 +669,27 @@ fun PremiumSettingsAndShopScreen(
                                     ) {
                                         Text(strings.readInAppBtn)
                                     }
-                                    if (externalUrl != null) {
-                                        Button(
-                                            onClick = {
-                                                runCatching {
-                                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(externalUrl)).apply {
-                                                        addCategory(Intent.CATEGORY_BROWSABLE)
-                                                    }
-                                                    context.startActivity(intent)
-                                                }.onFailure {
-                                                    activePolicyReader = doc
-                                                }
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = SapphireDeep, contentColor = Color.White),
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("policy_chrome_${doc.id}")
-                                        ) {
+                                    val isCheckingThis = checkingPolicyId == doc.id
+                                    Button(
+                                        onClick = { openPolicySafely(doc, externalUrl) },
+                                        enabled = checkingPolicyId == null,
+                                        colors = ButtonDefaults.buttonColors(containerColor = SapphireDeep, contentColor = Color.White),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("policy_chrome_${doc.id}")
+                                    ) {
+                                        if (isCheckingThis) {
+                                            CircularProgressIndicator(
+                                                color = Color.White,
+                                                strokeWidth = 2.dp,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(strings.checkingLinkBtn, maxLines = 1)
+                                        } else {
                                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text(strings.openChromeBtn)
+                                            Text(strings.openChromeBtn, maxLines = 1)
                                         }
                                     }
                                 }
@@ -857,7 +931,9 @@ fun PremiumSettingsAndShopScreen(
                                 if (checked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     !AtelierNotificationManager.hasNotificationPermission(context)
                                 ) {
-                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    runCatching {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
                                 } else {
                                     AtelierNotificationManager.setMasterEnabled(context, checked)
                                     if (checked) {
@@ -907,7 +983,9 @@ fun PremiumSettingsAndShopScreen(
                                 !AtelierNotificationManager.hasNotificationPermission(context)
                             ) {
                                 pendingTestNotificationAfterPerm = true
-                                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                runCatching {
+                                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
                             } else {
                                 AtelierNotificationManager.sendNextSampleNotification(context, profile)
                                 onShowFeedback(strings.testNotificationSentMsg)
@@ -1121,6 +1199,67 @@ fun PremiumSettingsAndShopScreen(
             dismissButton = {
                 TextButton(onClick = { pendingPassDurationMs = null }) {
                     Text(strings.cancelBtn)
+                }
+            }
+        )
+    }
+
+    val linkIssue = policyLinkIssue
+    if (linkIssue != null) {
+        AlertDialog(
+            onDismissRequest = { policyLinkIssue = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.WifiOff,
+                    contentDescription = null,
+                    tint = GoldBurnished,
+                    modifier = Modifier.size(36.dp)
+                )
+            },
+            title = {
+                Text(linkIssue.title)
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = linkIssue.message,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    if (linkIssue.allowForceChrome) {
+                        TextButton(
+                            onClick = {
+                                val targetUrl = linkIssue.url
+                                policyLinkIssue = null
+                                if (!ExternalLinkOpener.openInBrowser(context, targetUrl)) {
+                                    onShowFeedback(strings.linkSlowOrBlockedMsg)
+                                }
+                            },
+                            modifier = Modifier.testTag("policy_force_chrome_button")
+                        ) {
+                            Text(strings.tryChromeAnywayBtn)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val docToOpen = linkIssue.doc
+                        policyLinkIssue = null
+                        activePolicyReader = docToOpen
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SapphireDeep,
+                        contentColor = GoldBright
+                    ),
+                    modifier = Modifier.testTag("policy_fallback_offline_button")
+                ) {
+                    Text(strings.readOfflineNowBtn, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { policyLinkIssue = null }) {
+                    Text(strings.closeBtn)
                 }
             }
         )
@@ -1379,3 +1518,11 @@ private fun ThemeChip(label: String, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier.height(48.dp)
     )
 }
+
+private data class PolicyLinkIssueState(
+    val doc: PolicyDocumentSpec,
+    val url: String,
+    val title: String,
+    val message: String,
+    val allowForceChrome: Boolean
+)

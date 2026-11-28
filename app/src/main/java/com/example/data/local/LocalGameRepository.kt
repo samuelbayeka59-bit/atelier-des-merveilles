@@ -133,6 +133,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
             totalPointsEarned = (base.totalPointsEarned + scoreEarned).coerceAtMost(1_000_000_000L),
             highestUnlockedLevel = nextUnlocked,
             levelsCompletedCount = allLevelsCompletedCount.coerceIn(0, WorldCatalog.TOTAL_LEVELS).toLong(),
+            gamesWonCount = (base.gamesWonCount + 1L).coerceAtMost(100_000_000L),
             totalStars = newTotalStars.coerceIn(0, WorldCatalog.TOTAL_MAX_STARS).toLong()
         )
         saveProfile(updatedProfile)
@@ -140,9 +141,13 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         Result.success(Unit)
     }
 
-    override suspend fun consumeLife(currentProfile: UserProfile, nowMs: Long): Result<Unit> = mutex.withLock {
+    override suspend fun recordLevelLoss(currentProfile: UserProfile, nowMs: Long): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: currentProfile
+        val nextLost = (base.gamesLostCount + 1L).coerceAtMost(100_000_000L)
         if (base.isUnlimitedLivesActive(nowMs)) {
+            val updated = base.copy(gamesLostCount = nextLost)
+            saveProfile(updated)
+            _profile.value = updated
             return@withLock Result.success(Unit)
         }
         val effective = base.effectiveLives(nowMs)
@@ -158,7 +163,8 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         }
         val updated = base.copy(
             lives = nextLives,
-            lastLifeUpdateMs = nextTimestamp
+            lastLifeUpdateMs = nextTimestamp,
+            gamesLostCount = nextLost
         )
         saveProfile(updated)
         _profile.value = updated
@@ -361,6 +367,8 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
             put("bonusMoves", profile.bonusMoves)
             put("highestUnlockedLevel", profile.highestUnlockedLevel)
             put("levelsCompletedCount", profile.levelsCompletedCount)
+            put("gamesWonCount", profile.gamesWonCount)
+            put("gamesLostCount", profile.gamesLostCount)
             put("totalStars", profile.totalStars)
             put("monumentsBuiltCount", profile.monumentsBuiltCount)
             put("adsWatchedCount", profile.adsWatchedCount)
@@ -395,6 +403,13 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
                 }
                 storedTheme
             }
+            val completedCount = obj.optLong("levelsCompletedCount", 0L)
+            val storedWins = if (obj.has("gamesWonCount")) {
+                obj.optLong("gamesWonCount", 0L).coerceAtLeast(0L)
+            } else {
+                completedCount.coerceAtLeast(0L)
+            }
+            val storedLosses = obj.optLong("gamesLostCount", 0L).coerceAtLeast(0L)
             UserProfile(
                 id = "local_player",
                 userId = "local_player",
@@ -408,7 +423,9 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
                 hints = obj.optLong("hints", 3L),
                 bonusMoves = obj.optLong("bonusMoves", 2L),
                 highestUnlockedLevel = obj.optLong("highestUnlockedLevel", 1L),
-                levelsCompletedCount = obj.optLong("levelsCompletedCount", 0L),
+                levelsCompletedCount = completedCount,
+                gamesWonCount = storedWins,
+                gamesLostCount = storedLosses,
                 totalStars = obj.optLong("totalStars", 0L),
                 monumentsBuiltCount = obj.optLong("monumentsBuiltCount", 0L),
                 adsWatchedCount = obj.optLong("adsWatchedCount", 0L),

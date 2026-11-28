@@ -74,6 +74,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -115,10 +116,41 @@ import com.example.ui.viewmodel.AtelierViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.util.CommunityActions
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+
+private fun safeFirebaseAuth(context: Context): FirebaseAuth? = runCatching {
+    val appCtx = context.applicationContext
+    if (FirebaseApp.getApps(appCtx).isEmpty()) {
+        FirebaseApp.initializeApp(appCtx)
+    }
+    Firebase.auth
+}.getOrNull()
+
+private fun safeNavigate(
+    navController: NavHostController,
+    route: String,
+    restoreTab: Boolean = false
+) {
+    runCatching {
+        if (restoreTab) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        } else {
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
+    }
+}
 
 private data class NavTab(
     val route: String,
@@ -151,15 +183,20 @@ fun AppContent() {
         LayoutDirection.Ltr
     }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
+    var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
     var showAuthScreen by rememberSaveable { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            runCatching { firebaseAuth.addAuthStateListener(listener) }
+            onDispose { runCatching { firebaseAuth.removeAuthStateListener(listener) } }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     CompositionLocalProvider(
@@ -174,7 +211,7 @@ fun AppContent() {
                     onPlayLocal = { showAuthScreen = false },
                     onAuthSuccess = {
                         showAuthScreen = false
-                        currentUser = Firebase.auth.currentUser
+                        currentUser = safeFirebaseAuth(context)?.currentUser
                     }
                 )
             }
@@ -219,8 +256,12 @@ private fun AtelierAppSession(
                     "APPLICATION_KEY manquant"
                 }
                 val dataSource: AtelierDataSource = if (isCloudMode) {
-                    val databaseId = app.getString(R.string.firestore_database_id)
-                    GameRepository(FirebaseFirestore.getInstance(databaseId))
+                    runCatching {
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        GameRepository(FirebaseFirestore.getInstance(databaseId))
+                    }.getOrElse {
+                        LocalGameRepository(app)
+                    }
                 } else {
                     LocalGameRepository(app)
                 }
@@ -253,7 +294,9 @@ private fun AtelierAppSession(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     val audioManager = remember(context) { AtelierAudioManager(context) }
     val voiceCoach = remember(context) { AtelierVoiceCoach(context) }
     val audioSettings by audioManager.settings.collectAsStateWithLifecycle()
@@ -308,7 +351,9 @@ private fun AtelierAppSession(
                 )
                 if (!prefs.getBoolean("has_prompted_permission", false)) {
                     prefs.edit().putBoolean("has_prompted_permission", true).apply()
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    runCatching {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
                 }
             } else {
                 AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
@@ -409,9 +454,7 @@ private fun AtelierAppSession(
                         SimulatedAdBanner(
                             visible = shouldShowBannerAd,
                             onBannerClick = {
-                                navController.navigate("settings") {
-                                    launchSingleTop = true
-                                }
+                                safeNavigate(navController, "settings")
                             }
                         )
                         if (!useNavRail && puzzleSession == null) {
@@ -424,13 +467,7 @@ private fun AtelierAppSession(
                                         selected = selected,
                                         onClick = {
                                             audioManager.playClick()
-                                            navController.navigate(tab.route) {
-                                                popUpTo(navController.graph.findStartDestination().id) {
-                                                    saveState = true
-                                                }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
+                                            safeNavigate(navController, tab.route, restoreTab = true)
                                         },
                                         icon = {
                                             Icon(
@@ -460,13 +497,7 @@ private fun AtelierAppSession(
                                     selected = selected,
                                     onClick = {
                                         audioManager.playClick()
-                                        navController.navigate(tab.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
+                                        safeNavigate(navController, tab.route, restoreTab = true)
                                     },
                                     icon = {
                                         Icon(
@@ -544,9 +575,7 @@ private fun AtelierAppSession(
                                         onWatchAdForLife = { pendingLvl -> viewModel.startRewardedAd(pendingLvl) },
                                         onOpenBuilder = {
                                             viewModel.closePuzzleSession()
-                                            navController.navigate("builder") {
-                                                launchSingleTop = true
-                                            }
+                                            safeNavigate(navController, "builder")
                                         },
                                         onExit = { viewModel.closePuzzleSession() }
                                     )
@@ -560,13 +589,13 @@ private fun AtelierAppSession(
                                                 state = dash,
                                                 onPlayLevel = { lvl -> viewModel.requestStartLevel(lvl) },
                                                 onOpenWorlds = {
-                                                    navController.navigate("worlds") { launchSingleTop = true }
+                                                    safeNavigate(navController, "worlds")
                                                 },
                                                 onOpenBuilder = {
-                                                    navController.navigate("builder") { launchSingleTop = true }
+                                                    safeNavigate(navController, "builder")
                                                 },
                                                 onOpenLeaderboard = {
-                                                    navController.navigate("profile") { launchSingleTop = true }
+                                                    safeNavigate(navController, "profile")
                                                 },
                                                 onOpenWheel = { viewModel.openFortuneWheel() },
                                                 onClaimDailyBonus = { viewModel.claimDailyBonus() },
@@ -575,7 +604,7 @@ private fun AtelierAppSession(
                                                     CommunityActions.shareGame(context, strings, showToastFeedback)
                                                 },
                                                 onRatePlayStore = {
-                                                    CommunityActions.openPlayStoreReview(context, strings, showToastFeedback)
+                                                    CommunityActions.openPlayStoreReview(context, scope, strings, showToastFeedback)
                                                 }
                                             )
                                         }
@@ -625,7 +654,7 @@ private fun AtelierAppSession(
                                                     CommunityActions.shareGame(context, strings, showToastFeedback)
                                                 },
                                                 onRatePlayStore = {
-                                                    CommunityActions.openPlayStoreReview(context, strings, showToastFeedback)
+                                                    CommunityActions.openPlayStoreReview(context, scope, strings, showToastFeedback)
                                                 },
                                                 onSendEmailFeedback = {
                                                     CommunityActions.sendFeedbackEmail(context, strings, showToastFeedback)
@@ -683,7 +712,7 @@ private fun AtelierAppSession(
                     onOpenShop = {
                         viewModel.dismissOutOfLivesPrompt()
                         viewModel.closePuzzleSession()
-                        navController.navigate("settings") { launchSingleTop = true }
+                        safeNavigate(navController, "settings")
                     },
                     onDismiss = { viewModel.dismissOutOfLivesPrompt() }
                 )

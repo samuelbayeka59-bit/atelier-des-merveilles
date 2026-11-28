@@ -56,6 +56,7 @@ import com.example.data.model.LeaderboardDisplayRow
 import com.example.data.model.WorldCatalog
 import com.example.i18n.AtelierStrings
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.components.MatchStatsCard
 import com.example.ui.components.PseudoRegistrationDialog
 import com.example.ui.theme.AmberStar
 import com.example.ui.theme.EmeraldBuilt
@@ -332,6 +333,17 @@ fun ProfileAndTrophiesScreen(
                             )
                         }
                     }
+                }
+
+                // Match Statistics Card (Played / Won / Lost / Win %)
+                item {
+                    MatchStatsCard(
+                        profile = profile,
+                        strings = strings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                    )
                 }
 
                 // Career Stats Grid

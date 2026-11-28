@@ -167,7 +167,7 @@ object PuzzleEngine {
             minTreeNodes = minTreeNodes,
             maxObstacles = maxObstacles,
             minMoves = minMoves,
-            moveMargin = 0
+            moveMargin = 5
         )
     }
 
@@ -188,7 +188,7 @@ object PuzzleEngine {
             gridSize = gridSize,
             bp = bp,
             minMoves = 8,
-            moveMargin = 1,
+            moveMargin = 5,
             placeOnboardingCrystal = true
         )
     }

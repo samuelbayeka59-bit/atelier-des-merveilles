@@ -320,7 +320,9 @@ fun BuilderWorkshopScreen(
                         Button(
                             onClick = {
                                 if (state.profile.hapticsEnabled) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    runCatching {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
                                 }
                                 audio?.playBuild()
                                 voice?.speakPraise(PraiseCue.WONDER_BUILT, langState.currentLanguage)

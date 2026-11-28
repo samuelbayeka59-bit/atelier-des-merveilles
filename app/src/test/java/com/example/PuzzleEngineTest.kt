@@ -109,21 +109,21 @@ class PuzzleEngineTest {
     }
 
     @Test
-    fun `levels 1 to 2 onboard while levels 3 to 5000 and ghost bosses are strict labyrinths`() {
+    fun `normal levels grant 5 extra moves above par while boss levels require exact moves`() {
         val lvl1 = PuzzleEngine.generateLevel(1)
         assertEquals(5, lvl1.gridSize)
-        assertTrue(lvl1.maxMoves <= lvl1.parMoves + 1)
+        assertEquals(lvl1.parMoves + 5, lvl1.maxMoves)
 
         val w1 = PuzzleEngine.generateLevel(10)
         assertEquals(1, w1.worldNumber)
         assertEquals(6, w1.gridSize)
-        assertEquals(w1.parMoves, w1.maxMoves)
+        assertEquals(w1.parMoves + 5, w1.maxMoves)
         assertEquals(0, w1.crystalCount)
 
         val w2 = PuzzleEngine.generateLevel(55)
         assertEquals(2, w2.worldNumber)
         assertEquals(8, w2.gridSize)
-        assertEquals(w2.parMoves, w2.maxMoves)
+        assertEquals(w2.parMoves + 5, w2.maxMoves)
         assertEquals(0, w2.crystalCount)
 
         val boss50 = PuzzleEngine.generateLevel(50)
@@ -139,7 +139,11 @@ class PuzzleEngineTest {
         val sampleHardLevels = (3..50).toList() + (51..WorldCatalog.TOTAL_LEVELS step 7).toList() + (50..WorldCatalog.TOTAL_LEVELS step 50).toList()
         for (levelNum in sampleHardLevels.distinct()) {
             val level = PuzzleEngine.generateLevel(levelNum)
-            assertEquals(level.parMoves, level.maxMoves)
+            if (level.isBossLevel) {
+                assertEquals(level.parMoves, level.maxMoves)
+            } else {
+                assertEquals(level.parMoves + 5, level.maxMoves)
+            }
             assertEquals(0, level.crystalCount)
             assertEquals(
                 "Level $levelNum must have 0 pre-lit sanctuaries at start",
