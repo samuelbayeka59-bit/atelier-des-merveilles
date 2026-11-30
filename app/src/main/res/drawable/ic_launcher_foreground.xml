@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/atelier_game_icon_1795454226718"
+        android:drawable="@drawable/gameplay_strategy_icon"
         android:gravity="center" />
 </layer-list>

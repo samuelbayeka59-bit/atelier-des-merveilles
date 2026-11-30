@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -77,6 +78,7 @@ import com.example.audio.LocalAtelierAudio
 import com.example.audio.LocalAtelierVoice
 import com.example.audio.PraiseBanner
 import com.example.audio.PraiseCue
+import com.example.data.model.PuzzleEngine
 import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
 import com.example.i18n.LocalAppLanguage
@@ -93,6 +95,7 @@ import com.example.ui.theme.SapphireDeep
 import com.example.ui.theme.WorldThemes
 import com.example.ui.viewmodel.PuzzleSessionState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun PuzzlePlayScreen(
@@ -108,7 +111,8 @@ fun PuzzlePlayScreen(
     onWatchAdForLife: (Int) -> Unit,
     onOpenBuilder: () -> Unit,
     onExit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nowMsFlow: StateFlow<Long>? = null
 ) {
     BackHandler { onExit() }
 
@@ -117,7 +121,7 @@ fun PuzzlePlayScreen(
     val langState = LocalAppLanguage.current
     val strings = LocalAtelierStrings.current
     var showTutorial by remember(session.level.levelNumber) {
-        mutableStateOf(session.level.levelNumber == 1 && session.movesUsed == 0)
+        mutableStateOf(false)
     }
     var showVictoryDialog by remember(session.level.levelNumber, session.victorySummary == null) {
         mutableStateOf(false)
@@ -238,9 +242,6 @@ fun PuzzlePlayScreen(
     val worldTheme = remember(world.number, isBoss) {
         WorldThemes.themeFor(world.number, isBoss)
     }
-    val isUnlimited = profile.isUnlimitedLivesActive(nowMs)
-    val effectiveLives = profile.effectiveLives(nowMs)
-    val nextLifeMs = profile.nextLifeRemainingMs(nowMs)
 
     val victory = session.victorySummary
 
@@ -471,7 +472,67 @@ fun PuzzlePlayScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+
+        val isLevel1GuideActive = session.level.levelNumber == 1 &&
+            session.victorySummary == null &&
+            !session.isOutOfMoves
+        val guidedTileIndex = if (isLevel1GuideActive) {
+            remember(session.level.gridSize, session.cells) {
+                PuzzleEngine.nextGuidedTileIndex(session.level.gridSize, session.cells)
+            }
+        } else {
+            null
+        }
+        val guidedTapsRemaining = if (guidedTileIndex != null) {
+            val targetCell = session.cells.getOrNull(guidedTileIndex)
+            if (targetCell != null) {
+                PuzzleEngine.rotationsToMatch(targetCell.rotation, targetCell.solvedRotation, targetCell.type)
+            } else {
+                0
+            }
+        } else {
+            0
+        }
+
+        if (guidedTileIndex != null && guidedTapsRemaining > 0) {
+            Surface(
+                color = GoldBright.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 520.dp)
+                    .padding(bottom = 8.dp)
+                    .border(1.5.dp, GoldBright, RoundedCornerShape(14.dp))
+                    .testTag("level1_guide_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.TouchApp,
+                        contentDescription = null,
+                        tint = GoldBurnished,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.guideLevel1Title,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = GoldBurnished
+                        )
+                        Text(
+                            text = strings.guideTapTileLine(guidedTapsRemaining),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
 
         Box(
             contentAlignment = Alignment.Center,
@@ -483,6 +544,7 @@ fun PuzzlePlayScreen(
                 hapticsEnabled = profile.hapticsEnabled,
                 lastHintedIndex = session.lastHintedIndex,
                 worldTheme = worldTheme,
+                guidedTileIndex = guidedTileIndex,
                 onTileTap = { idx ->
                     audio?.playRotate()
                     onTapTile(idx)
@@ -585,7 +647,7 @@ fun PuzzlePlayScreen(
 
             FilledTonalButton(
                 onClick = {
-                    audio?.playHint()
+                    if (profile.hints > 0L) audio?.playHint() else audio?.playClick()
                     onHint()
                 },
                 contentPadding = PaddingValues(horizontal = 8.dp),
@@ -753,6 +815,15 @@ fun PuzzlePlayScreen(
     }
 
     if (session.isOutOfMoves && victory == null) {
+        val effectiveNowMs = if (nowMsFlow != null) {
+            val liveNow by nowMsFlow.collectAsStateWithLifecycle()
+            liveNow
+        } else {
+            nowMs
+        }
+        val isUnlimited = profile.isUnlimitedLivesActive(effectiveNowMs)
+        val effectiveLives = profile.effectiveLives(effectiveNowMs)
+        val nextLifeMs = profile.nextLifeRemainingMs(effectiveNowMs)
         val canRetryDirectly = isUnlimited || effectiveLives > 0L
         AlertDialog(
             onDismissRequest = {},

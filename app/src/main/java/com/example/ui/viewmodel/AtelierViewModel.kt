@@ -19,6 +19,7 @@ import com.example.data.model.WorldCatalog
 import com.example.data.network.ConnectivityObserver
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,9 +28,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface UiState<out T> {
     data object Loading : UiState<Nothing>
@@ -45,7 +48,8 @@ enum class BannerAdTestMode(val label: String) {
 
 enum class RewardedAdPurpose {
     EXTRA_LIFE,
-    WHEEL_SPIN
+    WHEEL_SPIN,
+    HINT_TOKEN
 }
 
 data class VictorySummary(
@@ -138,14 +142,14 @@ class AtelierViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
 
     private val _nowMs = MutableStateFlow(System.currentTimeMillis())
+    val nowMs: StateFlow<Long> = _nowMs.asStateFlow()
 
     val dashboardState: StateFlow<UiState<AtelierDashboardState>> = combine(
         dataSource.observeProfile(),
         dataSource.observeLevelProgress(),
         dataSource.observeBuiltMonuments(),
-        dataSource.observeLeaderboard(),
-        _nowMs
-    ) { profile, progressList, monumentsList, cloudLeaderboard, nowMs ->
+        dataSource.observeLeaderboard()
+    ) { profile, progressList, monumentsList, cloudLeaderboard ->
         val safeProfile = profile ?: UserProfile(
             userId = currentUserId,
             displayName = displayNameHint ?: "Architecte"
@@ -162,11 +166,11 @@ class AtelierViewModel(
                 profile = safeProfile,
                 levelProgress = progressMap,
                 builtMonuments = monumentMap,
-                leaderboard = leaderboardSnapshot,
-                nowMs = nowMs
+                leaderboard = leaderboardSnapshot
             )
         ) as UiState<AtelierDashboardState>
     }
+        .flowOn(Dispatchers.Default)
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
                 .filterIsInstance<FirebaseFirestoreException>()
@@ -194,10 +198,14 @@ class AtelierViewModel(
     private val _outOfLivesPromptLevel = MutableStateFlow<Int?>(null)
     val outOfLivesPromptLevel: StateFlow<Int?> = _outOfLivesPromptLevel.asStateFlow()
 
+    private val _outOfHintsPrompt = MutableStateFlow(false)
+    val outOfHintsPrompt: StateFlow<Boolean> = _outOfHintsPrompt.asStateFlow()
+
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
     private var adCountdownJob: Job? = null
+    private var levelLoadJob: Job? = null
     private var lastSyncedLivesStamp: Long = -1L
 
     init {
@@ -244,6 +252,15 @@ class AtelierViewModel(
         _outOfLivesPromptLevel.value = null
     }
 
+    fun dismissOutOfHintsPrompt() {
+        _outOfHintsPrompt.value = false
+    }
+
+    fun startRewardedAdForHint() {
+        _outOfHintsPrompt.value = false
+        startRewardedAd(purpose = RewardedAdPurpose.HINT_TOKEN)
+    }
+
     fun registerPseudo(pseudo: String) {
         viewModelScope.launch {
             dataSource.registerDisplayName(pseudo)
@@ -264,13 +281,18 @@ class AtelierViewModel(
             _outOfLivesPromptLevel.value = levelNumber
             return false
         }
-        val level = PuzzleEngine.generateLevel(levelNumber)
-        _puzzleSession.value = PuzzleSessionState(
-            level = level,
-            cells = level.initialCells,
-            movesUsed = 0,
-            maxMovesAllowed = level.maxMoves
-        )
+        levelLoadJob?.cancel()
+        levelLoadJob = viewModelScope.launch {
+            val level = withContext(Dispatchers.Default) {
+                PuzzleEngine.generateLevel(levelNumber)
+            }
+            _puzzleSession.value = PuzzleSessionState(
+                level = level,
+                cells = level.initialCells,
+                movesUsed = 0,
+                maxMovesAllowed = level.maxMoves
+            )
+        }
         return true
     }
 
@@ -283,16 +305,23 @@ class AtelierViewModel(
             _outOfLivesPromptLevel.value = session.level.levelNumber
             return
         }
-        val freshLevel = PuzzleEngine.generateLevel(session.level.levelNumber)
-        _puzzleSession.value = PuzzleSessionState(
-            level = freshLevel,
-            cells = freshLevel.initialCells,
-            movesUsed = 0,
-            maxMovesAllowed = freshLevel.maxMoves
-        )
+        val targetLevel = session.level.levelNumber
+        levelLoadJob?.cancel()
+        levelLoadJob = viewModelScope.launch {
+            val freshLevel = withContext(Dispatchers.Default) {
+                PuzzleEngine.generateLevel(targetLevel)
+            }
+            _puzzleSession.value = PuzzleSessionState(
+                level = freshLevel,
+                cells = freshLevel.initialCells,
+                movesUsed = 0,
+                maxMovesAllowed = freshLevel.maxMoves
+            )
+        }
     }
 
     fun closePuzzleSession() {
+        levelLoadJob?.cancel()
         _puzzleSession.value = null
     }
 
@@ -347,7 +376,7 @@ class AtelierViewModel(
         if (session.victorySummary != null || session.isOutOfMoves) return
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
         if (currentDash.profile.hints <= 0L) {
-            _feedbackMessage.value = "Plus d'indices disponibles. Rendez-vous dans la Boutique d'Atelier !"
+            _outOfHintsPrompt.value = true
             return
         }
         val hintResult = PuzzleEngine.applyHint(session.level.gridSize, session.cells)
@@ -519,12 +548,27 @@ class AtelierViewModel(
             return
         }
 
+        if (purpose == RewardedAdPurpose.HINT_TOKEN) {
+            viewModelScope.launch {
+                dataSource.grantRewardedAdHint(currentDash.profile)
+                    .onSuccess {
+                        _feedbackMessage.value = "+1 Indice obtenu ! Bon jeu !"
+                    }
+                    .onFailure {
+                        _feedbackMessage.value = it.localizedMessage ?: "Erreur lors de l'attribution de l'indice."
+                    }
+            }
+            return
+        }
+
         viewModelScope.launch {
             dataSource.grantRewardedAdLife(currentDash.profile, System.currentTimeMillis())
                 .onSuccess {
                     _feedbackMessage.value = "+1 Vie obtenue ! Bon jeu !"
                     if (pendingLevel != null) {
-                        val freshLevel = PuzzleEngine.generateLevel(pendingLevel)
+                        val freshLevel = withContext(Dispatchers.Default) {
+                            PuzzleEngine.generateLevel(pendingLevel)
+                        }
                         _puzzleSession.value = PuzzleSessionState(
                             level = freshLevel,
                             cells = freshLevel.initialCells,
@@ -698,5 +742,6 @@ class AtelierViewModel(
     override fun onCleared() {
         super.onCleared()
         adCountdownJob?.cancel()
+        levelLoadJob?.cancel()
     }
 }

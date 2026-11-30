@@ -11,6 +11,8 @@ import com.example.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 enum class MusicTrackChoice(
     val id: String,
@@ -65,18 +67,19 @@ class AtelierAudioManager(context: Context) {
     )
     val settings: StateFlow<AudioSettingsState> = _settings.asStateFlow()
 
+    private val sfxExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val soundPool: SoundPool?
-    private val clickSoundId: Int
-    private val rotateSoundId: Int
-    private val gainSoundId: Int
-    private val victorySoundId: Int
-    private val bossVictorySoundId: Int
-    private val wheelTickSoundId: Int
-    private val jackpotSoundId: Int
-    private val buildSoundId: Int
-    private val hintSoundId: Int
-    private val errorSoundId: Int
-    private val fireworksSoundId: Int
+    @Volatile private var clickSoundId: Int = 0
+    @Volatile private var rotateSoundId: Int = 0
+    @Volatile private var gainSoundId: Int = 0
+    @Volatile private var victorySoundId: Int = 0
+    @Volatile private var bossVictorySoundId: Int = 0
+    @Volatile private var wheelTickSoundId: Int = 0
+    @Volatile private var jackpotSoundId: Int = 0
+    @Volatile private var buildSoundId: Int = 0
+    @Volatile private var hintSoundId: Int = 0
+    @Volatile private var errorSoundId: Int = 0
+    @Volatile private var fireworksSoundId: Int = 0
 
     private var mediaPlayer: MediaPlayer? = null
     private var mediaPlayerPrepared: Boolean = false
@@ -99,17 +102,21 @@ class AtelierAudioManager(context: Context) {
                 .build()
         }.getOrNull()
 
-        clickSoundId = safeLoadSfx(R.raw.sfx_click)
-        rotateSoundId = safeLoadSfx(R.raw.sfx_rotate)
-        gainSoundId = safeLoadSfx(R.raw.sfx_gain)
-        victorySoundId = safeLoadSfx(R.raw.sfx_victory)
-        bossVictorySoundId = safeLoadSfx(R.raw.sfx_boss_victory)
-        wheelTickSoundId = safeLoadSfx(R.raw.sfx_wheel_tick)
-        jackpotSoundId = safeLoadSfx(R.raw.sfx_jackpot)
-        buildSoundId = safeLoadSfx(R.raw.sfx_build)
-        hintSoundId = safeLoadSfx(R.raw.sfx_hint)
-        errorSoundId = safeLoadSfx(R.raw.sfx_error)
-        fireworksSoundId = safeLoadSfx(R.raw.sfx_fireworks)
+        runCatching {
+            sfxExecutor.execute {
+                clickSoundId = safeLoadSfx(R.raw.sfx_click)
+                rotateSoundId = safeLoadSfx(R.raw.sfx_rotate)
+                gainSoundId = safeLoadSfx(R.raw.sfx_gain)
+                victorySoundId = safeLoadSfx(R.raw.sfx_victory)
+                bossVictorySoundId = safeLoadSfx(R.raw.sfx_boss_victory)
+                wheelTickSoundId = safeLoadSfx(R.raw.sfx_wheel_tick)
+                jackpotSoundId = safeLoadSfx(R.raw.sfx_jackpot)
+                buildSoundId = safeLoadSfx(R.raw.sfx_build)
+                hintSoundId = safeLoadSfx(R.raw.sfx_hint)
+                errorSoundId = safeLoadSfx(R.raw.sfx_error)
+                fireworksSoundId = safeLoadSfx(R.raw.sfx_fireworks)
+            }
+        }
     }
 
     private fun safeLoadSfx(@RawRes resId: Int): Int {
@@ -378,6 +385,7 @@ class AtelierAudioManager(context: Context) {
     fun playFireworks() = playSfx(fireworksSoundId, 1.0f, 1.0f)
 
     fun release() {
+        runCatching { sfxExecutor.shutdownNow() }
         releaseMediaPlayer()
         runCatching { soundPool?.release() }
     }

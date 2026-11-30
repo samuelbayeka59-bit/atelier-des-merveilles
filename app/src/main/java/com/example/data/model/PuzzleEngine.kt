@@ -89,6 +89,7 @@ object PuzzleEngine {
         val treeNodes: Set<Coord>,
         val adj: Map<Coord, Set<Direction>>,
         val obstacles: Set<Coord>,
+        val straightShields: Set<Coord>,
         val decoys: Set<Coord>,
         val decoyComponents: List<DecoyComponent>,
         val teeCount: Int,
@@ -108,53 +109,97 @@ object PuzzleEngine {
         val isBoss = WorldCatalog.isBossLevel(clampedLevel)
 
         if (isBoss) {
+            val bossIndex = (clampedLevel / WorldCatalog.LEVELS_PER_WORLD).coerceAtLeast(1)
+            val bossGridSize: Int
+            val bossSanctuaries: Int
+            val bossMinTreeNodes: Int
+            val bossMinMoves: Int
+            when {
+                bossIndex <= 2 -> {
+                    bossGridSize = 9
+                    bossSanctuaries = 4
+                    bossMinTreeNodes = 22
+                    bossMinMoves = 30
+                }
+                bossIndex <= 5 -> {
+                    bossGridSize = 10
+                    bossSanctuaries = 4
+                    bossMinTreeNodes = 25
+                    bossMinMoves = 34
+                }
+                bossIndex <= 12 -> {
+                    bossGridSize = 11
+                    bossSanctuaries = 5
+                    bossMinTreeNodes = 28
+                    bossMinMoves = 38
+                }
+                bossIndex <= 29 -> {
+                    bossGridSize = 12
+                    bossSanctuaries = 5
+                    bossMinTreeNodes = 31
+                    bossMinMoves = 42
+                }
+                else -> {
+                    bossGridSize = 12
+                    bossSanctuaries = 6
+                    bossMinTreeNodes = 34
+                    bossMinMoves = 46
+                }
+            }
             return generateProLabyrinthLevel(
                 clampedLevel = clampedLevel,
                 worldNumber = worldNumber,
                 isBoss = true,
-                gridSize = 8,
-                targetSanctuaries = 4,
-                minTreeNodes = 22,
-                maxObstacles = 13,
-                minMoves = 24,
+                gridSize = bossGridSize,
+                targetSanctuaries = bossSanctuaries,
+                minTreeNodes = bossMinTreeNodes,
+                maxObstacles = 0,
+                minMoves = bossMinMoves,
                 moveMargin = 0
             )
         }
 
-        // Levels 1..2: brief 2-level onboarding (still tight with only 1 spare move!)
-        if (clampedLevel <= 2) {
+        // Level 1: interactive finger-guided onboarding (5x5, approachable start, +5 moves margin)
+        if (clampedLevel == 1) {
             return generateOnboardingLevel(clampedLevel, worldNumber)
         }
 
-        // Levels 3..5000: strict pro-strategy labyrinths with 0 empty tiles, 0 crystal spoilers,
-        // branching fake energy paths, and ZERO spare moves (maxMoves == parMoves == exactMinMoves)!
+        // Start gentle (Levels 2-3 on 5x5) to hook the player, then escalate into
+        // dense 0-obstacle multi-fake-path labyrinths where the single true route is very hard to spot.
         val gridSize: Int
         val targetSanctuaries: Int
         val minTreeNodes: Int
-        val maxObstacles: Int
         val minMoves: Int
+        val moveMargin: Int
 
         when {
-            clampedLevel <= 10 -> {
+            clampedLevel <= 3 -> {
+                gridSize = 5
+                targetSanctuaries = 2
+                minTreeNodes = 9
+                minMoves = 8
+                moveMargin = 2
+            }
+            clampedLevel <= 9 -> {
                 gridSize = 6
                 targetSanctuaries = 3
-                minTreeNodes = 10
-                maxObstacles = 7
-                minMoves = 11
+                minTreeNodes = 12
+                minMoves = 14
+                moveMargin = 2
             }
-            clampedLevel <= 35 -> {
+            clampedLevel <= 24 -> {
                 gridSize = 7
-                targetSanctuaries = 3
-                minTreeNodes = 14
-                maxObstacles = 8
-                minMoves = 15
+                targetSanctuaries = 4
+                minTreeNodes = 15
+                minMoves = 20
+                moveMargin = 1
             }
             else -> {
                 gridSize = 8
                 targetSanctuaries = 4
-                minTreeNodes = 19
-                maxObstacles = 12
-                minMoves = 19
+                minTreeNodes = 17
+                minMoves = 26
+                moveMargin = 1
             }
         }
 
@@ -165,9 +210,9 @@ object PuzzleEngine {
             gridSize = gridSize,
             targetSanctuaries = targetSanctuaries,
             minTreeNodes = minTreeNodes,
-            maxObstacles = maxObstacles,
+            maxObstacles = 0,
             minMoves = minMoves,
-            moveMargin = 5
+            moveMargin = moveMargin
         )
     }
 
@@ -177,9 +222,11 @@ object PuzzleEngine {
             seedBase = clampedLevel * 104729L + 7919L,
             gridSize = gridSize,
             targetSanctuaries = 2,
-            minTreeNodes = 9,
-            maxObstacles = 4,
-            maxAttempts = 40
+            minTreeNodes = 8,
+            maxObstacles = 0,
+            minMoves = 7,
+            isBoss = false,
+            maxAttempts = 48
         )
         return materializeLevel(
             clampedLevel = clampedLevel,
@@ -187,21 +234,12 @@ object PuzzleEngine {
             isBoss = false,
             gridSize = gridSize,
             bp = bp,
-            minMoves = 8,
-            moveMargin = 5,
-            placeOnboardingCrystal = true
+            minMoves = 7,
+            moveMargin = 4,
+            isGuidedLevel1 = true
         )
     }
 
-    /**
-     * Generates a fiendishly deceptive tactical labyrinth with:
-     * 1. An induced branching Steiner tree T (zero shortcuts between any two solution tiles;
-     *    multiple TEE forks splitting into 3..5 sanctuaries across distant quadrants; no long straight lines).
-     * 2. Minimal Obstacles (so stone walls NEVER draw a corridor outlining the real route).
-     * 3. Coherent Union-Find isolated decoy subtrees built out of matching CORNER/TEE/STRAIGHT conduits
-     *    that curve toward sanctuaries—including live pre-lit decoy branches spilling out of SOURCE!
-     * 4. Zero crystal spoilers, zero empty cells, and maxMoves == parMoves == exactMinMoves.
-     */
     private fun generateProLabyrinthLevel(
         clampedLevel: Int,
         worldNumber: Int,
@@ -213,13 +251,19 @@ object PuzzleEngine {
         minMoves: Int,
         moveMargin: Int
     ): PuzzleLevel {
-        val maxAttempts = if (isBoss) 36 else 18
+        val maxAttempts = when {
+            gridSize >= 11 -> 64
+            gridSize >= 9 -> 56
+            isBoss || gridSize >= 8 -> 48
+            else -> 40
+        }
         val bp = findBestLabyrinthBlueprint(
             seedBase = clampedLevel * 104729L + 7919L,
             gridSize = gridSize,
             targetSanctuaries = targetSanctuaries,
             minTreeNodes = minTreeNodes,
             maxObstacles = maxObstacles,
+            minMoves = minMoves,
             isBoss = isBoss,
             maxAttempts = maxAttempts
         )
@@ -231,9 +275,11 @@ object PuzzleEngine {
             bp = bp,
             minMoves = minMoves,
             moveMargin = moveMargin,
-            placeOnboardingCrystal = false
+            isGuidedLevel1 = false
         )
     }
+
+    internal var lastDebugStats: String = ""
 
     private fun findBestLabyrinthBlueprint(
         seedBase: Long,
@@ -241,21 +287,31 @@ object PuzzleEngine {
         targetSanctuaries: Int,
         minTreeNodes: Int,
         maxObstacles: Int,
-        isBoss: Boolean = false,
+        minMoves: Int,
+        isBoss: Boolean,
         maxAttempts: Int
     ): LabyrinthBlueprint {
         var bestBlueprint: LabyrinthBlueprint? = null
-        val desiredTees = if (isBoss) 2 else 1
+        val desiredTees = if (isBoss || gridSize >= 7) 2 else 1
+        val requiredPossibleMoves = if (isBoss) minMoves else (minMoves - 2).coerceAtLeast(0)
+        val counts = IntArray(8)
 
-        val hardCap = if (gridSize >= 8) 20 else 15
-
-        for (attempt in 0 until maxAttempts) {
+        // Pass 1: Fast zero-obstacle trees directly from pocket & ray partitioning
+        val pass1Cap = maxAttempts.coerceAtMost(20)
+        for (attempt in 0 until pass1Cap) {
             val rng = Random(seedBase + attempt * 4999L)
             val candidate = tryBuildLabyrinthBlueprint(
                 gridSize = gridSize,
                 targetSanctuaries = targetSanctuaries,
                 minTreeNodes = minTreeNodes,
-                maxObstaclesHardCap = hardCap,
+                maxObstaclesHardCap = maxObstacles,
+                minTeeCount = if (isBoss) 2 else 0,
+                minPossibleMoves = requiredPossibleMoves,
+                useOppositeBranching = (attempt % 2 == 0),
+                useEdgeAnchoredSource = (attempt % 3 == 1),
+                strictPinchGuard = (attempt < pass1Cap * 3 / 4),
+                allowZeroObstacleRepair = false,
+                debugCounts = counts,
                 rng = rng
             ) ?: continue
 
@@ -263,34 +319,50 @@ object PuzzleEngine {
                 bestBlueprint = candidate
             }
 
-            if (candidate.sanctuaries.size >= targetSanctuaries &&
-                candidate.obstacles.size <= maxObstacles + 3 &&
+            if (candidate.obstacles.isEmpty() &&
+                candidate.sanctuaries.size >= targetSanctuaries &&
                 candidate.teeCount >= desiredTees &&
-                candidate.maxStraightRun <= 3 &&
+                candidate.maxStraightRun <= 4 &&
                 candidate.treeNodes.size >= minTreeNodes
             ) {
-                break
+                return candidate
             }
         }
 
-        if (bestBlueprint == null) {
-            for (rescue in 0 until 24) {
+        // Pass 2: Constructive Incremental Exact-Oracle builder (verifies passesAllStraightCheck at every step!)
+        if (bestBlueprint == null || bestBlueprint.obstacles.isNotEmpty() || bestBlueprint.sanctuaries.size < targetSanctuaries) {
+            val minRequiredForGrid = 1 + targetSanctuaries + (if (gridSize <= 5) 5 else 8)
+            val targetNodes = minTreeNodes.coerceAtLeast(minRequiredForGrid)
+            val requiredTees = if (isBoss) 2 else if (targetSanctuaries >= 3) 1 else 0
+            for (rescue in 0 until 28) {
                 val rng = Random(seedBase + (maxAttempts + rescue) * 7919L)
-                val candidate = tryBuildLabyrinthBlueprint(
+                val candidate = tryBuildIncrementalUniqueTree(
                     gridSize = gridSize,
                     targetSanctuaries = targetSanctuaries,
-                    minTreeNodes = (minTreeNodes - 3).coerceAtLeast(10),
-                    maxObstaclesHardCap = hardCap,
+                    minTreeNodes = targetNodes,
+                    minTeeCount = requiredTees,
+                    minPossibleMoves = requiredPossibleMoves,
                     rng = rng
                 ) ?: continue
-                if (bestBlueprint == null || candidate.qualityScore > bestBlueprint.qualityScore) {
+                if (bestBlueprint == null ||
+                    bestBlueprint.obstacles.isNotEmpty() ||
+                    candidate.sanctuaries.size > bestBlueprint.sanctuaries.size ||
+                    (candidate.sanctuaries.size == bestBlueprint.sanctuaries.size && candidate.qualityScore > bestBlueprint.qualityScore)
+                ) {
                     bestBlueprint = candidate
                 }
-                if (candidate.obstacles.size <= maxObstacles + 5) break
+                if (candidate.obstacles.isEmpty() &&
+                    candidate.sanctuaries.size >= targetSanctuaries &&
+                    candidate.teeCount >= desiredTees
+                ) {
+                    return candidate
+                }
             }
         }
 
-        return bestBlueprint ?: buildGuaranteedMultiBranchBlueprint(gridSize, Random(seedBase))
+        lastDebugStats = "leaves=${counts[0]},nodes=${counts[1]},deg=${counts[2]},movesTee=${counts[3]},pass1Obs=${counts[4]},allStrFail=${counts[5]},sealDecoyCap=${counts[7]}"
+        return bestBlueprint?.takeIf { it.obstacles.isEmpty() }
+            ?: buildGuaranteedMultiBranchBlueprint(gridSize, targetSanctuaries, minMoves, Random(seedBase))
     }
 
     private fun materializeLevel(
@@ -301,7 +373,7 @@ object PuzzleEngine {
         bp: LabyrinthBlueprint,
         minMoves: Int,
         moveMargin: Int,
-        placeOnboardingCrystal: Boolean
+        isGuidedLevel1: Boolean
     ): PuzzleLevel {
         val rng = Random(clampedLevel * 131071L + 9973L)
         val sourceNeighbors = Direction.entries.mapNotNull { d ->
@@ -317,11 +389,14 @@ object PuzzleEngine {
             }
         }
 
-        val crystalCoords: Set<Coord> = if (placeOnboardingCrystal) {
-            bp.treeNodes.filter { it != bp.source && it !in bp.sanctuaries }.take(1).toSet()
-        } else {
-            emptySet()
-        }
+        // Occasionally leave ONE SOURCE true-path neighbor pre-lit on non-guided multi-branch levels
+        // so players can never assume "already-lit branch from SOURCE == fake decoy"!
+        val allowOneLitSourceSolutionArm = !isGuidedLevel1 &&
+            (bp.adj[bp.source]?.size ?: 0) >= 2 &&
+            rng.nextInt(100) < 35
+        val sourceSolutionArmToLight: Coord? = if (allowOneLitSourceSolutionArm) {
+            sourceNeighbors.firstOrNull { it in bp.treeNodes && it !in bp.sanctuaries }
+        } else null
 
         val cells = MutableList(gridSize * gridSize) { idx ->
             val r = idx / gridSize
@@ -343,6 +418,20 @@ object PuzzleEngine {
                     rotation = 0, solvedRotation = 0, isLocked = true,
                     isPartOfSolution = false
                 )
+                coord in bp.straightShields -> {
+                    // Orthogonal L-corner decoy: rendered as a real rotatable STRAIGHT conduit
+                    // (can NEVER connect two orthogonal sides, zero obstacle giveaway!)
+                    PuzzleCell(
+                        row = r,
+                        col = c,
+                        type = TileType.STRAIGHT,
+                        rotation = rng.nextInt(2),
+                        solvedRotation = 0,
+                        isLocked = false,
+                        isPartOfSolution = false,
+                        hasCrystal = false
+                    )
+                }
                 coord in bp.treeNodes -> {
                     val dirs = bp.adj[coord] ?: emptySet()
                     val (tileType, solvedRot) = resolveTileForDirections(dirs)
@@ -354,7 +443,7 @@ object PuzzleEngine {
                         solvedRotation = solvedRot,
                         isLocked = !tileType.isRotatable,
                         isPartOfSolution = true,
-                        hasCrystal = coord in crystalCoords
+                        hasCrystal = false
                     )
                 }
                 else -> {
@@ -362,18 +451,21 @@ object PuzzleEngine {
                     val (decoyType, alignedRot) = info?.second ?: (TileType.CORNER to rng.nextInt(4))
                     val compAnchor = info?.first?.anchor
 
-                    // Coherent decoy camouflage:
-                    // - Decoy networks anchored directly at SOURCE stay ~85% aligned & LIT right from move 0!
-                    // - Floating / sanctuary-side decoy rivers keep ~65% internally connected so players see
-                    //   deep multi-tile fake corridors near sanctuaries instead of random noise.
+                    // Coherent & deceptive decoy camouflage:
+                    // - On SOURCE decoy arms, mix ~55% pre-lit and ~45% unlit arms so glowing vs unlit
+                    //   arms from SOURCE look indistinguishable!
+                    // - Deeper decoy networks start mostly scrambled (~85% misaligned, ~15% aligned),
+                    //   matching the solution scramble ratio so nothing looks pre-sorted!
                     val startRot = if (decoyType.isRotatable) {
                         when {
-                            compAnchor == bp.source && coord in sourceNeighbors -> alignedRot
+                            compAnchor == bp.source && coord in sourceNeighbors -> {
+                                if (rng.nextInt(100) < 55) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
+                            }
                             compAnchor == bp.source -> {
-                                if (rng.nextInt(100) < 82) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
+                                if (rng.nextInt(100) < 42) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                             else -> {
-                                if (rng.nextInt(100) < 62) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
+                                if (rng.nextInt(100) < 18) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                         }
                     } else 0
@@ -392,25 +484,27 @@ object PuzzleEngine {
             }
         }
 
-        // Scramble solution tiles:
-        // 1. Every solution tile touching SOURCE MUST start pointing AWAY from SOURCE so the true
-        //    solution never leaks glowing hints at start!
-        // 2. Scramble ~92% of solution tiles, biasing scrambleSteps=1 or 2 (which need 3 or 2 CW taps!).
+        // Scramble solution tiles
         for (i in cells.indices) {
             val cell = cells[i]
             if (!cell.isPartOfSolution || !cell.type.isRotatable) continue
             val coord = Coord(cell.row, cell.col)
             if (coord in sourceNeighbors) {
-                val dirToSource = directionBetween(coord, bp.source)
-                val disconnectedRots = (0..3).filter { r ->
-                    r != cell.solvedRotation && dirToSource !in cell.type.connectionsAt(r)
-                }
-                val chosen = if (disconnectedRots.isNotEmpty()) {
-                    disconnectedRots.maxByOrNull { rotationsToMatch(it, cell.solvedRotation, cell.type) }!!
+                if (coord == sourceSolutionArmToLight) {
+                    // Keep this 1 tile aligned so a true branch can start partially glowing too
+                    cells[i] = cell.copy(rotation = cell.solvedRotation)
                 } else {
-                    (cell.solvedRotation + 1) % 4
+                    val dirToSource = directionBetween(coord, bp.source)
+                    val disconnectedRots = (0..3).filter { r ->
+                        r != cell.solvedRotation && dirToSource !in cell.type.connectionsAt(r)
+                    }
+                    val chosen = if (disconnectedRots.isNotEmpty()) {
+                        disconnectedRots.maxByOrNull { rotationsToMatch(it, cell.solvedRotation, cell.type) }!!
+                    } else {
+                        (cell.solvedRotation + 1) % 4
+                    }
+                    cells[i] = cell.copy(rotation = chosen)
                 }
-                cells[i] = cell.copy(rotation = chosen)
             } else if (rng.nextInt(100) < 92) {
                 val scrambleSteps = when (cell.type) {
                     TileType.STRAIGHT -> 1
@@ -424,7 +518,7 @@ object PuzzleEngine {
             }
         }
 
-        // Guarantee required move complexity & never start solved
+        // Guarantee required move complexity & ensure puzzle NEVER starts solved
         var exactMinMoves = cells.sumOf { c ->
             if (c.isPartOfSolution && c.type.isRotatable) {
                 rotationsToMatch(c.rotation, c.solvedRotation, c.type)
@@ -457,6 +551,55 @@ object PuzzleEngine {
         }
 
         var evaluated = evaluateConnectivity(gridSize, cells)
+        var disconnectPass = 0
+        while (countPoweredSanctuaries(evaluated) > 0 && disconnectPass++ < 8) {
+            var changed = false
+            for (sIdx in evaluated.indices) {
+                val sCell = evaluated[sIdx]
+                if (sCell.type != TileType.SANCTUARY || !sCell.isPowered) continue
+                for (dir in Direction.entries) {
+                    val nr = sCell.row + dir.dRow
+                    val nc = sCell.col + dir.dCol
+                    if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
+                    val nIdx = nr * gridSize + nc
+                    val nb = cells[nIdx]
+                    if (nb.type.isRotatable && !nb.isLocked && dir.opposite() in nb.connections()) {
+                        val currentCount = countPoweredSanctuaries(evaluated)
+                        val bestRot = (0..3)
+                            .filter { it != nb.rotation }
+                            .minWithOrNull(
+                                compareBy<Int> { r ->
+                                    cells[nIdx] = nb.copy(rotation = r)
+                                    countPoweredSanctuaries(evaluateConnectivity(gridSize, cells))
+                                }.thenBy { r ->
+                                    if (dir.opposite() in nb.type.connectionsAt(r)) 1 else 0
+                                }.thenByDescending { r ->
+                                    if (nb.isPartOfSolution) rotationsToMatch(r, nb.solvedRotation, nb.type) else 0
+                                }
+                            )
+                        cells[nIdx] = nb
+                        if (bestRot != null) {
+                            cells[nIdx] = nb.copy(rotation = bestRot)
+                            val nextEval = evaluateConnectivity(gridSize, cells)
+                            if (countPoweredSanctuaries(nextEval) < currentCount || dir.opposite() !in nb.type.connectionsAt(bestRot)) {
+                                evaluated = nextEval
+                                changed = true
+                                break
+                            } else {
+                                cells[nIdx] = nb
+                            }
+                        }
+                    }
+                }
+                if (countPoweredSanctuaries(evaluated) == 0) break
+            }
+            if (!changed) break
+        }
+        exactMinMoves = cells.sumOf { c ->
+            if (c.isPartOfSolution && c.type.isRotatable) {
+                rotationsToMatch(c.rotation, c.solvedRotation, c.type)
+            } else 0
+        }
         if (isSolved(evaluated)) {
             for (i in cells.indices) {
                 val c = cells[i]
@@ -489,7 +632,7 @@ object PuzzleEngine {
             maxMoves = maxMoves,
             baseRewardPoints = baseReward,
             sanctuaryCount = bp.sanctuaries.size,
-            crystalCount = crystalCoords.size,
+            crystalCount = 0,
             initialCells = evaluated
         )
     }
@@ -499,6 +642,13 @@ object PuzzleEngine {
         targetSanctuaries: Int,
         minTreeNodes: Int,
         maxObstaclesHardCap: Int,
+        minTeeCount: Int = 0,
+        minPossibleMoves: Int = 0,
+        useOppositeBranching: Boolean = true,
+        useEdgeAnchoredSource: Boolean = false,
+        strictPinchGuard: Boolean = true,
+        allowZeroObstacleRepair: Boolean = false,
+        debugCounts: IntArray? = null,
         rng: Random
     ): LabyrinthBlueprint? {
         fun neighborsOf(c: Coord): List<Coord> = Direction.entries.mapNotNull { d ->
@@ -507,22 +657,69 @@ object PuzzleEngine {
             if (nr in 0 until gridSize && nc in 0 until gridSize) Coord(nr, nc) else null
         }
 
-        // Place SOURCE in the central zone so multiple spaced branches radiate in opposite quadrants
-        val innerLow = if (gridSize >= 7) 2 else 1
-        val innerHigh = gridSize - innerLow
-        val source = Coord(rng.nextInt(innerLow, innerHigh), rng.nextInt(innerLow, innerHigh))
+        val source = if (useEdgeAnchoredSource) {
+            val edgePool = listOf(
+                Coord(0, gridSize / 2),
+                Coord(gridSize - 1, gridSize / 2),
+                Coord(gridSize / 2, 0),
+                Coord(gridSize / 2, gridSize - 1),
+                Coord(1, gridSize / 2),
+                Coord(gridSize / 2, 1)
+            )
+            edgePool[rng.nextInt(edgePool.size)]
+        } else {
+            val innerLow = if (gridSize >= 7) 2 else 1
+            val innerHigh = gridSize - innerLow
+            Coord(rng.nextInt(innerLow, innerHigh), rng.nextInt(innerLow, innerHigh))
+        }
 
         val treeNodes = linkedSetOf(source)
         val treeAdj = mutableMapOf<Coord, MutableSet<Coord>>(source to linkedSetOf())
         val parentMap = mutableMapOf<Coord, Coord?>(source to null)
         val depthMap = mutableMapOf(source to 0)
 
+        fun createsLocalPinch(cand: Coord, strictCornerShields: Boolean): Boolean {
+            for (p in neighborsOf(cand)) {
+                if (p in treeNodes) continue
+                val tDirs = Direction.entries.filter { d ->
+                    val nr = p.r + d.dRow
+                    val nc = p.c + d.dCol
+                    if (nr !in 0 until gridSize || nc !in 0 until gridSize) false
+                    else {
+                        val nb = Coord(nr, nc)
+                        nb in treeNodes || nb == cand
+                    }
+                }
+                // Always forbid 3-way and opposite-side pinches: those are 100% unsealable with 0 obstacles
+                if (tDirs.size >= 3) return true
+                if (tDirs.size == 2) {
+                    val d1 = tDirs[0]
+                    val d2 = tDirs[1]
+                    if (d1 == d2.opposite()) return true
+                    if (strictCornerShields) {
+                        val o1 = Coord(p.r + d1.opposite().dRow, p.c + d1.opposite().dCol)
+                        val o2 = Coord(p.r + d2.opposite().dRow, p.c + d2.opposite().dCol)
+                        for (opp in listOf(o1, o2)) {
+                            if (opp.r in 0 until gridSize && opp.c in 0 until gridSize &&
+                                opp !in treeNodes && opp != cand
+                            ) {
+                                val oppTreeCount = neighborsOf(opp).count { it in treeNodes || it == cand }
+                                if (oppTreeCount >= 2) return true
+                            }
+                        }
+                    }
+                }
+            }
+            return false
+        }
+
         fun canExtend(from: Coord, next: Coord): Boolean {
             if (next in treeNodes) return false
             if ((treeAdj[from]?.size ?: 0) >= 3) return false
-            // Induced-tree rule: next may ONLY touch `from` among already-placed treeNodes
             val touchCount = neighborsOf(next).count { it in treeNodes }
-            return touchCount == 1
+            if (touchCount != 1) return false
+            if (createsLocalPinch(next, strictCornerShields = strictPinchGuard)) return false
+            return true
         }
 
         fun straightRunAt(curr: Coord): Int {
@@ -552,50 +749,115 @@ object PuzzleEngine {
             val run = straightRunAt(from)
 
             var s = 0
-            // Anti-line & anti-staircase balance: allow 2-cell meanders (much fewer pinch obstacles)
-            // while strongly forbidding straight lines >= 3 edges
             if (incomingDir != null) {
                 s += if (outDir != incomingDir) {
-                    if (run >= 2) 18 else 4
+                    if (run >= 2) 18 else 8
                 } else {
-                    if (run >= 2) -22 else 4
+                    if (run >= 2) -24 else 4
                 }
             }
 
-            // Anti-pinch spacing: keep space between unrelated tree branches so obstacles stay minimal!
-            val nearbyPinches = treeNodes.count { other ->
-                other != from && other != parent && manhattan(next, other) == 2
+            // Strongly forbid opposite-side pinches (same row or same col at distance 2 across an empty cell)
+            // and 3-way pinches because only those require stone obstacles!
+            val oppositePinches = neighborsOf(next).count { pinchCell ->
+                pinchCell != from && pinchCell !in treeNodes &&
+                    neighborsOf(pinchCell).any { other ->
+                        other in treeNodes && other != next &&
+                            (other.r == next.r || other.c == next.c)
+                    }
             }
-            s -= nearbyPinches * 16
+            s -= oppositePinches * 52
 
-            // Mildly discourage stepping right next to cells touching unrelated tree branches
-            val adjacentZoneTension = neighborsOf(next).count { adjCell ->
-                adjCell != from && adjCell !in treeNodes && neighborsOf(adjCell).any { it in treeNodes && it != from }
+            val threeWayPinches = neighborsOf(next).count { pinchCell ->
+                pinchCell != from && pinchCell !in treeNodes &&
+                    neighborsOf(pinchCell).count { it in treeNodes } >= 2
             }
-            s -= adjacentZoneTension * 5
+            s -= threeWayPinches * 36
 
-            // Quadrant pull + moderate random swirl
+            // Strongly penalize unobstructed full-grid row/col sightlines to non-adjacent tree nodes
+            // so branches don't face each other across gaps and become unsealable under 0 obstacles
+            val stepDir = directionBetween(from, next)
+            var lineOfSightHits = 0
+            for (d in Direction.entries) {
+                if (d == stepDir.opposite()) continue
+                for (dist in 2 until gridSize) {
+                    val cr = next.r + d.dRow * dist
+                    val cc = next.c + d.dCol * dist
+                    if (cr !in 0 until gridSize || cc !in 0 until gridSize) break
+                    val probe = Coord(cr, cc)
+                    if (probe in treeNodes) {
+                        lineOfSightHits++
+                        break
+                    }
+                }
+            }
+            s -= lineOfSightHits * 42
+
+            // Diagonal corner adjacency is much safer because STRAIGHT decoy shields handle it cleanly
+            val diagonalCornerPinches = neighborsOf(next).count { pinchCell ->
+                pinchCell != from && pinchCell !in treeNodes &&
+                    neighborsOf(pinchCell).any { other ->
+                        other in treeNodes && other != next &&
+                            other.r != next.r && other.c != next.c
+                    }
+            }
+            s -= diagonalCornerPinches * 6
+
             val distNow = manhattan(from, targetQuad)
             val distNext = manhattan(next, targetQuad)
             if (distNext < distNow) s += 5 else if (distNext > distNow) s += 1
 
+            // Prefer growing 1 cell inside the grid edge so the outer rim becomes 0-obstacle valveShield decoys
+            val onEdge = next.r == 0 || next.r == gridSize - 1 || next.c == 0 || next.c == gridSize - 1
+            val insetRim = next.r == 1 || next.r == gridSize - 2 || next.c == 1 || next.c == gridSize - 2
+            if (onEdge) s -= 6 else if (insetRim) s += 6
+
             return s + rng.nextInt(5)
         }
 
-        // Grow 2 primary diverging arms round-robin from SOURCE toward opposite corners/quadrants
-        // (starting with 2 from SOURCE encourages 2..3 internal TEE forks later along the paths!)
-        val corners = listOf(
-            Coord(0, 0),
-            Coord(0, gridSize - 1),
-            Coord(gridSize - 1, 0),
-            Coord(gridSize - 1, gridSize - 1)
-        ).shuffled(rng)
+        val corners = if (useOppositeBranching) {
+            val firstCorner = Coord(
+                if (rng.nextBoolean()) 0 else gridSize - 1,
+                if (rng.nextBoolean()) 0 else gridSize - 1
+            )
+            val oppCorner = Coord(gridSize - 1 - firstCorner.r, gridSize - 1 - firstCorner.c)
+            val diagCornerA = Coord(firstCorner.r, oppCorner.c)
+            val diagCornerB = Coord(oppCorner.r, firstCorner.c)
+            listOf(firstCorner, oppCorner, diagCornerA, diagCornerB)
+        } else {
+            listOf(
+                Coord(0, 0),
+                Coord(0, gridSize - 1),
+                Coord(gridSize - 1, 0),
+                Coord(gridSize - 1, gridSize - 1)
+            ).shuffled(rng)
+        }
 
         data class ActiveHead(var node: Coord, val target: Coord, var remaining: Int)
 
         val heads = mutableListOf<ActiveHead>()
-        val initialArmCount = 2
-        val initialNeighbors = neighborsOf(source).shuffled(rng).take(initialArmCount)
+        val initialNeighbors = if (useOppositeBranching) {
+            val firstDir = Direction.entries.shuffled(rng).firstOrNull { d ->
+                val nr = source.r + d.dRow
+                val nc = source.c + d.dCol
+                nr in 0 until gridSize && nc in 0 until gridSize
+            }
+            buildList {
+                if (firstDir != null) {
+                    add(Coord(source.r + firstDir.dRow, source.c + firstDir.dCol))
+                    val oppDir = firstDir.opposite()
+                    val or = source.r + oppDir.dRow
+                    val oc = source.c + oppDir.dCol
+                    if (or in 0 until gridSize && oc in 0 until gridSize) {
+                        add(Coord(or, oc))
+                    } else {
+                        neighborsOf(source).firstOrNull { it !in this }?.let { add(it) }
+                    }
+                }
+            }
+        } else {
+            neighborsOf(source).shuffled(rng).take(2)
+        }
         for ((idx, nb) in initialNeighbors.withIndex()) {
             if (canExtend(source, nb)) {
                 treeNodes.add(nb)
@@ -603,12 +865,12 @@ object PuzzleEngine {
                 treeAdj.getOrPut(nb) { linkedSetOf() }.add(source)
                 parentMap[nb] = source
                 depthMap[nb] = 1
-                heads.add(ActiveHead(nb, corners[idx % corners.size], rng.nextInt(gridSize, gridSize + 4)))
+                heads.add(ActiveHead(nb, corners[idx % corners.size], rng.nextInt(gridSize + 2, gridSize * 2 + 2)))
             }
         }
 
         var round = 0
-        while (heads.any { it.remaining > 0 } && round < gridSize * 6) {
+        while (heads.any { it.remaining > 0 } && round < gridSize * 8) {
             round++
             for (head in heads.toList()) {
                 if (head.remaining <= 0) continue
@@ -626,10 +888,9 @@ object PuzzleEngine {
                 head.node = chosen
                 head.remaining--
 
-                // Fork internal TEE splits at depths 2..6 heading toward untouched quadrants
                 val deg = treeAdj[chosen]?.size ?: 0
                 val depth = depthMap[chosen] ?: 0
-                if (heads.size < targetSanctuaries + 1 && deg < 3 && depth in 2..6 && rng.nextInt(100) < 62) {
+                if (heads.size < targetSanctuaries + 4 && deg < 3 && depth in 2..(gridSize + 1) && rng.nextInt(100) < 68) {
                     val forkCands = neighborsOf(chosen).filter { canExtend(chosen, it) }
                     if (forkCands.isNotEmpty()) {
                         val forkTarget = corners[(heads.size + rng.nextInt(4)) % corners.size]
@@ -639,25 +900,25 @@ object PuzzleEngine {
                         treeAdj.getOrPut(forkNext) { linkedSetOf() }.add(chosen)
                         parentMap[forkNext] = chosen
                         depthMap[forkNext] = depth + 1
-                        heads.add(ActiveHead(forkNext, forkTarget, rng.nextInt(4, gridSize + 1)))
+                        heads.add(ActiveHead(forkNext, forkTarget, rng.nextInt(4, gridSize + 5)))
                     }
                 }
             }
         }
 
-        // Extra TEE fork pass if we need more sanctuaries / branches
-        repeat(6) {
-            if (heads.size < targetSanctuaries + 2) {
+        repeat(if (gridSize >= 8 || targetSanctuaries >= 3) 26 else 14) {
+            val leafCount = treeNodes.count { it != source && (treeAdj[it]?.size ?: 0) == 1 }
+            if (leafCount < targetSanctuaries || treeNodes.size < minTreeNodes + 4) {
                 val branchCandidates = treeNodes.filter { node ->
                     val deg = treeAdj[node]?.size ?: 0
                     val depth = depthMap[node] ?: 0
-                    deg < 3 && depth in 2..(gridSize + 1) && neighborsOf(node).any { canExtend(node, it) }
+                    deg < 3 && depth in 2..(gridSize + 4) && neighborsOf(node).any { canExtend(node, it) }
                 }
                 if (branchCandidates.isNotEmpty()) {
                     val root = branchCandidates[rng.nextInt(branchCandidates.size)]
                     val forkTarget = corners[rng.nextInt(corners.size)]
                     var curr = root
-                    repeat(rng.nextInt(4, gridSize + 1)) {
+                    repeat(rng.nextInt(4, gridSize + 4)) {
                         val cands = neighborsOf(curr).filter { canExtend(curr, it) }
                         if (cands.isEmpty()) return@repeat
                         val chosen = cands.maxByOrNull { scoreStep(curr, it, forkTarget) }!!
@@ -672,8 +933,7 @@ object PuzzleEngine {
             }
         }
 
-        // Pick distant leaves in distinct quadrants as Sanctuaries
-        val minLeafDepth = if (gridSize >= 7) 4 else 3
+        val minLeafDepth = if (gridSize >= 9) 5 else if (gridSize >= 7) 4 else 3
         val deepLeaves = treeNodes.filter { node ->
             node != source && (treeAdj[node]?.size ?: 0) == 1 && (depthMap[node] ?: 0) >= minLeafDepth
         }.ifEmpty {
@@ -681,8 +941,11 @@ object PuzzleEngine {
                 node != source && (treeAdj[node]?.size ?: 0) == 1 && (depthMap[node] ?: 0) >= 2
             }
         }
-        val minRequiredSanctuaries = minOf(targetSanctuaries, if (gridSize >= 7) 4 else 2)
-        if (deepLeaves.size < minRequiredSanctuaries) return null
+        val minRequiredSanctuaries = targetSanctuaries
+        if (deepLeaves.size < minRequiredSanctuaries) {
+            debugCounts?.let { it[0]++ }
+            return null
+        }
 
         val selectedSanctuaries = mutableListOf<Coord>()
         val remainingLeaves = deepLeaves.toMutableList()
@@ -696,7 +959,6 @@ object PuzzleEngine {
             remainingLeaves.remove(bestLeaf)
         }
 
-        // Prune treeNodes down to the minimal Steiner subtree spanning `source` and `selectedSanctuaries`
         val sanctuarySet = selectedSanctuaries.toSet()
         var pruned = true
         while (pruned) {
@@ -716,15 +978,20 @@ object PuzzleEngine {
             }
         }
 
-        if (treeNodes.size < minTreeNodes) return null
-        if (treeNodes.any { (treeAdj[it]?.size ?: 0) > 3 }) return null
+        if (treeNodes.size < minTreeNodes) {
+            debugCounts?.let { it[1]++ }
+            return null
+        }
+        if (treeNodes.any { (treeAdj[it]?.size ?: 0) > 3 }) {
+            debugCounts?.let { it[2]++ }
+            return null
+        }
 
         val dirAdj = mutableMapOf<Coord, Set<Direction>>()
         for (node in treeNodes) {
             dirAdj[node] = treeAdj[node].orEmpty().map { nb -> directionBetween(node, nb) }.toSet()
         }
 
-        // Measure longest straight corridor inside T so we avoid obvious single-line paths
         var maxStraightRun = 0
         for (node in treeNodes) {
             val dirs = dirAdj[node].orEmpty()
@@ -742,156 +1009,6 @@ object PuzzleEngine {
             }
         }
 
-        // Partition ALL non-tree cells using Component-First Union-Find:
-        // First grow deep decoy trees anchored at SOURCE (leaving adjacent room around other nodes),
-        // then grow remaining single-anchor decoy rivers so obstacles remain rare & organic!
-        val ufParent = IntArray(gridSize * gridSize) { it }
-        val isDecoy = BooleanArray(gridSize * gridSize)
-        val componentTouch = arrayOfNulls<Coord>(gridSize * gridSize)
-
-        fun find(x: Int): Int {
-            var root = x
-            while (ufParent[root] != root) root = ufParent[root]
-            var curr = x
-            while (curr != root) {
-                val p = ufParent[curr]
-                ufParent[curr] = root
-                curr = p
-            }
-            return root
-        }
-
-        fun union(a: Int, b: Int): Int {
-            val ra = find(a)
-            val rb = find(b)
-            if (ra != rb) ufParent[rb] = ra
-            return ra
-        }
-
-        val obstacles = mutableSetOf<Coord>()
-        val decoys = mutableSetOf<Coord>()
-        val assigned = BooleanArray(gridSize * gridSize)
-        for (t in treeNodes) {
-            assigned[t.r * gridSize + t.c] = true
-        }
-
-        fun tryClaimAsDecoy(cell: Coord): Boolean {
-            val idx = cell.r * gridSize + cell.c
-            if (assigned[idx]) return false
-            val nbrs = neighborsOf(cell)
-            val touchedTree = mutableSetOf<Coord>()
-            for (nb in nbrs) {
-                if (nb in treeNodes) touchedTree.add(nb)
-            }
-            val adjDecoyRoots = nbrs.mapNotNull { nb ->
-                val nIdx = nb.r * gridSize + nb.c
-                if (isDecoy[nIdx]) find(nIdx) else null
-            }.distinct()
-            for (root in adjDecoyRoots) {
-                componentTouch[root]?.let { touchedTree.add(it) }
-            }
-            if (touchedTree.size <= 1) {
-                assigned[idx] = true
-                isDecoy[idx] = true
-                var mergedRoot = idx
-                for (root in adjDecoyRoots) {
-                    mergedRoot = union(mergedRoot, root)
-                }
-                componentTouch[mergedRoot] = touchedTree.firstOrNull()
-                decoys.add(cell)
-                return true
-            }
-            return false
-        }
-
-        // Phase A: Claim any cell directly pinching 2+ tree nodes as an OBSTACLE first
-        for (r in 0 until gridSize) {
-            for (c in 0 until gridSize) {
-                val coord = Coord(r, c)
-                val idx = r * gridSize + c
-                if (!assigned[idx] && neighborsOf(coord).count { it in treeNodes } >= 2) {
-                    assigned[idx] = true
-                    obstacles.add(coord)
-                }
-            }
-        }
-        if (obstacles.size > maxObstaclesHardCap) return null
-
-        // Phase B: Grow deep contiguous decoy trees from SOURCE-adjacent cells toward sanctuaries!
-        val sourceSeeds = neighborsOf(source).filter { !assigned[it.r * gridSize + it.c] }.shuffled(rng)
-        for (seed in sourceSeeds) {
-            if (!tryClaimAsDecoy(seed)) continue
-            val bfs = ArrayDeque<Coord>()
-            bfs.add(seed)
-            var grown = 1
-            while (bfs.isNotEmpty() && grown < 11) {
-                val curr = bfs.removeFirst()
-                val nextCands = neighborsOf(curr)
-                    .filter { !assigned[it.r * gridSize + it.c] }
-                    .sortedBy { nb ->
-                        // Pull decoy branches toward sanctuaries (stopping safely short of touching them!)
-                        val minSanctDist = selectedSanctuaries.minOf { manhattan(nb, it) }
-                        val touchesOtherTree = neighborsOf(nb).any { it in treeNodes && it != source }
-                        if (touchesOtherTree) 999 else minSanctDist * 2 + rng.nextInt(3)
-                    }
-                for (cand in nextCands) {
-                    if (tryClaimAsDecoy(cand)) {
-                        bfs.add(cand)
-                        grown++
-                        if (grown >= 11) break
-                    }
-                }
-            }
-        }
-
-        // Phase C: Flood remaining pockets contiguously so decoy rivers fill empty space cleanly
-        val remainingOrder = mutableListOf<Coord>()
-        for (r in 0 until gridSize) {
-            for (c in 0 until gridSize) {
-                val coord = Coord(r, c)
-                if (!assigned[r * gridSize + c]) remainingOrder.add(coord)
-            }
-        }
-        val orderedSeeds = remainingOrder.sortedBy { c ->
-            val nearSanc = if (neighborsOf(c).any { it in sanctuarySet }) 0 else 10
-            nearSanc + rng.nextInt(5)
-        }
-        for (seed in orderedSeeds) {
-            val sIdx = seed.r * gridSize + seed.c
-            if (assigned[sIdx]) continue
-            if (!tryClaimAsDecoy(seed)) {
-                assigned[sIdx] = true
-                obstacles.add(seed)
-                continue
-            }
-            val bfs = ArrayDeque<Coord>()
-            bfs.add(seed)
-            while (bfs.isNotEmpty()) {
-                val cur = bfs.removeFirst()
-                for (nb in neighborsOf(cur).shuffled(rng)) {
-                    if (tryClaimAsDecoy(nb)) {
-                        bfs.add(nb)
-                    }
-                }
-            }
-        }
-
-        if (obstacles.size > maxObstaclesHardCap || decoys.size < gridSize) return null
-
-        // Group decoys by Union-Find root and build coherent multi-branch pipe networks inside each component
-        val groups = decoys.groupBy { d -> find(d.r * gridSize + d.c) }
-        val decoyComponents = groups.map { (root, compCells) ->
-            val anchor = componentTouch[root]
-            buildDecoyComponent(
-                gridSize = gridSize,
-                anchor = anchor,
-                compCells = compCells.toSet(),
-                sanctuaries = selectedSanctuaries,
-                source = source,
-                rng = rng
-            )
-        }
-
         val teeCount = treeNodes.count { node ->
             node != source && node !in sanctuarySet && (dirAdj[node]?.size ?: 0) == 3
         }
@@ -900,20 +1017,72 @@ object PuzzleEngine {
                 (dirAdj[node]?.size ?: 0) == 2 &&
                 resolveTileForDirections(dirAdj[node]!!).first == TileType.CORNER
         }
+        val intermediateCount = treeNodes.count { it != source && it !in sanctuarySet }
+        val straightCount = (intermediateCount - teeCount - cornerCount).coerceAtLeast(0)
+        val maxPossibleMoves = (teeCount + cornerCount) * 3 + straightCount
+        if (teeCount < minTeeCount || maxPossibleMoves < minPossibleMoves) {
+            debugCounts?.let { it[3]++ }
+            return null
+        }
+
+        // Fast exact 0-obstacle theoretical check BEFORE expensive pocket partitioning:
+        // If even ALL non-tree tiles being STRAIGHT allows a bypass, reject in <0.05ms!
+        if (maxObstaclesHardCap == 0 && !passesAllStraightCheck(gridSize, source, selectedSanctuaries, treeNodes, dirAdj)) {
+            debugCounts?.let { it[5]++ }
+            return null
+        }
+
+        val rawPartition = partitionDecoyPockets(
+            gridSize = gridSize,
+            source = source,
+            sanctuaries = selectedSanctuaries,
+            treeNodes = treeNodes,
+            treeAdj = treeAdj,
+            rng = rng
+        )
+        val partition = if (rawPartition.obstacles.isEmpty()) {
+            rawPartition
+        } else if (allowZeroObstacleRepair && maxObstaclesHardCap == 0 && rawPartition.obstacles.size <= gridSize * 4) {
+            trySealZeroObstacles(
+                gridSize = gridSize,
+                source = source,
+                sanctuaries = selectedSanctuaries,
+                treeNodes = treeNodes,
+                dirAdj = dirAdj,
+                partition = rawPartition,
+                debugCounts = debugCounts
+            ) ?: return null
+        } else {
+            debugCounts?.let { it[4]++ }
+            return null
+        }
+
+        val obstacles = partition.obstacles
+        val straightShields = partition.straightShields
+        val decoys = partition.decoys
+        val decoyComponents = partition.decoyComponents
+
+        if (obstacles.size > maxObstaclesHardCap ||
+            decoys.size < maxOf(3, gridSize / 2) ||
+            (decoys.size + straightShields.size) < gridSize
+        ) {
+            debugCounts?.let { it[6]++ }
+            return null
+        }
         val sourceConnectedDecoySize = decoyComponents
             .filter { it.anchor == source }
             .sumOf { it.cells.size }
         val sanctuariesGuardedByDecoys = selectedSanctuaries.count { s ->
-            neighborsOf(s).count { it in decoys } >= 2
+            neighborsOf(s).count { it in decoys || it in straightShields } >= 2
         }
 
         val qualityScore = (selectedSanctuaries.size * 30) +
-            (teeCount * 22) +
+            (teeCount * 24) +
             (cornerCount * 6) +
             (sourceConnectedDecoySize * 5) +
-            (sanctuariesGuardedByDecoys * 12) +
+            (sanctuariesGuardedByDecoys * 16) +
             treeNodes.size -
-            (obstacles.size * 16) -
+            (obstacles.size * 40) -
             (maxStraightRun * 14)
 
         return LabyrinthBlueprint(
@@ -922,6 +1091,7 @@ object PuzzleEngine {
             treeNodes = treeNodes,
             adj = dirAdj,
             obstacles = obstacles,
+            straightShields = straightShields,
             decoys = decoys,
             decoyComponents = decoyComponents,
             teeCount = teeCount,
@@ -930,10 +1100,410 @@ object PuzzleEngine {
         )
     }
 
+    private data class PartitionResult(
+        val obstacles: Set<Coord>,
+        val straightShields: Set<Coord>,
+        val decoys: Set<Coord>,
+        val decoyComponents: List<DecoyComponent>
+    )
+
+    private fun partitionDecoyPockets(
+        gridSize: Int,
+        source: Coord,
+        sanctuaries: List<Coord>,
+        treeNodes: Set<Coord>,
+        treeAdj: Map<Coord, Set<Coord>>,
+        rng: Random
+    ): PartitionResult {
+        val sanctuarySet = sanctuaries.toSet()
+        fun neighborsOf(cell: Coord): List<Coord> = Direction.entries.mapNotNull { d ->
+            val nr = cell.r + d.dRow
+            val nc = cell.c + d.dCol
+            if (nr in 0 until gridSize && nc in 0 until gridSize) Coord(nr, nc) else null
+        }
+
+        // Identify STRAIGHT solution tiles and their active flow axis.
+        // Under any rotation, a STRAIGHT tile NEVER turns 90 deg: flow entering perpendicular
+        // to its solution axis passes straight across to the opposite side without touching T!
+        val straightTreeAxis = mutableMapOf<Coord, Set<Direction>>()
+        for (node in treeNodes) {
+            if (node == source || node in sanctuarySet) continue
+            val nbrs = treeAdj[node].orEmpty()
+            if (nbrs.size == 2) {
+                val dirs = nbrs.map { directionBetween(node, it) }.toSet()
+                val (tileType, _) = resolveTileForDirections(dirs)
+                if (tileType == TileType.STRAIGHT) {
+                    straightTreeAxis[node] = dirs
+                }
+            }
+        }
+
+        val obstacles = mutableSetOf<Coord>()
+        val cornerShields = mutableSetOf<Coord>()
+        val valveShields = mutableSetOf<Coord>()
+        val valveShieldDir = mutableMapOf<Coord, Direction>()
+        val shieldAxes = mutableMapOf<Coord, Pair<Direction, Direction>>()
+        val assigned = BooleanArray(gridSize * gridSize)
+        for (t in treeNodes) {
+            assigned[t.r * gridSize + t.c] = true
+        }
+
+        // Phase A: Classify cells directly adjacent to >= 2 leaking tree connections
+        for (r in 0 until gridSize) {
+            for (c in 0 until gridSize) {
+                val coord = Coord(r, c)
+                val idx = r * gridSize + c
+                if (assigned[idx]) continue
+                val tDirs = Direction.entries.filter { d ->
+                    val nr = r + d.dRow
+                    val nc = c + d.dCol
+                    if (nr !in 0 until gridSize || nc !in 0 until gridSize) false
+                    else {
+                        val nb = Coord(nr, nc)
+                        if (nb !in treeNodes) false
+                        else {
+                            val sAxis = straightTreeAxis[nb]
+                            // If nb is a STRAIGHT in T whose axis is perpendicular to d.opposite(),
+                            // nb does NOT leak T into coord!
+                            sAxis == null || d.opposite() in sAxis
+                        }
+                    }
+                }
+                if (tDirs.size >= 3) {
+                    assigned[idx] = true
+                    obstacles.add(coord)
+                } else if (tDirs.size == 2) {
+                    val d1 = tDirs[0]
+                    val d2 = tDirs[1]
+                    if (d1 == d2.opposite()) {
+                        assigned[idx] = true
+                        obstacles.add(coord)
+                    } else {
+                        val o1Coord = Coord(r + d1.opposite().dRow, c + d1.opposite().dCol)
+                        val o2Coord = Coord(r + d2.opposite().dRow, c + d2.opposite().dCol)
+                        if (o1Coord in cornerShields || o2Coord in cornerShields) {
+                            assigned[idx] = true
+                            obstacles.add(coord)
+                        } else {
+                            assigned[idx] = true
+                            cornerShields.add(coord)
+                            shieldAxes[coord] = d1 to d2
+                        }
+                    }
+                }
+            }
+        }
+
+        // Follow STRAIGHT-only relays (across perpendicular STRAIGHT treeNodes or cornerShields)
+        // to see whether a step from `fromCell` in `dir` hits a leaking treeNode or another pocket cell.
+        fun traceChannel(fromCell: Coord, dir: Direction): Pair<Coord?, Boolean> {
+            var cur = Coord(fromCell.r + dir.dRow, fromCell.c + dir.dCol)
+            var stepDir = dir
+            var steps = 0
+            while (cur.r in 0 until gridSize && cur.c in 0 until gridSize && steps++ < gridSize * 2) {
+                if (cur in obstacles) return null to false
+                if (cur in cornerShields) {
+                    val (d1, d2) = shieldAxes[cur]!!
+                    val enterFrom = stepDir.opposite()
+                    if (enterFrom == d1.opposite()) {
+                        return Coord(cur.r + d1.dRow, cur.c + d1.dCol) to true
+                    } else if (enterFrom == d2.opposite()) {
+                        return Coord(cur.r + d2.dRow, cur.c + d2.dCol) to true
+                    } else {
+                        return null to false
+                    }
+                }
+                if (cur in treeNodes) {
+                    val sAxis = straightTreeAxis[cur]
+                    return if (sAxis != null && stepDir.opposite() !in sAxis) {
+                        // Crosses STRAIGHT tree tile perpendicularly without leaking into T!
+                        cur = Coord(cur.r + stepDir.dRow, cur.c + stepDir.dCol)
+                        continue
+                    } else {
+                        cur to true
+                    }
+                }
+                if (cur in valveShields) {
+                    val dT = valveShieldDir[cur]!!
+                    if (stepDir.opposite() == dT || stepDir.opposite() == dT.opposite()) {
+                        return null to false
+                    }
+                    cur = Coord(cur.r + stepDir.dRow, cur.c + stepDir.dCol)
+                    continue
+                }
+                return cur to false
+            }
+            return null to false
+        }
+
+        fun directTreeContactsOf(cell: Coord): Set<Coord> {
+            val contacts = mutableSetOf<Coord>()
+            for (d in Direction.entries) {
+                val (target, isTree) = traceChannel(cell, d)
+                if (isTree && target != null) {
+                    contacts.add(target)
+                }
+            }
+            return contacts
+        }
+
+        fun isLeakingTreeContact(cell: Coord, fromDirTowardCell: Direction): Boolean {
+            if (cell !in treeNodes) return false
+            val sAxis = straightTreeAxis[cell]
+            return sAxis == null || fromDirTowardCell in sAxis
+        }
+
+        fun tryMakeValveShield(cutCell: Coord, blockedTreeNode: Coord): Boolean {
+            val directTreeDirs = Direction.entries.filter { d ->
+                val nr = cutCell.r + d.dRow
+                val nc = cutCell.c + d.dCol
+                if (nr !in 0 until gridSize || nc !in 0 until gridSize) false
+                else isLeakingTreeContact(Coord(nr, nc), d.opposite())
+            }
+            if (directTreeDirs.size != 1) return false
+            val dT = directTreeDirs[0]
+            if (Coord(cutCell.r + dT.dRow, cutCell.c + dT.dCol) != blockedTreeNode) return false
+
+            val dOpp = dT.opposite()
+            val perp1 = dT.rotateCW(1)
+            val perp2 = dT.rotateCW(3)
+            val maxRayLen = gridSize
+
+            // Walk a straight 1..maxRayLen ray in direction dOpp until hitting OOB or obstacle
+            val ray = mutableListOf<Coord>()
+            var cur = cutCell
+            var sealed = false
+            while (ray.size < maxRayLen) {
+                if (cur.r !in 0 until gridSize || cur.c !in 0 until gridSize || cur in obstacles) {
+                    sealed = true
+                    break
+                }
+                if (cur in cornerShields || cur in treeNodes) {
+                    sealed = false
+                    break
+                }
+                if (cur in valveShields) {
+                    val nextAfter = Coord(cur.r + dOpp.dRow, cur.c + dOpp.dCol)
+                    sealed = valveShieldDir[cur] == dT ||
+                        nextAfter.r !in 0 until gridSize ||
+                        nextAfter.c !in 0 until gridSize
+                    break
+                }
+
+                // Perpendicular neighbors of cur: if either side is OOB, the orthogonal axis is dead-ended!
+                val c1 = Coord(cur.r + perp1.dRow, cur.c + perp1.dCol)
+                val c2 = Coord(cur.r + perp2.dRow, cur.c + perp2.dCol)
+                val c1In = c1.r in 0 until gridSize && c1.c in 0 until gridSize
+                val c2In = c2.r in 0 until gridSize && c2.c in 0 until gridSize
+                var perpSafe = true
+                if (c1In && c2In) {
+                    for (pc in listOf(c1, c2)) {
+                        if (pc in cornerShields) {
+                            perpSafe = false
+                            break
+                        }
+                        val dirToPc = directionBetween(cur, pc)
+                        if (isLeakingTreeContact(pc, dirToPc.opposite())) {
+                            perpSafe = false
+                            break
+                        }
+                        if (pc in valveShields && valveShieldDir[pc] != dT) {
+                            perpSafe = false
+                            break
+                        }
+                    }
+                }
+                if (!perpSafe) {
+                    sealed = false
+                    break
+                }
+
+                ray.add(cur)
+                cur = Coord(cur.r + dOpp.dRow, cur.c + dOpp.dCol)
+                if (cur.r !in 0 until gridSize || cur.c !in 0 until gridSize || cur in obstacles) {
+                    sealed = true
+                    break
+                }
+            }
+            if (!sealed || ray.isEmpty()) return false
+
+            for (rCell in ray) {
+                assigned[rCell.r * gridSize + rCell.c] = true
+                valveShields.add(rCell)
+                valveShieldDir[rCell] = dT
+            }
+            return true
+        }
+
+        // Phase B: Partition unassigned pockets cleanly so each pocket touches <= 1 tree node (or 2 adjacent tree nodes)
+        val finalComponents = mutableListOf<Pair<Coord?, Set<Coord>>>()
+        var safetyIter = gridSize * gridSize + 4
+        while (safetyIter-- > 0) {
+            finalComponents.clear()
+            val visited = BooleanArray(gridSize * gridSize)
+            var splitPerformed = false
+
+            for (r in 0 until gridSize) {
+                for (c in 0 until gridSize) {
+                    val startIdx = r * gridSize + c
+                    if (assigned[startIdx] || visited[startIdx]) continue
+                    val comp = linkedSetOf<Coord>()
+                    val q = ArrayDeque<Coord>()
+                    val start = Coord(r, c)
+                    visited[startIdx] = true
+                    q.add(start)
+                    while (q.isNotEmpty()) {
+                        val curr = q.removeFirst()
+                        comp.add(curr)
+                        for (d in Direction.entries) {
+                            val (target, isTree) = traceChannel(curr, d)
+                            if (!isTree && target != null) {
+                                val tIdx = target.r * gridSize + target.c
+                                if (!assigned[tIdx] && !visited[tIdx]) {
+                                    visited[tIdx] = true
+                                    q.add(target)
+                                }
+                            }
+                        }
+                    }
+
+                    val touchToBorder = mutableMapOf<Coord, MutableSet<Coord>>()
+                    for (cell in comp) {
+                        for (t in directTreeContactsOf(cell)) {
+                            touchToBorder.getOrPut(t) { linkedSetOf() }.add(cell)
+                        }
+                    }
+
+                    val isShortcutFreePocket = when (touchToBorder.size) {
+                        0, 1 -> true
+                        2 -> {
+                            val keys = touchToBorder.keys.toList()
+                            val a = keys[0]
+                            val b = keys[1]
+                            b in treeAdj[a].orEmpty()
+                        }
+                        else -> false
+                    }
+
+                    if (isShortcutFreePocket) {
+                        val anchor = when {
+                            source in touchToBorder -> source
+                            else -> touchToBorder.keys.firstOrNull { it !in sanctuarySet } ?: touchToBorder.keys.firstOrNull()
+                        }
+                        finalComponents.add(anchor to comp)
+                    } else {
+                        // Step 1: Always check EVERY tree contact on this pocket for a 0-obstacle valveShield ray first!
+                        val sortedTouches = touchToBorder.entries.sortedBy { (t, border) ->
+                            val keepWeight = when {
+                                t == source -> 3
+                                t in sanctuarySet -> 2
+                                else -> 0
+                            }
+                            border.size * 4 + keepWeight
+                        }
+                        var placedValve = false
+                        for ((t, border) in sortedTouches) {
+                            val candSorted = border.sortedBy { cand ->
+                                val dT = Direction.entries.firstOrNull { d ->
+                                    val nr = cand.r + d.dRow
+                                    val nc = cand.c + d.dCol
+                                    nr in 0 until gridSize && nc in 0 until gridSize && Coord(nr, nc) == t
+                                }
+                                val dOpp = dT?.opposite()
+                                // Prefer shortest distance to grid boundary
+                                when (dOpp) {
+                                    Direction.UP -> cand.r
+                                    Direction.DOWN -> (gridSize - 1) - cand.r
+                                    Direction.LEFT -> cand.c
+                                    Direction.RIGHT -> (gridSize - 1) - cand.c
+                                    null -> 99
+                                }
+                            }
+                            if (candSorted.any { cand -> tryMakeValveShield(cand, t) }) {
+                                placedValve = true
+                                break
+                            }
+                        }
+                        if (!placedValve) {
+                            val dropT = sortedTouches.first().key
+                            val candidates = touchToBorder[dropT]!!
+                            var bestArtCut: Coord? = null
+                            if (candidates.size >= 2 && comp.size in 3..64) {
+                                var bestMaxSubContacts = touchToBorder.size
+                                for (art in comp) {
+                                    val subVisited = HashSet<Coord>(comp.size)
+                                    subVisited.add(art)
+                                    var worstContacts = 0
+                                    var splitsCleanly = false
+                                    for (seed in comp) {
+                                        if (seed in subVisited) continue
+                                        val subQ = ArrayDeque<Coord>()
+                                        val subContacts = mutableSetOf<Coord>()
+                                        subVisited.add(seed)
+                                        subQ.add(seed)
+                                        while (subQ.isNotEmpty()) {
+                                            val cur = subQ.removeFirst()
+                                            subContacts.addAll(directTreeContactsOf(cur))
+                                            for (d in Direction.entries) {
+                                                val (target, isTree) = traceChannel(cur, d)
+                                                if (!isTree && target != null && target in comp && target !in subVisited) {
+                                                    subVisited.add(target)
+                                                    subQ.add(target)
+                                                }
+                                            }
+                                        }
+                                        if (subContacts.size > worstContacts) worstContacts = subContacts.size
+                                        splitsCleanly = true
+                                    }
+                                    if (splitsCleanly && worstContacts < bestMaxSubContacts) {
+                                        bestMaxSubContacts = worstContacts
+                                        bestArtCut = art
+                                    }
+                                }
+                            }
+
+                            val cutCell = bestArtCut ?: candidates.minByOrNull { cand ->
+                                neighborsOf(cand).count { !assigned[it.r * gridSize + it.c] }
+                            }!!
+                            assigned[cutCell.r * gridSize + cutCell.c] = true
+                            obstacles.add(cutCell)
+                        }
+                        splitPerformed = true
+                        break
+                    }
+                }
+                if (splitPerformed) break
+            }
+            if (!splitPerformed) break
+        }
+
+        val allDecoys = mutableSetOf<Coord>()
+        val decoyComponents = finalComponents.map { (anchor, compCells) ->
+            allDecoys.addAll(compCells)
+            buildDecoyComponent(
+                gridSize = gridSize,
+                anchor = anchor,
+                compCells = compCells,
+                obstacles = obstacles,
+                sanctuaries = sanctuaries,
+                source = source,
+                rng = rng
+            )
+        }
+        val allShields = (cornerShields + valveShields).toSet()
+        return PartitionResult(
+            obstacles = obstacles,
+            straightShields = allShields,
+            decoys = allDecoys,
+            decoyComponents = decoyComponents
+        )
+    }
+
     private fun buildDecoyComponent(
         gridSize: Int,
         anchor: Coord?,
         compCells: Set<Coord>,
+        obstacles: Set<Coord>,
         sanctuaries: List<Coord>,
         source: Coord,
         rng: Random
@@ -948,7 +1518,6 @@ object PuzzleEngine {
         val adj = mutableMapOf<Coord, MutableSet<Direction>>()
         for (c in compCells) adj[c] = mutableSetOf()
 
-        // Pick start cell: neighbor of anchor if present, else cell closest to a sanctuary
         val start = if (anchor != null) {
             compCells.filter { manhattan(it, anchor) == 1 }
                 .minByOrNull { c -> sanctuaries.minOf { manhattan(c, it) } }
@@ -957,12 +1526,10 @@ object PuzzleEngine {
             compCells.minByOrNull { c -> sanctuaries.minOf { manhattan(c, it) } } ?: compCells.first()
         }
 
-        // Open mouth toward anchor (if adjacent) so SOURCE or tree nodes feed right into this false branch
         if (anchor != null && manhattan(start, anchor) == 1) {
             adj[start]!!.add(directionBetween(start, anchor))
         }
 
-        // Grow a spanning tree inside compCells biased toward nearest Sanctuary for realistic false lures
         val visited = mutableSetOf(start)
         fun dfs(curr: Coord) {
             val nbrs = compNeighbors(curr).sortedBy { nb ->
@@ -981,30 +1548,40 @@ object PuzzleEngine {
         }
         dfs(start)
 
-        // Ensure every decoy tile has 2 or 3 pipe mouths (CORNER / TEE / STRAIGHT — never 0 or 1 or 4)
-        // by angling loose ends toward adjacent sanctuaries or empty neighbors for realistic disguise
+        // Make sure every decoy tile points only at valid in-grid non-obstacle cells so fake branches
+        // blend seamlessly into neighboring pipes, sanctuaries, and source
         val pipeMap = mutableMapOf<Coord, Pair<TileType, Int>>()
         for (cell in compCells) {
             val dirs = adj[cell]!!.toMutableSet()
+            val validDirs = Direction.entries.filter { d ->
+                val nr = cell.r + d.dRow
+                val nc = cell.c + d.dCol
+                nr in 0 until gridSize && nc in 0 until gridSize && Coord(nr, nc) !in obstacles
+            }
+
             if (dirs.isEmpty()) {
                 val target = sanctuaries.minByOrNull { manhattan(cell, it) } ?: source
-                val preferD = if (abs(target.r - cell.r) >= abs(target.c - cell.c)) {
-                    if (target.r <= cell.r) Direction.UP else Direction.DOWN
-                } else {
-                    if (target.c >= cell.c) Direction.RIGHT else Direction.LEFT
-                }
-                dirs.add(preferD)
+                val best = validDirs.minByOrNull { d ->
+                    val nxt = Coord(cell.r + d.dRow, cell.c + d.dCol)
+                    manhattan(nxt, target)
+                } ?: Direction.UP
+                dirs.add(best)
             }
             if (dirs.size == 1) {
                 val existing = dirs.first()
-                // Favor CORNER turns over straight stubs so decoys look tactical & intertwined
-                val turnDirs = Direction.entries.filter { it != existing && it != existing.opposite() }.shuffled(rng)
-                val validTurn = turnDirs.firstOrNull { d ->
-                    val nr = cell.r + d.dRow
-                    val nc = cell.c + d.dCol
-                    nr in 0 until gridSize && nc in 0 until gridSize
-                } ?: turnDirs.first()
-                dirs.add(if (rng.nextInt(5) == 0) existing.opposite() else validTurn)
+                val turnDirs = validDirs.filter { it != existing && it != existing.opposite() }.shuffled(rng)
+                val oppDir = validDirs.firstOrNull { it == existing.opposite() }
+                val picked = when {
+                    turnDirs.isNotEmpty() && rng.nextInt(5) != 0 -> turnDirs.first()
+                    oppDir != null -> oppDir
+                    turnDirs.isNotEmpty() -> turnDirs.first()
+                    else -> Direction.entries.first { it != existing && it != existing.opposite() }
+                }
+                dirs.add(picked)
+            }
+            if (dirs.size == 2 && validDirs.size >= 3 && rng.nextInt(100) < 32) {
+                val extra = validDirs.firstOrNull { it !in dirs }
+                if (extra != null) dirs.add(extra)
             }
             while (dirs.size > 3) {
                 dirs.remove(dirs.last())
@@ -1019,13 +1596,623 @@ object PuzzleEngine {
         )
     }
 
-    private fun buildGuaranteedMultiBranchBlueprint(gridSize: Int, rng: Random): LabyrinthBlueprint {
-        val midRow = if (gridSize >= 8) 4 else if (gridSize == 7) 3 else 2
-        val midCol = if (gridSize >= 8) 3 else if (gridSize == 7) 3 else 2
-        val source = Coord(midRow, midCol)
+    /**
+     * Converts any leftover obstacle placeholders into normal rotatable STRAIGHT tiles and
+     * runs the exact adversarial reachability check to convert turning bottleneck decoys
+     * into STRAIGHT tiles until 0 bypasses exist for every intermediate solution tile.
+     */
+    private fun passesAllStraightCheck(
+        gridSize: Int,
+        source: Coord,
+        sanctuaries: List<Coord>,
+        treeNodes: Set<Coord>,
+        dirAdj: Map<Coord, Set<Direction>>
+    ): Boolean {
+        val typesArr = Array(gridSize * gridSize) { TileType.STRAIGHT }
+        val isSolution = BooleanArray(gridSize * gridSize)
+        val sourceIdx = source.r * gridSize + source.c
+        val sanctIndices = sanctuaries.map { it.r * gridSize + it.c }.toSet()
+
+        for (node in treeNodes) {
+            val idx = node.r * gridSize + node.c
+            isSolution[idx] = true
+            typesArr[idx] = when (node) {
+                source -> TileType.SOURCE
+                in sanctuaries -> TileType.SANCTUARY
+                else -> resolveTileForDirections(dirAdj[node].orEmpty()).first
+            }
+        }
+        val intermediateIndices = (0 until gridSize * gridSize).filter { idx ->
+            isSolution[idx] && idx != sourceIdx && idx !in sanctIndices
+        }
+        for (cutIdx in intermediateIndices) {
+            if (scoreCutWitness(gridSize, sourceIdx, sanctIndices, isSolution, typesArr, cutIdx).first != null) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun scoreCutWitness(
+        gridSize: Int,
+        sourceIdx: Int,
+        sanctIndices: Set<Int>,
+        isSolution: BooleanArray,
+        typesArr: Array<TileType>,
+        cutIdx: Int
+    ): Pair<List<Int>?, Int> {
+        val totalStates = typesArr.size * 2
+        val visited = BooleanArray(totalStates)
+        val parent = IntArray(totalStates) { -1 }
+        val q = ArrayDeque<Int>()
+        visited[sourceIdx * 2] = true
+        q.add(sourceIdx * 2)
+        var visitedCount = 1
+
+        while (q.isNotEmpty()) {
+            val state = q.removeFirst()
+            val idx = state / 2
+            val channel = state % 2
+            if (idx == cutIdx) continue
+            val r = idx / gridSize
+            val c = idx % gridSize
+            val exitDirs = when (typesArr[idx]) {
+                TileType.OBSTACLE, TileType.EMPTY -> emptyList()
+                TileType.STRAIGHT -> if (channel == 0) {
+                    listOf(Direction.UP, Direction.DOWN)
+                } else {
+                    listOf(Direction.LEFT, Direction.RIGHT)
+                }
+                else -> Direction.entries
+            }
+            for (d in exitDirs) {
+                val nr = r + d.dRow
+                val nc = c + d.dCol
+                if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
+                val nIdx = nr * gridSize + nc
+                if (nIdx == cutIdx) continue
+                val nType = typesArr[nIdx]
+                if (nType == TileType.OBSTACLE || nType == TileType.EMPTY) continue
+                val nextChan = if (nType == TileType.STRAIGHT) {
+                    if (d.opposite() == Direction.UP || d.opposite() == Direction.DOWN) 0 else 1
+                } else 0
+                val nextState = nIdx * 2 + nextChan
+                if (!visited[nextState]) {
+                    visited[nextState] = true
+                    parent[nextState] = state
+                    q.add(nextState)
+                    visitedCount++
+                }
+            }
+        }
+
+        val reachableSancts = sanctIndices.count { sIdx -> visited[sIdx * 2] || visited[sIdx * 2 + 1] }
+        if (reachableSancts < sanctIndices.size) return null to (reachableSancts * 1000 + visitedCount)
+
+        val decoyCandidates = linkedSetOf<Int>()
+        for (sIdx in sanctIndices) {
+            var cur = if (visited[sIdx * 2]) sIdx * 2 else sIdx * 2 + 1
+            while (cur != -1) {
+                val cellIdx = cur / 2
+                if (!isSolution[cellIdx] && typesArr[cellIdx] != TileType.STRAIGHT) {
+                    decoyCandidates.add(cellIdx)
+                }
+                cur = parent[cur]
+            }
+        }
+        return decoyCandidates.toList() to (reachableSancts * 1000 + visitedCount)
+    }
+
+    /**
+     * Converts any leftover obstacle placeholders into normal rotatable STRAIGHT tiles and
+     * runs the exact adversarial reachability check to convert turning bottleneck decoys
+     * into STRAIGHT tiles until 0 bypasses exist for every intermediate solution tile.
+     */
+    private fun trySealZeroObstacles(
+        gridSize: Int,
+        source: Coord,
+        sanctuaries: List<Coord>,
+        treeNodes: Set<Coord>,
+        dirAdj: Map<Coord, Set<Direction>>,
+        partition: PartitionResult,
+        debugCounts: IntArray? = null
+    ): PartitionResult? {
+        val shieldSet = (partition.straightShields + partition.obstacles).toMutableSet()
+        val tileTypes = Array(gridSize * gridSize) { TileType.CORNER }
+        val isSolution = BooleanArray(gridSize * gridSize)
+
+        val sourceIdx = source.r * gridSize + source.c
+        val sanctIndices = sanctuaries.map { it.r * gridSize + it.c }.toSet()
+
+        for (node in treeNodes) {
+            val idx = node.r * gridSize + node.c
+            isSolution[idx] = true
+            tileTypes[idx] = when (node) {
+                source -> TileType.SOURCE
+                in sanctuaries -> TileType.SANCTUARY
+                else -> resolveTileForDirections(dirAdj[node].orEmpty()).first
+            }
+        }
+        val intermediateIndices = (0 until gridSize * gridSize).filter { idx ->
+            isSolution[idx] && idx != sourceIdx && idx !in sanctIndices
+        }
+
+        // Populate rich decoy types from partition
+        for (s in shieldSet) {
+            tileTypes[s.r * gridSize + s.c] = TileType.STRAIGHT
+        }
+        for (comp in partition.decoyComponents) {
+            for ((cell, pipe) in comp.pipeMap) {
+                val idx = cell.r * gridSize + cell.c
+                if (cell !in shieldSet && !isSolution[idx]) {
+                    tileTypes[idx] = pipe.first
+                }
+            }
+        }
+
+        // Monotonic forward sweep: guaranteed to converge because passesAllStraightCheck already passed!
+        var checkPos = 0
+        while (checkPos < intermediateIndices.size) {
+            val failingCutIdx = intermediateIndices[checkPos]
+            val (witness, _) = scoreCutWitness(gridSize, sourceIdx, sanctIndices, isSolution, tileTypes, failingCutIdx)
+            if (witness == null) {
+                checkPos++
+                continue
+            }
+            if (witness.isEmpty()) {
+                debugCounts?.let { it[5]++ }
+                return null
+            }
+
+            val prioritized = witness.sortedBy { idx ->
+                val r = idx / gridSize
+                val c = idx % gridSize
+                val touchesSolution = Direction.entries.any { d ->
+                    val nr = r + d.dRow
+                    val nc = c + d.dCol
+                    nr in 0 until gridSize && nc in 0 until gridSize && isSolution[nr * gridSize + nc]
+                }
+                val onEdge = r == 0 || r == gridSize - 1 || c == 0 || c == gridSize - 1
+                when {
+                    touchesSolution && onEdge -> 0
+                    touchesSolution -> 1
+                    onEdge -> 2
+                    else -> 3
+                }
+            }.take(8)
+
+            var chosenIdx = prioritized.first()
+            var bestScore = Int.MAX_VALUE
+            for (candIdx in prioritized) {
+                val prevType = tileTypes[candIdx]
+                tileTypes[candIdx] = TileType.STRAIGHT
+                val (afterWitness, afterScore) = scoreCutWitness(gridSize, sourceIdx, sanctIndices, isSolution, tileTypes, failingCutIdx)
+                tileTypes[candIdx] = prevType
+                if (afterWitness == null) {
+                    chosenIdx = candIdx
+                    break
+                }
+                if (afterScore < bestScore) {
+                    bestScore = afterScore
+                    chosenIdx = candIdx
+                }
+            }
+            tileTypes[chosenIdx] = TileType.STRAIGHT
+            shieldSet.add(Coord(chosenIdx / gridSize, chosenIdx % gridSize))
+        }
+
+        val updatedDecoys = linkedSetOf<Coord>()
+        val updatedComponents = partition.decoyComponents.mapNotNull { comp ->
+            val keptCells = comp.cells.filter { it !in shieldSet }.toSet()
+            if (keptCells.isEmpty()) null
+            else {
+                updatedDecoys.addAll(keptCells)
+                comp.copy(
+                    cells = keptCells,
+                    pipeMap = comp.pipeMap.filterKeys { it in keptCells }
+                )
+            }
+        }
+        return if (updatedDecoys.size < maxOf(3, gridSize / 2)) {
+            debugCounts?.let { it[7]++ }
+            null
+        } else PartitionResult(
+            obstacles = emptySet(),
+            straightShields = shieldSet,
+            decoys = updatedDecoys,
+            decoyComponents = updatedComponents
+        )
+    }
+
+    /**
+     * Builds a dense, multi-corner unique-path spanning tree incrementally by checking
+     * `passesAllStraightCheck` after every 1..3-step extension/fork, guaranteeing that
+     * every generated tree can be 100% sealed with ZERO stone obstacles and ZERO bypasses.
+     */
+    private fun tryBuildIncrementalUniqueTree(
+        gridSize: Int,
+        targetSanctuaries: Int,
+        minTreeNodes: Int,
+        minTeeCount: Int,
+        minPossibleMoves: Int,
+        rng: Random
+    ): LabyrinthBlueprint? {
+        fun neighborsOf(c: Coord): List<Coord> = Direction.entries.mapNotNull { d ->
+            val nr = c.r + d.dRow
+            val nc = c.c + d.dCol
+            if (nr in 0 until gridSize && nc in 0 until gridSize) Coord(nr, nc) else null
+        }
+
+        val source = if (rng.nextInt(3) == 0) {
+            val edgePool = listOf(
+                Coord(0, gridSize / 2),
+                Coord(gridSize - 1, gridSize / 2),
+                Coord(gridSize / 2, 0),
+                Coord(gridSize / 2, gridSize - 1)
+            )
+            edgePool[rng.nextInt(edgePool.size)]
+        } else {
+            val low = if (gridSize >= 7) 2 else 1
+            val high = gridSize - low
+            Coord(rng.nextInt(low, high), rng.nextInt(low, high))
+        }
+
+        val treeNodes = linkedSetOf(source)
+        val treeAdj = mutableMapOf<Coord, MutableSet<Coord>>(source to linkedSetOf())
+
+        fun createsOppositePinch(currTree: Set<Coord>, cand: Coord): Boolean {
+            for (p in neighborsOf(cand)) {
+                if (p in currTree) continue
+                val tDirs = Direction.entries.filter { d ->
+                    val nr = p.r + d.dRow
+                    val nc = p.c + d.dCol
+                    if (nr !in 0 until gridSize || nc !in 0 until gridSize) false
+                    else {
+                        val nb = Coord(nr, nc)
+                        nb in currTree || nb == cand
+                    }
+                }
+                if (tDirs.size >= 3) return true
+                if (tDirs.size == 2 && tDirs[0] == tDirs[1].opposite()) return true
+            }
+            return false
+        }
+
+        fun tryCommitChain(root: Coord, chain: List<Coord>): Boolean {
+            if (chain.isEmpty()) return false
+            if ((treeAdj[root]?.size ?: 0) >= 3) return false
+
+            val addedEdges = mutableListOf<Pair<Coord, Coord>>()
+            var prev = root
+            for (step in chain) {
+                if (step.r !in 0 until gridSize || step.c !in 0 until gridSize) {
+                    for ((u, v) in addedEdges) {
+                        treeAdj[u]?.remove(v)
+                        treeAdj[v]?.remove(u)
+                    }
+                    for (s in addedEdges) treeNodes.remove(s.second)
+                    return false
+                }
+                if (step in treeNodes || neighborsOf(step).count { it in treeNodes } != 1 || createsOppositePinch(treeNodes, step)) {
+                    for ((u, v) in addedEdges) {
+                        treeAdj[u]?.remove(v)
+                        treeAdj[v]?.remove(u)
+                    }
+                    for (s in addedEdges) treeNodes.remove(s.second)
+                    return false
+                }
+                treeNodes.add(step)
+                treeAdj.getOrPut(prev) { linkedSetOf() }.add(step)
+                treeAdj.getOrPut(step) { linkedSetOf() }.add(prev)
+                addedEdges.add(prev to step)
+                prev = step
+            }
+
+            val currentLeaves = treeNodes.filter { it != source && (treeAdj[it]?.size ?: 0) == 1 }
+            val dirAdj = treeNodes.associateWith { n ->
+                treeAdj[n].orEmpty().map { nb -> directionBetween(n, nb) }.toSet()
+            }
+            val valid = currentLeaves.size <= 1 ||
+                passesAllStraightCheck(gridSize, source, currentLeaves, treeNodes, dirAdj)
+
+            if (!valid) {
+                for ((u, v) in addedEdges) {
+                    treeAdj[u]?.remove(v)
+                    treeAdj[v]?.remove(u)
+                }
+                for (s in addedEdges) {
+                    treeNodes.remove(s.second)
+                    treeAdj.remove(s.second)
+                }
+                return false
+            }
+            return true
+        }
+
+        fun generateCandidateChains(root: Coord, preferCornerTurns: Boolean): List<List<Coord>> {
+            val chains = mutableListOf<List<Coord>>()
+            val dirs = Direction.entries.shuffled(rng)
+            val corner2 = mutableListOf<List<Coord>>()
+            val zTurn3 = mutableListOf<List<Coord>>()
+            val jump2 = mutableListOf<List<Coord>>()
+            val jump3 = mutableListOf<List<Coord>>()
+            val single1 = mutableListOf<List<Coord>>()
+
+            for (d1 in dirs) {
+                val p1 = Coord(root.r + d1.dRow, root.c + d1.dCol)
+                if (p1.r !in 0 until gridSize || p1.c !in 0 until gridSize || p1 in treeNodes) continue
+                single1.add(listOf(p1))
+
+                val p2Str = Coord(p1.r + d1.dRow, p1.c + d1.dCol)
+                if (p2Str.r in 0 until gridSize && p2Str.c in 0 until gridSize && p2Str !in treeNodes) {
+                    jump2.add(listOf(p1, p2Str))
+                    for (perp in listOf(d1.rotateCW(1), d1.rotateCW(3)).shuffled(rng)) {
+                        val p3Turn = Coord(p2Str.r + perp.dRow, p2Str.c + perp.dCol)
+                        if (p3Turn.r in 0 until gridSize && p3Turn.c in 0 until gridSize && p3Turn !in treeNodes) {
+                            jump3.add(listOf(p1, p2Str, p3Turn))
+                        }
+                    }
+                    val p3Str = Coord(p2Str.r + d1.dRow, p2Str.c + d1.dCol)
+                    if (p3Str.r in 0 until gridSize && p3Str.c in 0 until gridSize && p3Str !in treeNodes) {
+                        jump3.add(listOf(p1, p2Str, p3Str))
+                    }
+                }
+
+                for (perp in listOf(d1.rotateCW(1), d1.rotateCW(3)).shuffled(rng)) {
+                    val p2Turn = Coord(p1.r + perp.dRow, p1.c + perp.dCol)
+                    if (p2Turn.r in 0 until gridSize && p2Turn.c in 0 until gridSize && p2Turn !in treeNodes) {
+                        corner2.add(listOf(p1, p2Turn))
+                        val p3Z = Coord(p2Turn.r + d1.dRow, p2Turn.c + d1.dCol)
+                        if (p3Z.r in 0 until gridSize && p3Z.c in 0 until gridSize && p3Z !in treeNodes) {
+                            zTurn3.add(listOf(p1, p2Turn, p3Z))
+                        }
+                        val p3C = Coord(p2Turn.r + perp.dRow, p2Turn.c + perp.dCol)
+                        if (p3C.r in 0 until gridSize && p3C.c in 0 until gridSize && p3C !in treeNodes) {
+                            zTurn3.add(listOf(p1, p2Turn, p3C))
+                        }
+                    }
+                }
+            }
+            if (preferCornerTurns) {
+                chains.addAll(zTurn3)
+                chains.addAll(corner2)
+                chains.addAll(jump3)
+                chains.addAll(jump2)
+                chains.addAll(single1)
+            } else {
+                chains.addAll(corner2)
+                chains.addAll(jump2)
+                chains.addAll(single1)
+                chains.addAll(jump3)
+                chains.addAll(zTurn3)
+            }
+            return chains
+        }
+
+        // Seed 2 initial arms from source with >= 2 cells each so no sanctuary starts adjacent to SOURCE
+        val firstDirs = Direction.entries.shuffled(rng)
+        var initialArms = 0
+        for (d in firstDirs) {
+            val p1 = Coord(source.r + d.dRow, source.c + d.dCol)
+            val p2 = Coord(p1.r + d.dRow, p1.c + d.dCol)
+            val perp = if (rng.nextBoolean()) d.rotateCW(1) else d.rotateCW(3)
+            val p2Turn = Coord(p1.r + perp.dRow, p1.c + perp.dCol)
+            if (tryCommitChain(source, listOf(p1, p2Turn)) ||
+                tryCommitChain(source, listOf(p1, p2))
+            ) {
+                initialArms++
+                if (initialArms >= 2) break
+            }
+        }
+        if (initialArms == 0) return null
+
+        fun computeMetrics(): Triple<Int, Int, Int> {
+            val sanctSet = treeNodes.filter { it != source && (treeAdj[it]?.size ?: 0) == 1 }.toSet()
+            var tees = 0
+            var corners = 0
+            var straights = 0
+            for (n in treeNodes) {
+                if (n == source || n in sanctSet) continue
+                val dirs = treeAdj[n].orEmpty().map { nb -> directionBetween(n, nb) }.toSet()
+                when (resolveTileForDirections(dirs).first) {
+                    TileType.TEE -> tees++
+                    TileType.CORNER -> corners++
+                    TileType.STRAIGHT -> straights++
+                    else -> {}
+                }
+            }
+            val possibleMoves = (tees + corners) * 3 + straights
+            return Triple(tees, possibleMoves, sanctSet.size)
+        }
+
+        val maxSteps = gridSize * 14
+        var stagnation = 0
+        for (iter in 0 until maxSteps) {
+            val (tees, possibleMoves, leafCount) = computeMetrics()
+            val hasSourceAdjLeaf = treeNodes.any { n ->
+                n != source && (treeAdj[n]?.size ?: 0) == 1 && source in treeAdj[n].orEmpty()
+            }
+            if (!hasSourceAdjLeaf &&
+                leafCount >= targetSanctuaries &&
+                treeNodes.size >= minTreeNodes &&
+                tees >= minTeeCount &&
+                possibleMoves >= minPossibleMoves
+            ) {
+                break
+            }
+
+            val needFork = leafCount < targetSanctuaries && (
+                (treeNodes.size >= minTreeNodes / 2 && iter % 2 == 0) ||
+                    rng.nextInt(100) < 42
+                )
+
+            var progressed = false
+            if (needFork) {
+                val forkCandidates = treeNodes.filter { n ->
+                    n != source && (treeAdj[n]?.size ?: 0) == 2
+                }.shuffled(rng) + if ((treeAdj[source]?.size ?: 0) < 2) listOf(source) else emptyList()
+
+                for (root in forkCandidates) {
+                    val chains = generateCandidateChains(root, preferCornerTurns = true)
+                    for (chain in chains) {
+                        if (root == source && chain.size < 2) continue
+                        if (tryCommitChain(root, chain)) {
+                            progressed = true
+                            break
+                        }
+                    }
+                    if (progressed) break
+                }
+            }
+
+            if (!progressed) {
+                val leafCandidates = treeNodes.filter { n ->
+                    n != source && (treeAdj[n]?.size ?: 0) == 1
+                }.sortedBy { n ->
+                    if (source in treeAdj[n].orEmpty()) 0 else 1
+                }
+                val prioritizedLeaves = leafCandidates.takeWhile { source in treeAdj[it].orEmpty() } +
+                    leafCandidates.dropWhile { source in treeAdj[it].orEmpty() }.shuffled(rng)
+                for (leaf in prioritizedLeaves) {
+                    val chains = generateCandidateChains(leaf, preferCornerTurns = true)
+                    for (chain in chains) {
+                        if (tryCommitChain(leaf, chain)) {
+                            progressed = true
+                            break
+                        }
+                    }
+                    if (progressed) break
+                }
+            }
+
+            if (!progressed) {
+                if (++stagnation >= 3) break
+            } else {
+                stagnation = 0
+            }
+        }
+
+        val finalLeaves = treeNodes.filter { n ->
+            n != source && (treeAdj[n]?.size ?: 0) == 1 && source !in treeAdj[n].orEmpty()
+        }
+        if (finalLeaves.size < targetSanctuaries) return null
+
+        val selectedSanctuaries = if (finalLeaves.size == targetSanctuaries) {
+            finalLeaves
+        } else {
+            finalLeaves.take(targetSanctuaries)
+        }
+        val sanctuarySet = selectedSanctuaries.toSet()
+
+        // Prune any extra branches if finalLeaves > targetSanctuaries
+        var pruned = true
+        while (pruned) {
+            pruned = false
+            val toDrop = treeNodes.filter { n -> n != source && n !in sanctuarySet && (treeAdj[n]?.size ?: 0) <= 1 }
+            if (toDrop.isNotEmpty()) {
+                pruned = true
+                for (dead in toDrop) {
+                    treeNodes.remove(dead)
+                    val nbrs = treeAdj.remove(dead).orEmpty()
+                    for (nb in nbrs) treeAdj[nb]?.remove(dead)
+                }
+            }
+        }
+
+        if (treeNodes.size < minTreeNodes) return null
+        if (treeNodes.any { (treeAdj[it]?.size ?: 0) > 3 }) return null
+
+        val dirAdj = treeNodes.associateWith { n ->
+            treeAdj[n].orEmpty().map { nb -> directionBetween(n, nb) }.toSet()
+        }
+        val teeCount = treeNodes.count { n -> n != source && n !in sanctuarySet && (dirAdj[n]?.size ?: 0) == 3 }
+        val cornerCount = treeNodes.count { n ->
+            n != source && n !in sanctuarySet &&
+                (dirAdj[n]?.size ?: 0) == 2 &&
+                resolveTileForDirections(dirAdj[n]!!).first == TileType.CORNER
+        }
+        val intermediateCount = treeNodes.count { it != source && it !in sanctuarySet }
+        val straightCount = (intermediateCount - teeCount - cornerCount).coerceAtLeast(0)
+        val maxPossibleMoves = (teeCount + cornerCount) * 3 + straightCount
+        if (teeCount < minTeeCount || maxPossibleMoves < minPossibleMoves) return null
+
+        if (!passesAllStraightCheck(gridSize, source, selectedSanctuaries, treeNodes, dirAdj)) return null
+
+        val rawPartition = partitionDecoyPockets(
+            gridSize = gridSize,
+            source = source,
+            sanctuaries = selectedSanctuaries,
+            treeNodes = treeNodes,
+            treeAdj = treeAdj,
+            rng = rng
+        )
+        val partition = if (rawPartition.obstacles.isEmpty()) {
+            rawPartition
+        } else {
+            trySealZeroObstacles(
+                gridSize = gridSize,
+                source = source,
+                sanctuaries = selectedSanctuaries,
+                treeNodes = treeNodes,
+                dirAdj = dirAdj,
+                partition = rawPartition
+            ) ?: return null
+        }
+
+        if (partition.obstacles.isNotEmpty() ||
+            partition.decoys.size < maxOf(3, gridSize / 2) ||
+            (partition.decoys.size + partition.straightShields.size) < gridSize
+        ) return null
+
+        val sourceDecoySize = partition.decoyComponents.filter { it.anchor == source }.sumOf { it.cells.size }
+        val qualityScore = (selectedSanctuaries.size * 30) +
+            (teeCount * 24) +
+            (cornerCount * 10) +
+            (sourceDecoySize * 5) +
+            treeNodes.size
+
+        return LabyrinthBlueprint(
+            source = source,
+            sanctuaries = selectedSanctuaries,
+            treeNodes = treeNodes,
+            adj = dirAdj,
+            obstacles = emptySet(),
+            straightShields = partition.straightShields,
+            decoys = partition.decoys,
+            decoyComponents = partition.decoyComponents,
+            teeCount = teeCount,
+            maxStraightRun = 3,
+            qualityScore = qualityScore
+        )
+    }
+
+    private fun buildGuaranteedMultiBranchBlueprint(
+        gridSize: Int,
+        targetSanctuaries: Int,
+        minMoves: Int,
+        rng: Random
+    ): LabyrinthBlueprint {
+        val minRequiredNodes = (gridSize * 2).coerceAtLeast(1 + targetSanctuaries + (if (gridSize <= 5) 5 else 8))
+        for (attempt in 0 until 80) {
+            val candidate = tryBuildIncrementalUniqueTree(
+                gridSize = gridSize,
+                targetSanctuaries = targetSanctuaries,
+                minTreeNodes = minRequiredNodes,
+                minTeeCount = if (gridSize >= 7) 2 else if (targetSanctuaries >= 3) 1 else 0,
+                minPossibleMoves = minMoves,
+                rng = Random(gridSize * 999983L + attempt * 7919L + rng.nextInt(1000))
+            )
+            if (candidate != null && candidate.obstacles.isEmpty()) {
+                return candidate
+            }
+        }
+
+        // Deterministic 0-obstacle border-anchored cross-comb blueprint valid for ANY gridSize 5..12
+        val midR = gridSize / 2
+        val midC = gridSize / 2
+        val source = Coord(midR, 0)
         val cleanAdj = mutableMapOf<Coord, MutableSet<Coord>>()
         val cleanNodes = linkedSetOf(source)
-
         fun linkChain(chain: List<Coord>) {
             for (i in 0 until chain.size - 1) {
                 val a = chain[i]
@@ -1036,137 +2223,49 @@ object PuzzleEngine {
                 cleanAdj.getOrPut(b) { linkedSetOf() }.add(a)
             }
         }
-
-        // Strictly verified induced-tree multi-quadrant layouts with wide spacing & low pinch obstacles
-        val sanctList = mutableListOf<Coord>()
-        if (gridSize >= 8) {
-            val c1 = listOf(Coord(4, 3), Coord(3, 3), Coord(2, 3), Coord(1, 3), Coord(1, 4), Coord(1, 5), Coord(1, 6), Coord(0, 6))
-            val c2 = listOf(Coord(4, 3), Coord(4, 2), Coord(4, 1), Coord(3, 1), Coord(2, 1), Coord(1, 1), Coord(0, 1))
-            val c3 = listOf(Coord(4, 3), Coord(5, 3), Coord(6, 3), Coord(6, 2), Coord(6, 1), Coord(7, 1))
-            val c4 = listOf(Coord(6, 3), Coord(6, 4), Coord(6, 5), Coord(6, 6), Coord(7, 6))
-            linkChain(c1); linkChain(c2); linkChain(c3); linkChain(c4)
-            sanctList.addAll(listOf(Coord(0, 6), Coord(0, 1), Coord(7, 1), Coord(7, 6)))
-        } else if (gridSize == 7) {
-            val c1 = listOf(Coord(3, 3), Coord(2, 3), Coord(1, 3), Coord(1, 4), Coord(1, 5), Coord(0, 5))
-            val c2 = listOf(Coord(3, 3), Coord(3, 2), Coord(3, 1), Coord(2, 1), Coord(1, 1), Coord(0, 1))
-            val c3 = listOf(Coord(3, 3), Coord(4, 3), Coord(5, 3), Coord(5, 2), Coord(5, 1), Coord(6, 1))
-            val c4 = listOf(Coord(5, 3), Coord(5, 4), Coord(5, 5), Coord(6, 5))
-            linkChain(c1); linkChain(c2); linkChain(c3); linkChain(c4)
-            sanctList.addAll(listOf(Coord(0, 5), Coord(0, 1), Coord(6, 1), Coord(6, 5)))
-        } else {
-            val c1 = listOf(Coord(2, 2), Coord(1, 2), Coord(1, 3), Coord(1, 4), Coord(0, 4))
-            val c2 = listOf(Coord(2, 2), Coord(2, 1), Coord(2, 0), Coord(1, 0), Coord(0, 0))
-            val c3 = listOf(Coord(2, 2), Coord(3, 2), Coord(4, 2), Coord(4, 1), Coord(5, 1))
-            val c4 = listOf(Coord(4, 2), Coord(4, 3), Coord(4, 4), Coord(5, 4))
-            linkChain(c1); linkChain(c2); linkChain(c3); linkChain(c4)
-            sanctList.addAll(listOf(Coord(0, 4), Coord(0, 0), Coord(5, 1), Coord(5, 4)))
+        linkChain((0..gridSize - 1).map { c -> Coord(midR, c) })
+        linkChain((midR downTo 0).map { r -> Coord(r, midC) })
+        val sanctList = mutableListOf(Coord(0, midC), Coord(midR, gridSize - 1))
+        if (targetSanctuaries >= 3 && gridSize >= 6) {
+            val downC = (midC - 2).coerceAtLeast(1)
+            linkChain((midR..gridSize - 1).map { r -> Coord(r, downC) })
+            sanctList.add(Coord(gridSize - 1, downC))
+        }
+        if (targetSanctuaries >= 4 && gridSize >= 8) {
+            val rightUpC = (midC + 2).coerceAtMost(gridSize - 2)
+            linkChain((midR downTo 0).map { r -> Coord(r, rightUpC) })
+            sanctList.add(Coord(0, rightUpC))
+        }
+        if (targetSanctuaries >= 5 && gridSize >= 10) {
+            val rightDownC = (midC + 3).coerceAtMost(gridSize - 2)
+            linkChain((midR..gridSize - 1).map { r -> Coord(r, rightDownC) })
+            sanctList.add(Coord(gridSize - 1, rightDownC))
+        }
+        if (targetSanctuaries >= 6 && gridSize >= 12) {
+            val leftUpC = (midC - 3).coerceAtLeast(2)
+            linkChain((midR downTo 0).map { r -> Coord(r, leftUpC) })
+            sanctList.add(Coord(0, leftUpC))
         }
 
         val dirAdj = cleanAdj.mapValues { (k, vs) -> vs.map { directionBetween(k, it) }.toSet() }
-        val assigned = BooleanArray(gridSize * gridSize)
-        for (t in cleanNodes) assigned[t.r * gridSize + t.c] = true
-
-        val ufParent = IntArray(gridSize * gridSize) { it }
-        val isDecoy = BooleanArray(gridSize * gridSize)
-        val compTouch = arrayOfNulls<Coord>(gridSize * gridSize)
-        fun find(x: Int): Int {
-            var r = x
-            while (ufParent[r] != r) r = ufParent[r]
-            return r
-        }
-
-        fun nbrsOf(cell: Coord): List<Coord> = Direction.entries.mapNotNull { d ->
-            val nr = cell.r + d.dRow
-            val nc = cell.c + d.dCol
-            if (nr in 0 until gridSize && nc in 0 until gridSize) Coord(nr, nc) else null
-        }
-
-        val obstacles = mutableSetOf<Coord>()
-        val decoys = mutableSetOf<Coord>()
-
-        fun tryClaim(cell: Coord): Boolean {
-            val idx = cell.r * gridSize + cell.c
-            if (assigned[idx]) return false
-            val nbrs = nbrsOf(cell)
-            val touched = nbrs.filter { it in cleanNodes }.toMutableSet()
-            val roots = nbrs.mapNotNull { nb ->
-                val nIdx = nb.r * gridSize + nb.c
-                if (isDecoy[nIdx]) find(nIdx) else null
-            }.distinct()
-            roots.forEach { r -> compTouch[r]?.let { touched.add(it) } }
-            if (touched.size <= 1) {
-                assigned[idx] = true
-                isDecoy[idx] = true
-                var mr = idx
-                roots.forEach { r ->
-                    val a = find(mr)
-                    val b = find(r)
-                    if (a != b) ufParent[b] = a
-                    mr = a
-                }
-                compTouch[mr] = touched.firstOrNull()
-                decoys.add(cell)
-                return true
-            }
-            return false
-        }
-
-        // First mark unavoidable multi-tree pinches as obstacles, then flood contiguous decoy trees
-        for (r in 0 until gridSize) {
-            for (c in 0 until gridSize) {
-                val cell = Coord(r, c)
-                if (!assigned[r * gridSize + c] && nbrsOf(cell).count { it in cleanNodes } >= 2) {
-                    assigned[r * gridSize + c] = true
-                    obstacles.add(cell)
-                }
-            }
-        }
-        val bfsSeeds = nbrsOf(source).filter { !assigned[it.r * gridSize + it.c] }
-        for (seed in bfsSeeds) {
-            if (!tryClaim(seed)) continue
-            val q = ArrayDeque<Coord>()
-            q.add(seed)
-            var count = 1
-            while (q.isNotEmpty() && count < 9) {
-                val cur = q.removeFirst()
-                for (nb in nbrsOf(cur).shuffled(rng)) {
-                    if (tryClaim(nb)) {
-                        q.add(nb)
-                        count++
-                    }
-                }
-            }
-        }
-        for (r in 0 until gridSize) {
-            for (c in 0 until gridSize) {
-                val cell = Coord(r, c)
-                if (assigned[r * gridSize + c]) continue
-                if (!tryClaim(cell)) {
-                    assigned[r * gridSize + c] = true
-                    obstacles.add(cell)
-                    continue
-                }
-                val pq = ArrayDeque<Coord>()
-                pq.add(cell)
-                while (pq.isNotEmpty()) {
-                    val cur = pq.removeFirst()
-                    for (nb in nbrsOf(cur).shuffled(rng)) {
-                        if (tryClaim(nb)) pq.add(nb)
-                    }
-                }
-            }
-        }
-
-        val groups = decoys.groupBy { d -> find(d.r * gridSize + d.c) }
-        val decoyComponents = groups.map { (root, compCells) ->
-            buildDecoyComponent(
-                gridSize = gridSize,
-                anchor = compTouch[root],
-                compCells = compCells.toSet(),
-                sanctuaries = sanctList,
-                source = source,
-                rng = rng
-            )
+        val rawPart = partitionDecoyPockets(
+            gridSize = gridSize,
+            source = source,
+            sanctuaries = sanctList,
+            treeNodes = cleanNodes,
+            treeAdj = cleanAdj,
+            rng = rng
+        )
+        val partition = if (rawPart.obstacles.isEmpty()) {
+            rawPart
+        } else {
+            trySealZeroObstacles(gridSize, source, sanctList, cleanNodes, dirAdj, rawPart)
+                ?: PartitionResult(
+                    obstacles = emptySet(),
+                    straightShields = rawPart.straightShields + rawPart.obstacles,
+                    decoys = rawPart.decoys,
+                    decoyComponents = rawPart.decoyComponents
+                )
         }
 
         return LabyrinthBlueprint(
@@ -1174,13 +2273,60 @@ object PuzzleEngine {
             sanctuaries = sanctList,
             treeNodes = cleanNodes,
             adj = dirAdj,
-            obstacles = obstacles,
-            decoys = decoys,
-            decoyComponents = decoyComponents,
-            teeCount = 2,
-            maxStraightRun = 2,
+            obstacles = partition.obstacles,
+            straightShields = partition.straightShields,
+            decoys = partition.decoys,
+            decoyComponents = partition.decoyComponents,
+            teeCount = sanctList.size - 1,
+            maxStraightRun = gridSize / 2,
             qualityScore = 1
         )
+    }
+
+    /**
+     * Returns the next tile index along the golden beam from SOURCE that needs rotating
+     * so interactive Level 1 finger guidance can lead the player step-by-step to completion.
+     */
+    fun nextGuidedTileIndex(gridSize: Int, cells: List<PuzzleCell>): Int? {
+        if (isSolved(cells)) return null
+        val sourceIdx = cells.indexOfFirst { it.type == TileType.SOURCE }
+        if (sourceIdx == -1) return null
+
+        val dist = IntArray(cells.size) { Int.MAX_VALUE }
+        val queue = ArrayDeque<Int>()
+        dist[sourceIdx] = 0
+        queue.add(sourceIdx)
+
+        while (queue.isNotEmpty()) {
+            val idx = queue.removeFirst()
+            val cell = cells[idx]
+            val solvedDirs = cell.type.connectionsAt(cell.solvedRotation)
+            for (dir in solvedDirs) {
+                val nr = cell.row + dir.dRow
+                val nc = cell.col + dir.dCol
+                if (nr in 0 until gridSize && nc in 0 until gridSize) {
+                    val nIdx = nr * gridSize + nc
+                    val neighbor = cells[nIdx]
+                    if (dist[nIdx] == Int.MAX_VALUE &&
+                        neighbor.isPartOfSolution &&
+                        dir.opposite() in neighbor.type.connectionsAt(neighbor.solvedRotation)
+                    ) {
+                        dist[nIdx] = dist[idx] + 1
+                        queue.add(nIdx)
+                    }
+                }
+            }
+        }
+
+        return cells.indices
+            .filter { idx ->
+                val c = cells[idx]
+                c.isPartOfSolution &&
+                    c.type.isRotatable &&
+                    !c.isLocked &&
+                    rotationsToMatch(c.rotation, c.solvedRotation, c.type) > 0
+            }
+            .minByOrNull { idx -> dist[idx] }
     }
 
     fun evaluateConnectivity(gridSize: Int, cells: List<PuzzleCell>): List<PuzzleCell> {

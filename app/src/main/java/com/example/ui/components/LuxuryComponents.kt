@@ -27,9 +27,11 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAtelierStrings
@@ -74,6 +77,7 @@ import com.example.ui.theme.SapphireDeep
 import com.example.ui.viewmodel.RewardedAdPurpose
 import com.example.ui.viewmodel.RewardedAdState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
 fun formatDurationMmSs(ms: Long): String {
@@ -105,13 +109,20 @@ fun AtelierTopHudBar(
     musicEnabled: Boolean = true,
     onToggleMusic: () -> Unit = {},
     onWatchAdForLife: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nowMsFlow: StateFlow<Long>? = null
 ) {
     val audio = LocalAtelierAudio.current
     val strings = LocalAtelierStrings.current
-    val isUnlimited = profile.isUnlimitedLivesActive(nowMs)
-    val effectiveLives = profile.effectiveLives(nowMs)
-    val nextLifeMs = profile.nextLifeRemainingMs(nowMs)
+    val effectiveNowMs = if (nowMsFlow != null) {
+        val liveNow by nowMsFlow.collectAsStateWithLifecycle()
+        liveNow
+    } else {
+        nowMs
+    }
+    val isUnlimited = profile.isUnlimitedLivesActive(effectiveNowMs)
+    val effectiveLives = profile.effectiveLives(effectiveNowMs)
+    val nextLifeMs = profile.nextLifeRemainingMs(effectiveNowMs)
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -155,7 +166,7 @@ fun AtelierTopHudBar(
                     Spacer(modifier = Modifier.width(6.dp))
                     if (isUnlimited) {
                         Text(
-                            text = "∞ (${formatDurationHoursMinutes(profile.unlimitedLivesUntilMs - nowMs)})",
+                            text = "∞ (${formatDurationHoursMinutes(profile.unlimitedLivesUntilMs - effectiveNowMs)})",
                             style = MaterialTheme.typography.titleSmall,
                             color = GoldBurnished,
                             fontWeight = FontWeight.Bold
@@ -366,9 +377,17 @@ fun OutOfLivesDialog(
     nextLifeRemainingMs: Long,
     onWatchAd: () -> Unit,
     onOpenShop: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    profile: UserProfile? = null,
+    nowMsFlow: StateFlow<Long>? = null
 ) {
     val strings = LocalAtelierStrings.current
+    val liveRemainingMs = if (profile != null && nowMsFlow != null) {
+        val liveNow by nowMsFlow.collectAsStateWithLifecycle()
+        profile.nextLifeRemainingMs(liveNow)
+    } else {
+        nextLifeRemainingMs
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -395,7 +414,7 @@ fun OutOfLivesDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = strings.outOfLivesTimerText(formatDurationMmSs(nextLifeRemainingMs)),
+                    text = strings.outOfLivesTimerText(formatDurationMmSs(liveRemainingMs)),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.Center,
@@ -453,6 +472,95 @@ fun OutOfLivesDialog(
 }
 
 @Composable
+fun OutOfHintsDialog(
+    onWatchAd: () -> Unit,
+    onOpenShop: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAtelierStrings.current
+    val audio = LocalAtelierAudio.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Surface(
+                shape = CircleShape,
+                color = GoldBright.copy(alpha = 0.20f),
+                modifier = Modifier.size(56.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Lightbulb,
+                    contentDescription = null,
+                    tint = GoldBurnished,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = strings.outOfHintsDialogTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Text(
+                text = strings.outOfHintsDialogMsg,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        audio?.playClick()
+                        onWatchAd()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBurnished,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("watch_10s_ad_hint_button")
+                ) {
+                    Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.watchAd10sHintBtn)
+                }
+                OutlinedButton(
+                    onClick = {
+                        audio?.playClick()
+                        onOpenShop()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("out_of_hints_shop_button")
+                ) {
+                    Icon(Icons.Filled.ShoppingBag, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.goToShopBtn)
+                }
+                TextButton(
+                    onClick = {
+                        audio?.playClick()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("out_of_hints_cancel_button")
+                ) {
+                    Text(strings.cancelBtn)
+                }
+            }
+        }
+    )
+}
+
+@Composable
 fun SimulatedRewardedAdOverlay(
     adState: RewardedAdState,
     onClaimReward: () -> Unit,
@@ -461,8 +569,16 @@ fun SimulatedRewardedAdOverlay(
     if (!adState.isShowing) return
 
     val strings = LocalAtelierStrings.current
-    val isWheel = adState.purpose == RewardedAdPurpose.WHEEL_SPIN
-    val rewardText = if (isWheel) strings.rewardPlusWheel else strings.rewardPlusLife
+    val rewardText = when (adState.purpose) {
+        RewardedAdPurpose.WHEEL_SPIN -> strings.rewardPlusWheel
+        RewardedAdPurpose.HINT_TOKEN -> strings.rewardPlusHint
+        RewardedAdPurpose.EXTRA_LIFE -> strings.rewardPlusLife
+    }
+    val rewardIcon = when (adState.purpose) {
+        RewardedAdPurpose.WHEEL_SPIN -> Icons.Filled.Casino
+        RewardedAdPurpose.HINT_TOKEN -> Icons.Filled.Lightbulb
+        RewardedAdPurpose.EXTRA_LIFE -> Icons.Filled.Favorite
+    }
 
     Dialog(
         onDismissRequest = { if (adState.isRewardReady) onClaimReward() },
@@ -605,7 +721,7 @@ fun SimulatedRewardedAdOverlay(
                             .testTag("claim_ad_life_button")
                     ) {
                         Icon(
-                            imageVector = if (isWheel) Icons.Filled.Casino else Icons.Filled.Favorite,
+                            imageVector = rewardIcon,
                             contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(8.dp))

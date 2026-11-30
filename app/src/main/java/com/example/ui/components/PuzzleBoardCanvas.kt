@@ -13,18 +13,27 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,6 +55,8 @@ import com.example.data.model.PuzzleCell
 import com.example.data.model.TileType
 import com.example.ui.theme.BoardPatternStyle
 import com.example.ui.theme.EmeraldBuilt
+import com.example.ui.theme.GoldBright
+import com.example.ui.theme.SapphireDeep
 import com.example.ui.theme.WorldThemes
 import com.example.ui.theme.WorldVisualTheme
 
@@ -56,6 +67,7 @@ fun PuzzleBoardCanvas(
     hapticsEnabled: Boolean,
     lastHintedIndex: Int?,
     worldTheme: WorldVisualTheme = WorldThemes.themeFor(1),
+    guidedTileIndex: Int? = null,
     onTileTap: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -79,9 +91,27 @@ fun PuzzleBoardCanvas(
         ),
         label = "ghostShimmer"
     )
+    val fingerBounce by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(620, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "fingerBounce"
+    )
 
-    val tileSpacing = if (gridSize >= 7) 4.dp else 6.dp
-    val boardPadding = if (gridSize >= 7) 8.dp else 10.dp
+    val tileSpacing = when {
+        gridSize >= 11 -> 2.dp
+        gridSize >= 9 -> 3.dp
+        gridSize >= 7 -> 4.dp
+        else -> 6.dp
+    }
+    val boardPadding = when {
+        gridSize >= 9 -> 6.dp
+        gridSize >= 7 -> 8.dp
+        else -> 10.dp
+    }
 
     Box(
         modifier = modifier
@@ -105,46 +135,110 @@ fun PuzzleBoardCanvas(
             drawWorldBoardPattern(worldTheme.patternStyle, worldTheme.patternColor)
         }
 
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(boardPadding),
-            verticalArrangement = Arrangement.spacedBy(tileSpacing)
+                .padding(boardPadding)
         ) {
-            for (r in 0 until gridSize) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(tileSpacing)
-                ) {
-                    for (c in 0 until gridSize) {
-                        val idx = r * gridSize + c
-                        val cell = cells.getOrNull(idx)
-                        if (cell != null) {
-                            PuzzleTileView(
-                                cell = cell,
-                                pulse = pulse,
-                                ghostShimmer = ghostShimmer,
-                                isHinted = idx == lastHintedIndex,
-                                worldTheme = worldTheme,
-                                onClick = {
-                                    if (cell.type.isRotatable && !cell.isLocked) {
-                                        if (hapticsEnabled) {
-                                            runCatching {
-                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(tileSpacing)
+            ) {
+                for (r in 0 until gridSize) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(tileSpacing)
+                    ) {
+                        for (c in 0 until gridSize) {
+                            val idx = r * gridSize + c
+                            val cell = cells.getOrNull(idx)
+                            if (cell != null) {
+                                PuzzleTileView(
+                                    cell = cell,
+                                    gridSize = gridSize,
+                                    pulse = pulse,
+                                    ghostShimmer = ghostShimmer,
+                                    isHinted = idx == lastHintedIndex,
+                                    isGuided = idx == guidedTileIndex,
+                                    worldTheme = worldTheme,
+                                    onClick = {
+                                        if (cell.type.isRotatable && !cell.isLocked) {
+                                            if (hapticsEnabled) {
+                                                runCatching {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
                                             }
+                                            onTileTap(idx)
                                         }
-                                        onTileTap(idx)
-                                    }
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize()
-                                    .testTag("puzzle_tile_${r}_$c")
-                            )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                        .testTag("puzzle_tile_${r}_$c")
+                                )
+                            }
                         }
                     }
+                }
+            }
+
+            // Interactive Level 1 finger overlay pointing to the exact tile to tap next
+            val guidedCell = guidedTileIndex?.let { cells.getOrNull(it) }
+            if (guidedCell != null && gridSize > 0) {
+                val targetRow by animateFloatAsState(
+                    targetValue = guidedCell.row.toFloat(),
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "guideRow"
+                )
+                val targetCol by animateFloatAsState(
+                    targetValue = guidedCell.col.toFloat(),
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "guideCol"
+                )
+                val cellWidth = (maxWidth - tileSpacing * (gridSize - 1)) / gridSize
+                val cellHeight = (maxHeight - tileSpacing * (gridSize - 1)) / gridSize
+                val centerX = (cellWidth + tileSpacing) * targetCol + cellWidth / 2f
+                val centerY = (cellHeight + tileSpacing) * targetRow + cellHeight / 2f
+                val ringSize = (cellWidth * 0.76f).coerceIn(28.dp, 56.dp)
+                val fingerBadgeSize = (cellWidth * 0.62f).coerceIn(30.dp, 46.dp)
+                val bounceShift = (fingerBounce * 7f).dp
+
+                // Non-blocking pulsing target ring over the tile
+                Box(
+                    modifier = Modifier
+                        .offset(x = centerX - ringSize / 2f, y = centerY - ringSize / 2f)
+                        .size(ringSize)
+                        .border(
+                            width = 2.5.dp,
+                            color = GoldBright.copy(alpha = 0.55f + 0.40f * fingerBounce),
+                            shape = CircleShape
+                        )
+                )
+
+                // Pointing finger badge sliding smoothly from tile to tile
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset(
+                            x = (centerX - fingerBadgeSize * 0.10f + bounceShift * 0.35f)
+                                .coerceIn(0.dp, maxWidth - fingerBadgeSize),
+                            y = (centerY + cellHeight * 0.10f - fingerBadgeSize * 0.15f + bounceShift)
+                                .coerceIn(0.dp, maxHeight - fingerBadgeSize)
+                        )
+                        .size(fingerBadgeSize)
+                        .shadow(8.dp, CircleShape)
+                        .background(GoldBright, CircleShape)
+                        .border(2.dp, Color.White, CircleShape)
+                        .testTag("puzzle_guide_finger")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.TouchApp,
+                        contentDescription = null,
+                        tint = SapphireDeep,
+                        modifier = Modifier.size(fingerBadgeSize * 0.62f)
+                    )
                 }
             }
         }
@@ -154,24 +248,33 @@ fun PuzzleBoardCanvas(
 @Composable
 private fun PuzzleTileView(
     cell: PuzzleCell,
+    gridSize: Int,
     pulse: Float,
     ghostShimmer: Float,
     isHinted: Boolean,
+    isGuided: Boolean,
     worldTheme: WorldVisualTheme,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = RoundedCornerShape(worldTheme.tileCornerDp.dp)
+    val cornerRadiusDp = when {
+        gridSize >= 11 -> (worldTheme.tileCornerDp * 0.55f).dp
+        gridSize >= 9 -> (worldTheme.tileCornerDp * 0.72f).dp
+        else -> worldTheme.tileCornerDp.dp
+    }
+    val tileShape = RoundedCornerShape(cornerRadiusDp)
     val tileBackground = when {
         cell.type == TileType.OBSTACLE -> worldTheme.tileObstacle
         cell.type == TileType.SOURCE -> worldTheme.tileSource
         cell.type == TileType.SANCTUARY && cell.isPowered -> worldTheme.tileSanctuaryPowered
+        isGuided -> GoldBright.copy(alpha = 0.22f)
         cell.isPowered -> worldTheme.tilePowered
         worldTheme.isGhostBoss -> worldTheme.tileUnpowered.copy(alpha = 0.85f)
         else -> worldTheme.tileUnpowered
     }
 
     val borderColor = when {
+        isGuided -> GoldBright
         isHinted -> EmeraldBuilt
         cell.type == TileType.SOURCE -> worldTheme.sourceColor
         cell.type == TileType.SANCTUARY && cell.isPowered -> worldTheme.borderSanctuaryPowered
@@ -201,7 +304,7 @@ private fun PuzzleTileView(
             .clip(tileShape)
             .background(tileBackground)
             .border(
-                width = if (isHinted || cell.type == TileType.SOURCE || (cell.type == TileType.SANCTUARY && cell.isPowered)) 2.dp else 1.dp,
+                width = if (isGuided || isHinted || cell.type == TileType.SOURCE || (cell.type == TileType.SANCTUARY && cell.isPowered)) 2.5.dp else 1.dp,
                 color = borderColor,
                 shape = tileShape
             )

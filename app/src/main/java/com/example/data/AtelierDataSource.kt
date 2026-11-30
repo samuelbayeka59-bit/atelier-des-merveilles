@@ -35,6 +35,7 @@ interface AtelierDataSource {
 
     suspend fun recordLevelLoss(currentProfile: UserProfile, nowMs: Long): Result<Unit>
     suspend fun grantRewardedAdLife(currentProfile: UserProfile, nowMs: Long): Result<Unit>
+    suspend fun grantRewardedAdHint(currentProfile: UserProfile): Result<Unit>
     suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit>
     suspend fun consumeHintToken(currentHints: Long): Result<Unit>
     suspend fun consumeBonusMoveToken(currentMoves: Long): Result<Unit>

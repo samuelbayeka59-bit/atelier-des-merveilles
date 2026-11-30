@@ -19,6 +19,8 @@ import java.io.RandomAccessFile
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
@@ -65,6 +67,7 @@ class AtelierVoiceCoach(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val ioExecutor: ExecutorService = Executors.newSingleThreadExecutor()
     private val cacheDir: File? = runCatching {
         File(appContext.cacheDir, CACHE_DIR_NAME).apply { mkdirs() }
     }.getOrNull()
@@ -168,11 +171,21 @@ class AtelierVoiceCoach(context: Context) {
             } else if (utteranceId.startsWith(BAKE_PREFIX)) {
                 isBakingNow.set(false)
                 val task = activeBakeByUtterance.remove(utteranceId)
-                if (task != null && task.file.exists() && task.file.length() > MIN_WAV_BYTES) {
-                    boostWavFileGain(task.file)
-                    loadWavIntoSoundPool(task.cacheKey, task.file)
+                if (task != null) {
+                    runCatching {
+                        ioExecutor.execute {
+                            if (task.file.exists() && task.file.length() > MIN_WAV_BYTES) {
+                                boostWavFileGain(task.file)
+                                loadWavIntoSoundPool(task.cacheKey, task.file)
+                            }
+                            mainHandler.post { pumpBakeQueue() }
+                        }
+                    }.onFailure {
+                        mainHandler.post { pumpBakeQueue() }
+                    }
+                } else {
+                    mainHandler.post { pumpBakeQueue() }
                 }
-                mainHandler.post { pumpBakeQueue() }
             }
         }
 
@@ -362,6 +375,7 @@ class AtelierVoiceCoach(context: Context) {
         pendingBannerByUtterance.clear()
         activeBakeByUtterance.clear()
         bakeQueue.clear()
+        runCatching { ioExecutor.shutdownNow() }
         runCatching {
             tts?.stop()
             tts?.shutdown()
@@ -439,31 +453,33 @@ class AtelierVoiceCoach(context: Context) {
 
             val pools = orderedCues.map { it to phrasePoolFor(it, language) }
             val maxLen = pools.maxOfOrNull { it.second.size } ?: 0
-            val seenKeys = HashSet<String>()
-
-            for (round in 0 until maxLen) {
-                for ((cue, list) in pools) {
-                    val phrase = list.getOrNull(round) ?: continue
-                    val key = cacheKeyFor(language, phrase)
-                    if (!seenKeys.add(key)) continue
-                    val file = File(dir, "$key.wav")
-                    if (file.exists() && file.length() > MIN_WAV_BYTES) {
-                        loadWavIntoSoundPool(key, file)
-                    } else {
-                        bakeQueue.add(
-                            BakeTask(
-                                cacheKey = key,
-                                phrase = phrase,
-                                cue = cue,
-                                useEnglishVoice = phrase.preferEnglishVoice,
-                                file = file
-                            )
-                        )
+            runCatching {
+                ioExecutor.execute {
+                    val seenKeys = HashSet<String>()
+                    for (round in 0 until maxLen) {
+                        for ((cue, list) in pools) {
+                            val phrase = list.getOrNull(round) ?: continue
+                            val key = cacheKeyFor(language, phrase)
+                            if (!seenKeys.add(key)) continue
+                            val file = File(dir, "$key.wav")
+                            if (file.exists() && file.length() > MIN_WAV_BYTES) {
+                                loadWavIntoSoundPool(key, file)
+                            } else {
+                                bakeQueue.add(
+                                    BakeTask(
+                                        cacheKey = key,
+                                        phrase = phrase,
+                                        cue = cue,
+                                        useEnglishVoice = phrase.preferEnglishVoice,
+                                        file = file
+                                    )
+                                )
+                            }
+                        }
                     }
+                    mainHandler.post { pumpBakeQueue() }
                 }
             }
-
-            mainHandler.post { pumpBakeQueue() }
         }
     }
 

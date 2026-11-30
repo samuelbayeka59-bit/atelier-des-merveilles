@@ -262,6 +262,14 @@ open class AtelierStrings {
     open val matchStatsWinRateLabel: String = "Win Rate"
     open val matchStatsSummaryLine: (String, Long, Long) -> String = { pct, won, played -> "Win rate: $pct ($won won out of $played played)" }
     open val matchStatsEmptyHint: String = "Play your first level to start tracking your win rate."
+    open val guideLevel1Title: String = "Interactive Guide"
+    open val guideTapTileLine: (Int) -> String = { taps -> "Tap the tile under the finger ($taps ${if (taps > 1) "taps" else "tap"})" }
+    open val outOfHintsDialogTitle: String = "No Hints Remaining"
+    open val outOfHintsDialogMsg: String = "Out of hints! Watch a quick 10-second ad to earn +1 Hint right now, or visit the Atelier Shop."
+    open val watchAd10sHintBtn: String = "Watch Ad (10s) → +1 Hint"
+    open val goToShopBtn: String = "Go to Shop"
+    open val rewardPlusHint: String = "+1 Hint"
+    open val rewardPlusHintObtainedMsg: String = "+1 Hint unlocked! Use it now."
 }
 
 fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
@@ -535,6 +543,14 @@ private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
     override val matchStatsWinRateLabel = "Victoire"
     override val matchStatsSummaryLine: (String, Long, Long) -> String = { pct, won, played -> "Pourcentage de victoire : $pct ($won gagné${if (won > 1) "s" else ""} sur $played joué${if (played > 1) "s" else ""})" }
     override val matchStatsEmptyHint = "Jouez votre première partie pour calculer votre pourcentage de victoire."
+    override val guideLevel1Title = "Guide Niveau 1"
+    override val guideTapTileLine: (Int) -> String = { taps -> "Touchez la dalle sous le doigt ($taps ${if (taps > 1) "clics" else "clic"})" }
+    override val outOfHintsDialogTitle = "Plus d'indices disponibles"
+    override val outOfHintsDialogMsg = "Vous n'avez plus d'indices. Regardez une publicité de 10 secondes pour obtenir +1 Indice, ou rendez-vous dans la Boutique."
+    override val watchAd10sHintBtn = "Regarder pub (10s) → +1 Indice"
+    override val goToShopBtn = "Aller à la Boutique"
+    override val rewardPlusHint = "+1 Indice"
+    override val rewardPlusHintObtainedMsg = "+1 Indice obtenu ! Bon jeu !"
 }
 
 private val SPANISH_STRINGS: AtelierStrings = object : AtelierStrings() {

@@ -185,6 +185,17 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         Result.success(Unit)
     }
 
+    override suspend fun grantRewardedAdHint(currentProfile: UserProfile): Result<Unit> = mutex.withLock {
+        val base = _profile.value ?: currentProfile
+        val updated = base.copy(
+            hints = (base.hints + 1L).coerceAtMost(99999L),
+            adsWatchedCount = (base.adsWatchedCount + 1L).coerceAtMost(10_000_000L)
+        )
+        saveProfile(updated)
+        _profile.value = updated
+        Result.success(Unit)
+    }
+
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: UserProfile(id = "local_player", userId = "local_player")
         val updated = base.copy(

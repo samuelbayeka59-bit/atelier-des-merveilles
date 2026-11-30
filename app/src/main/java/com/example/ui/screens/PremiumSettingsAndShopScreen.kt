@@ -118,6 +118,7 @@ import com.example.ui.theme.RubyHeart
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.viewmodel.AtelierDashboardState
 import com.example.ui.viewmodel.BannerAdTestMode
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun PremiumSettingsAndShopScreen(
@@ -135,12 +136,18 @@ fun PremiumSettingsAndShopScreen(
     onShareGame: () -> Unit,
     onRatePlayStore: () -> Unit,
     onSendEmailFeedback: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    nowMsFlow: StateFlow<Long>? = null
 ) {
     val strings = LocalAtelierStrings.current
     val langState = LocalAppLanguage.current
     val profile = state.profile
-    val now = state.nowMs
+    val now = if (nowMsFlow != null) {
+        val liveNow by nowMsFlow.collectAsStateWithLifecycle()
+        liveNow
+    } else {
+        state.nowMs
+    }
     val effectiveLives = profile.effectiveLives(now)
     val isUnlimited = profile.isUnlimitedLivesActive(now)
     val nextLifeMs = profile.nextLifeRemainingMs(now)

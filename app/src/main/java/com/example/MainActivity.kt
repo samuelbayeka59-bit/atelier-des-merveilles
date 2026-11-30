@@ -100,6 +100,7 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.AtelierTopHudBar
 import com.example.ui.components.FortuneWheelDialog
 import com.example.ui.components.LanguageSelectionDialog
+import com.example.ui.components.OutOfHintsDialog
 import com.example.ui.components.OutOfLivesDialog
 import com.example.ui.components.PseudoRegistrationDialog
 import com.example.ui.components.SimulatedAdBanner
@@ -284,6 +285,7 @@ private fun AtelierAppSession(
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
     val wheelState by viewModel.wheelState.collectAsStateWithLifecycle()
     val outOfLivesLevel by viewModel.outOfLivesPromptLevel.collectAsStateWithLifecycle()
+    val showOutOfHintsPrompt by viewModel.outOfHintsPrompt.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
 
     val currentDash = (dashboardUiState as? UiState.Success)?.data
@@ -327,7 +329,7 @@ private fun AtelierAppSession(
         AtelierNotificationManager.loadState(context)
         val dash = (dashboardUiState as? UiState.Success)?.data
         if (granted && dash != null) {
-            AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
+            AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, System.currentTimeMillis())
         }
     }
 
@@ -356,7 +358,7 @@ private fun AtelierAppSession(
                     }
                 }
             } else {
-                AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
+                AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, System.currentTimeMillis())
             }
         }
     }
@@ -368,7 +370,7 @@ private fun AtelierAppSession(
                     audioManager.onAppPause()
                     val dash = (dashboardUiState as? UiState.Success)?.data
                     if (dash != null) {
-                        AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, dash.nowMs)
+                        AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, System.currentTimeMillis())
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
@@ -434,7 +436,8 @@ private fun AtelierAppSession(
                     if (currentDash != null) {
                         AtelierTopHudBar(
                             profile = currentDash.profile,
-                            nowMs = currentDash.nowMs,
+                            nowMs = System.currentTimeMillis(),
+                            nowMsFlow = viewModel.nowMs,
                             isOnline = isOnline,
                             showBannerActive = shouldShowBannerAd,
                             musicEnabled = audioSettings.musicEnabled,
@@ -565,7 +568,8 @@ private fun AtelierAppSession(
                                     PuzzlePlayScreen(
                                         session = activePuzzle,
                                         profile = dash.profile,
-                                        nowMs = dash.nowMs,
+                                        nowMs = System.currentTimeMillis(),
+                                        nowMsFlow = viewModel.nowMs,
                                         onTapTile = { idx -> viewModel.tapTile(idx) },
                                         onUndo = { viewModel.undoLastMove() },
                                         onHint = { viewModel.useHint() },
@@ -634,6 +638,7 @@ private fun AtelierAppSession(
                                         composable("settings") {
                                             PremiumSettingsAndShopScreen(
                                                 state = dash,
+                                                nowMsFlow = viewModel.nowMs,
                                                 isDeviceOnline = isOnline,
                                                 bannerTestMode = bannerTestMode,
                                                 onChangeBannerTestMode = { mode -> viewModel.setBannerTestMode(mode) },
@@ -707,7 +712,9 @@ private fun AtelierAppSession(
 
             if (outOfLivesLevel != null) {
                 OutOfLivesDialog(
-                    nextLifeRemainingMs = currentDash?.profile?.nextLifeRemainingMs(currentDash.nowMs) ?: 0L,
+                    nextLifeRemainingMs = currentDash?.profile?.nextLifeRemainingMs(System.currentTimeMillis()) ?: 0L,
+                    profile = currentDash?.profile,
+                    nowMsFlow = viewModel.nowMs,
                     onWatchAd = { viewModel.startRewardedAd(outOfLivesLevel) },
                     onOpenShop = {
                         viewModel.dismissOutOfLivesPrompt()
@@ -715,6 +722,18 @@ private fun AtelierAppSession(
                         safeNavigate(navController, "settings")
                     },
                     onDismiss = { viewModel.dismissOutOfLivesPrompt() }
+                )
+            }
+
+            if (showOutOfHintsPrompt) {
+                OutOfHintsDialog(
+                    onWatchAd = { viewModel.startRewardedAdForHint() },
+                    onOpenShop = {
+                        viewModel.dismissOutOfHintsPrompt()
+                        viewModel.closePuzzleSession()
+                        safeNavigate(navController, "settings")
+                    },
+                    onDismiss = { viewModel.dismissOutOfHintsPrompt() }
                 )
             }
 
