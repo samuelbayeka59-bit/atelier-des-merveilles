@@ -408,6 +408,28 @@ class GameRepository(
         }
     }
 
+    override suspend fun grantRewardedAdBonusMoves(currentProfile: UserProfile): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        val userRef = db.collection("users").document(uid)
+        return try {
+            val nextMoves = (currentProfile.bonusMoves + 1L).coerceAtMost(99999L)
+            userRef.update(
+                mapOf(
+                    "bonusMoves" to nextMoves,
+                    "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
+            Result.failure(e)
+        }
+    }
+
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))

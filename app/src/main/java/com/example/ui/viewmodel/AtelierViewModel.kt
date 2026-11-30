@@ -49,7 +49,8 @@ enum class BannerAdTestMode(val label: String) {
 enum class RewardedAdPurpose {
     EXTRA_LIFE,
     WHEEL_SPIN,
-    HINT_TOKEN
+    HINT_TOKEN,
+    BONUS_MOVES_TOKEN
 }
 
 data class VictorySummary(
@@ -201,6 +202,9 @@ class AtelierViewModel(
     private val _outOfHintsPrompt = MutableStateFlow(false)
     val outOfHintsPrompt: StateFlow<Boolean> = _outOfHintsPrompt.asStateFlow()
 
+    private val _outOfBonusMovesPrompt = MutableStateFlow(false)
+    val outOfBonusMovesPrompt: StateFlow<Boolean> = _outOfBonusMovesPrompt.asStateFlow()
+
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
@@ -259,6 +263,15 @@ class AtelierViewModel(
     fun startRewardedAdForHint() {
         _outOfHintsPrompt.value = false
         startRewardedAd(purpose = RewardedAdPurpose.HINT_TOKEN)
+    }
+
+    fun dismissOutOfBonusMovesPrompt() {
+        _outOfBonusMovesPrompt.value = false
+    }
+
+    fun startRewardedAdForBonusMoves() {
+        _outOfBonusMovesPrompt.value = false
+        startRewardedAd(purpose = RewardedAdPurpose.BONUS_MOVES_TOKEN)
     }
 
     fun registerPseudo(pseudo: String) {
@@ -409,7 +422,7 @@ class AtelierViewModel(
         if (session.victorySummary != null) return
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
         if (currentDash.profile.bonusMoves <= 0L) {
-            _feedbackMessage.value = "Aucun coup supplémentaire en stock. Visitez la Boutique !"
+            _outOfBonusMovesPrompt.value = true
             return
         }
         viewModelScope.launch {
@@ -556,6 +569,19 @@ class AtelierViewModel(
                     }
                     .onFailure {
                         _feedbackMessage.value = it.localizedMessage ?: "Erreur lors de l'attribution de l'indice."
+                    }
+            }
+            return
+        }
+
+        if (purpose == RewardedAdPurpose.BONUS_MOVES_TOKEN) {
+            viewModelScope.launch {
+                dataSource.grantRewardedAdBonusMoves(currentDash.profile)
+                    .onSuccess {
+                        _feedbackMessage.value = "+1 Jeton (+4 coups) obtenu ! Bon jeu !"
+                    }
+                    .onFailure {
+                        _feedbackMessage.value = it.localizedMessage ?: "Erreur lors de l'attribution du jeton."
                     }
             }
             return

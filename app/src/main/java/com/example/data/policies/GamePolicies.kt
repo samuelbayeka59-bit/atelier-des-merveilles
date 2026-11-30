@@ -22,7 +22,7 @@ data class PolicyDocumentSpec(
 object GamePolicies {
 
     const val CONTACT_EMAIL = "samuelbayeka59@gmail.com"
-    const val DEFAULT_SITE_BASE_URL = "https://samuelbayeka59-bit.github.io/atelier-des-merveilles"
+    const val DEFAULT_SITE_BASE_URL = "https://atelier-des-merveilles.netlify.app"
     private const val PREFS_NAME = "atelier_policies_prefs"
     private const val KEY_CUSTOM_BASE_URL = "custom_base_url"
 
@@ -59,7 +59,7 @@ object GamePolicies {
             fileName = "publicites.html",
             paragraphs = listOf(
                 "1. Publicités bannières : Lorsque votre appareil dispose d'une connexion Internet active, une bannière publicitaire discrète est affichée afin de financer gratuitement le développement du jeu.",
-                "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire (10 secondes en test, ou 15 à 30 secondes via Google AdMob après publication) pour recevoir +1 Vie ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
+                "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire (10 secondes en test, ou 15 à 30 secondes via Google AdMob après publication) pour recevoir +1 Vie, +1 Indice, +1 Jeton (+4 coups) ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
                 "3. Partenaires & consentement : Lors de l'activation du SDK Google AdMob pour Google Play, un formulaire de consentement (RGPD / UMP) permettra de choisir entre publicités personnalisées ou non personnalisées."
             )
         ),

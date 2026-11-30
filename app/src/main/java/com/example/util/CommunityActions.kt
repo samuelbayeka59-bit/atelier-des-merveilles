@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 object CommunityActions {
 
     private const val SUPPORT_EMAIL = "samuelbayeka59@gmail.com"
-    const val DEFAULT_SITE_URL = "https://samuelbayeka59-bit.github.io/atelier-des-merveilles"
+    const val DEFAULT_SITE_URL = "https://atelier-des-merveilles.netlify.app"
 
     fun resolvedShareUrl(context: Context): String = DEFAULT_SITE_URL
 

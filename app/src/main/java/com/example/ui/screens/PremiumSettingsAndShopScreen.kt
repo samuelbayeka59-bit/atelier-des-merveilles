@@ -191,7 +191,7 @@ fun PremiumSettingsAndShopScreen(
     var checkingPolicyId by remember { mutableStateOf<String?>(null) }
     var policyLinkIssue by remember { mutableStateOf<PolicyLinkIssueState?>(null) }
 
-    val openPolicySafely: (PolicyDocumentSpec, String) -> Unit = { doc, externalUrl ->
+    val openPolicySafely: (PolicyDocumentSpec, String, String) -> Unit = { doc, externalUrl, checkKey ->
         if (checkingPolicyId == null) {
             if (!ExternalLinkOpener.hasValidatedInternet(context)) {
                 policyLinkIssue = PolicyLinkIssueState(
@@ -202,7 +202,7 @@ fun PremiumSettingsAndShopScreen(
                     allowForceChrome = false
                 )
             } else {
-                checkingPolicyId = doc.id
+                checkingPolicyId = checkKey
                 scope.launch {
                     val result = ExternalLinkOpener.checkUrlReachable(externalUrl)
                     checkingPolicyId = null
@@ -643,6 +643,73 @@ fun PremiumSettingsAndShopScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
+                    Surface(
+                        color = GoldBright.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = strings.officialWebsiteTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = GamePolicies.DEFAULT_SITE_BASE_URL,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = TextDecoration.Underline,
+                                modifier = Modifier
+                                    .clickable(enabled = checkingPolicyId == null) {
+                                        openPolicySafely(
+                                            GamePolicies.documents.first(),
+                                            GamePolicies.DEFAULT_SITE_BASE_URL,
+                                            "official_site"
+                                        )
+                                    }
+                                    .padding(vertical = 2.dp)
+                            )
+                            val isCheckingMainSite = checkingPolicyId == "official_site"
+                            Button(
+                                onClick = {
+                                    audio?.playClick()
+                                    openPolicySafely(
+                                        GamePolicies.documents.first(),
+                                        GamePolicies.DEFAULT_SITE_BASE_URL,
+                                        "official_site"
+                                    )
+                                },
+                                enabled = checkingPolicyId == null,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = GoldBurnished,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("open_official_website_button")
+                            ) {
+                                if (isCheckingMainSite) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(strings.checkingLinkBtn, maxLines = 1)
+                                } else {
+                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(strings.openOfficialWebsiteBtn, maxLines = 1, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
                     GamePolicies.documents.forEach { doc ->
                         val externalUrl = GamePolicies.resolvedExternalUrl(context, doc)
                         Surface(
@@ -664,7 +731,7 @@ fun PremiumSettingsAndShopScreen(
                                     textDecoration = TextDecoration.Underline,
                                     modifier = Modifier
                                         .clickable(enabled = checkingPolicyId == null) {
-                                            openPolicySafely(doc, externalUrl)
+                                            openPolicySafely(doc, externalUrl, doc.id)
                                         }
                                         .padding(top = 4.dp, bottom = 2.dp)
                                 )
@@ -678,7 +745,7 @@ fun PremiumSettingsAndShopScreen(
                                     }
                                     val isCheckingThis = checkingPolicyId == doc.id
                                     Button(
-                                        onClick = { openPolicySafely(doc, externalUrl) },
+                                        onClick = { openPolicySafely(doc, externalUrl, doc.id) },
                                         enabled = checkingPolicyId == null,
                                         colors = ButtonDefaults.buttonColors(containerColor = SapphireDeep, contentColor = Color.White),
                                         modifier = Modifier

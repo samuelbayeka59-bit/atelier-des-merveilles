@@ -100,6 +100,7 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.AtelierTopHudBar
 import com.example.ui.components.FortuneWheelDialog
 import com.example.ui.components.LanguageSelectionDialog
+import com.example.ui.components.OutOfBonusMovesDialog
 import com.example.ui.components.OutOfHintsDialog
 import com.example.ui.components.OutOfLivesDialog
 import com.example.ui.components.PseudoRegistrationDialog
@@ -286,6 +287,7 @@ private fun AtelierAppSession(
     val wheelState by viewModel.wheelState.collectAsStateWithLifecycle()
     val outOfLivesLevel by viewModel.outOfLivesPromptLevel.collectAsStateWithLifecycle()
     val showOutOfHintsPrompt by viewModel.outOfHintsPrompt.collectAsStateWithLifecycle()
+    val showOutOfBonusMovesPrompt by viewModel.outOfBonusMovesPrompt.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
 
     val currentDash = (dashboardUiState as? UiState.Success)?.data
@@ -577,6 +579,7 @@ private fun AtelierAppSession(
                                         onRetry = { viewModel.retryCurrentLevel() },
                                         onNextLevel = { nextLvl -> viewModel.requestStartLevel(nextLvl) },
                                         onWatchAdForLife = { pendingLvl -> viewModel.startRewardedAd(pendingLvl) },
+                                        onWatchAdForBonusMoves = { viewModel.startRewardedAdForBonusMoves() },
                                         onOpenBuilder = {
                                             viewModel.closePuzzleSession()
                                             safeNavigate(navController, "builder")
@@ -728,12 +731,14 @@ private fun AtelierAppSession(
             if (showOutOfHintsPrompt) {
                 OutOfHintsDialog(
                     onWatchAd = { viewModel.startRewardedAdForHint() },
-                    onOpenShop = {
-                        viewModel.dismissOutOfHintsPrompt()
-                        viewModel.closePuzzleSession()
-                        safeNavigate(navController, "settings")
-                    },
                     onDismiss = { viewModel.dismissOutOfHintsPrompt() }
+                )
+            }
+
+            if (showOutOfBonusMovesPrompt) {
+                OutOfBonusMovesDialog(
+                    onWatchAd = { viewModel.startRewardedAdForBonusMoves() },
+                    onDismiss = { viewModel.dismissOutOfBonusMovesPrompt() }
                 )
             }
 

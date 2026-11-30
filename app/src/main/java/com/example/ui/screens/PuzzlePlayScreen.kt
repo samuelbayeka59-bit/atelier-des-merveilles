@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Whatshot
@@ -109,6 +110,7 @@ fun PuzzlePlayScreen(
     onRetry: () -> Unit,
     onNextLevel: (Int) -> Unit,
     onWatchAdForLife: (Int) -> Unit,
+    onWatchAdForBonusMoves: () -> Unit = {},
     onOpenBuilder: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -663,7 +665,7 @@ fun PuzzlePlayScreen(
 
             FilledTonalButton(
                 onClick = {
-                    audio?.playHint()
+                    if (profile.bonusMoves > 0L) audio?.playHint() else audio?.playClick()
                     onBonusMove()
                 },
                 contentPadding = PaddingValues(horizontal = 8.dp),
@@ -895,6 +897,20 @@ fun PuzzlePlayScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(strings.use4MovesBtn(profile.bonusMoves))
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                audio?.playClick()
+                                onWatchAdForBonusMoves()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("defeat_watch_ad_moves_button")
+                        ) {
+                            Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.watchAd10sMovesBtn)
                         }
                     }
                     TextButton(

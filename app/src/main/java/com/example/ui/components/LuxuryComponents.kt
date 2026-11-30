@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
@@ -31,7 +32,6 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -474,7 +474,6 @@ fun OutOfLivesDialog(
 @Composable
 fun OutOfHintsDialog(
     onWatchAd: () -> Unit,
-    onOpenShop: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalAtelierStrings.current
@@ -530,20 +529,6 @@ fun OutOfHintsDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(strings.watchAd10sHintBtn)
                 }
-                OutlinedButton(
-                    onClick = {
-                        audio?.playClick()
-                        onOpenShop()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("out_of_hints_shop_button")
-                ) {
-                    Icon(Icons.Filled.ShoppingBag, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.goToShopBtn)
-                }
                 TextButton(
                     onClick = {
                         audio?.playClick()
@@ -552,6 +537,80 @@ fun OutOfHintsDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("out_of_hints_cancel_button")
+                ) {
+                    Text(strings.cancelBtn)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+fun OutOfBonusMovesDialog(
+    onWatchAd: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAtelierStrings.current
+    val audio = LocalAtelierAudio.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Surface(
+                shape = CircleShape,
+                color = GoldBright.copy(alpha = 0.20f),
+                modifier = Modifier.size(56.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AddCircle,
+                    contentDescription = null,
+                    tint = GoldBurnished,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = strings.outOfBonusMovesDialogTitle,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Text(
+                text = strings.outOfBonusMovesDialogMsg,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        audio?.playClick()
+                        onWatchAd()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBurnished,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("watch_10s_ad_moves_button")
+                ) {
+                    Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.watchAd10sMovesBtn)
+                }
+                TextButton(
+                    onClick = {
+                        audio?.playClick()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("out_of_bonus_moves_cancel_button")
                 ) {
                     Text(strings.cancelBtn)
                 }
@@ -572,11 +631,13 @@ fun SimulatedRewardedAdOverlay(
     val rewardText = when (adState.purpose) {
         RewardedAdPurpose.WHEEL_SPIN -> strings.rewardPlusWheel
         RewardedAdPurpose.HINT_TOKEN -> strings.rewardPlusHint
+        RewardedAdPurpose.BONUS_MOVES_TOKEN -> strings.rewardPlusMovesToken
         RewardedAdPurpose.EXTRA_LIFE -> strings.rewardPlusLife
     }
     val rewardIcon = when (adState.purpose) {
         RewardedAdPurpose.WHEEL_SPIN -> Icons.Filled.Casino
         RewardedAdPurpose.HINT_TOKEN -> Icons.Filled.Lightbulb
+        RewardedAdPurpose.BONUS_MOVES_TOKEN -> Icons.Filled.AddCircle
         RewardedAdPurpose.EXTRA_LIFE -> Icons.Filled.Favorite
     }
 

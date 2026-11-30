@@ -265,11 +265,17 @@ open class AtelierStrings {
     open val guideLevel1Title: String = "Interactive Guide"
     open val guideTapTileLine: (Int) -> String = { taps -> "Tap the tile under the finger ($taps ${if (taps > 1) "taps" else "tap"})" }
     open val outOfHintsDialogTitle: String = "No Hints Remaining"
-    open val outOfHintsDialogMsg: String = "Out of hints! Watch a quick 10-second ad to earn +1 Hint right now, or visit the Atelier Shop."
+    open val outOfHintsDialogMsg: String = "Out of hints! Watch a quick 10-second ad to earn +1 Hint right now."
     open val watchAd10sHintBtn: String = "Watch Ad (10s) → +1 Hint"
     open val goToShopBtn: String = "Go to Shop"
     open val rewardPlusHint: String = "+1 Hint"
     open val rewardPlusHintObtainedMsg: String = "+1 Hint unlocked! Use it now."
+    open val outOfBonusMovesDialogTitle: String = "No +4 Moves Tokens"
+    open val outOfBonusMovesDialogMsg: String = "Out of +4 moves tokens! Watch a quick 10-second ad to earn +1 Token (+4 Moves) right now."
+    open val watchAd10sMovesBtn: String = "Watch Ad (10s) → +1 Token (+4 Moves)"
+    open val rewardPlusMovesToken: String = "+1 Token (+4 Moves)"
+    open val officialWebsiteTitle: String = "Official Game Website"
+    open val openOfficialWebsiteBtn: String = "Open Official Site"
 }
 
 fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
@@ -546,11 +552,17 @@ private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
     override val guideLevel1Title = "Guide Niveau 1"
     override val guideTapTileLine: (Int) -> String = { taps -> "Touchez la dalle sous le doigt ($taps ${if (taps > 1) "clics" else "clic"})" }
     override val outOfHintsDialogTitle = "Plus d'indices disponibles"
-    override val outOfHintsDialogMsg = "Vous n'avez plus d'indices. Regardez une publicité de 10 secondes pour obtenir +1 Indice, ou rendez-vous dans la Boutique."
+    override val outOfHintsDialogMsg = "Vous n'avez plus d'indices. Regardez une publicité de 10 secondes pour obtenir +1 Indice tout de suite !"
     override val watchAd10sHintBtn = "Regarder pub (10s) → +1 Indice"
     override val goToShopBtn = "Aller à la Boutique"
     override val rewardPlusHint = "+1 Indice"
     override val rewardPlusHintObtainedMsg = "+1 Indice obtenu ! Bon jeu !"
+    override val outOfBonusMovesDialogTitle = "Plus de jetons (+4 coups)"
+    override val outOfBonusMovesDialogMsg = "Vous n'avez plus de jetons (+4 coups). Regardez une publicité de 10 secondes pour obtenir +1 Jeton (+4 coups) tout de suite !"
+    override val watchAd10sMovesBtn = "Regarder pub (10s) → +1 Jeton (+4 coups)"
+    override val rewardPlusMovesToken = "+1 Jeton (+4 coups)"
+    override val officialWebsiteTitle = "Site Officiel du Jeu"
+    override val openOfficialWebsiteBtn = "Ouvrir le site officiel"
 }
 
 private val SPANISH_STRINGS: AtelierStrings = object : AtelierStrings() {
