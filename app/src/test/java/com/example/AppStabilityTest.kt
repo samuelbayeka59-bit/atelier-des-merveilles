@@ -2,10 +2,12 @@ package com.example
 
 import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
+import com.example.data.policies.GamePolicies
 import com.example.i18n.AppLanguage
 import com.example.i18n.stringsForLanguage
 import com.example.util.ExternalLinkOpener
 import com.example.util.LinkPreflightResult
+import com.example.util.StoreDistributionHelper
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -41,5 +43,32 @@ class AppStabilityTest {
     fun `external link preflight rejects malformed urls cleanly`() = runBlocking {
         val res = ExternalLinkOpener.checkUrlReachable("ftp://example.com")
         assertEquals(LinkPreflightResult.InvalidUrl, res)
+    }
+
+    @Test
+    fun `store priority list includes five official stores and excludes play store`() {
+        val pkgs = StoreDistributionHelper.priorityStores.map { it.packageName }
+        assertEquals(
+            listOf(
+                "com.transsnet.store",
+                "net.bat.store",
+                "com.sec.android.app.samsungapps",
+                "com.huawei.appmarket",
+                "com.xiaomi.mipicks"
+            ),
+            pkgs
+        )
+        assertTrue("Play Store must be excluded", "com.android.vending" !in pkgs)
+    }
+
+    @Test
+    fun `policies contain no test simulation or google play billing copy`() {
+        val forbidden = listOf("Google Play", "1,99", "5,00", "mode aperçu", "10 secondes en test")
+        for (doc in GamePolicies.documents) {
+            val combined = (listOf(doc.title, doc.shortDescription) + doc.paragraphs).joinToString("\n")
+            for (token in forbidden) {
+                assertTrue("Found forbidden token '$token' in ${doc.id}", !combined.contains(token, ignoreCase = true))
+            }
+        }
     }
 }

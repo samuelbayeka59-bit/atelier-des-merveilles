@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AddCircle
-import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingBag
@@ -52,7 +50,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -117,24 +114,18 @@ import com.example.ui.theme.GoldBurnished
 import com.example.ui.theme.RubyHeart
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.viewmodel.AtelierDashboardState
-import com.example.ui.viewmodel.BannerAdTestMode
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun PremiumSettingsAndShopScreen(
     state: AtelierDashboardState,
-    isDeviceOnline: Boolean,
-    bannerTestMode: BannerAdTestMode,
-    onChangeBannerTestMode: (BannerAdTestMode) -> Unit,
-    onTestRewardedAd: () -> Unit,
     onOpenWheel: () -> Unit,
-    onActivateUnlimitedPass: (durationMs: Long, label: String) -> Unit,
     onPurchaseItem: (cost: Long, addLives: Long, addHints: Long, addMoves: Long, label: String) -> Unit,
     onUpdatePreferences: (seniorLargeText: Boolean, hapticsEnabled: Boolean, themeMode: ThemeMode) -> Unit,
     onShowFeedback: (String) -> Unit,
     onOpenLanguagePicker: () -> Unit,
     onShareGame: () -> Unit,
-    onRatePlayStore: () -> Unit,
+    onRateStore: () -> Unit,
     onSendEmailFeedback: () -> Unit,
     modifier: Modifier = Modifier,
     nowMsFlow: StateFlow<Long>? = null
@@ -159,7 +150,7 @@ fun PremiumSettingsAndShopScreen(
     val voice = LocalAtelierVoice.current
     val voiceEnabled by (voice?.voiceEnabled?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(true) })
     val notifState by AtelierNotificationManager.state.collectAsStateWithLifecycle()
-    var pendingTestNotificationAfterPerm by remember { mutableStateOf(false) }
+    var pendingSampleNotificationAfterPerm by remember { mutableStateOf(false) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -168,13 +159,13 @@ fun PremiumSettingsAndShopScreen(
         if (granted) {
             AtelierNotificationManager.setMasterEnabled(context, true)
             AtelierNotificationManager.scheduleSmartReminders(context, profile, now)
-            if (pendingTestNotificationAfterPerm) {
-                pendingTestNotificationAfterPerm = false
+            if (pendingSampleNotificationAfterPerm) {
+                pendingSampleNotificationAfterPerm = false
                 AtelierNotificationManager.sendNextSampleNotification(context, profile)
-                onShowFeedback(strings.testNotificationSentMsg)
+                onShowFeedback(strings.sampleNotificationSentMsg)
             }
         } else {
-            pendingTestNotificationAfterPerm = false
+            pendingSampleNotificationAfterPerm = false
             onShowFeedback(strings.notifPermissionRequiredMsg)
         }
     }
@@ -184,8 +175,6 @@ fun PremiumSettingsAndShopScreen(
     }
 
     val scope = rememberCoroutineScope()
-    var pendingPassDurationMs by remember { mutableStateOf<Long?>(null) }
-    var pendingPassLabel by remember { mutableStateOf("") }
     var activePolicyReader by remember { mutableStateOf<PolicyDocumentSpec?>(null) }
     var activePdfPreviewFile by remember { mutableStateOf<File?>(null) }
     var checkingPolicyId by remember { mutableStateOf<String?>(null) }
@@ -363,7 +352,7 @@ fun PremiumSettingsAndShopScreen(
                         Button(
                             onClick = {
                                 audio?.playGain()
-                                onRatePlayStore()
+                                onRateStore()
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GoldBright,
@@ -373,11 +362,11 @@ fun PremiumSettingsAndShopScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
-                                .testTag("settings_rate_playstore_button")
+                                .testTag("settings_rate_store_button")
                         ) {
                             Icon(Icons.Filled.Star, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.ratePlayStoreBtn, maxLines = 1, fontWeight = FontWeight.Bold)
+                            Text(strings.rateStoreBtn, maxLines = 1, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -414,104 +403,6 @@ fun PremiumSettingsAndShopScreen(
             }
         }
 
-        // Premium Pass Vies Illimitées : 48h (1,99 $) & 1 Semaine (5,00 $)
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = SapphireDeep),
-                shape = RoundedCornerShape(24.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                            Icon(Icons.Filled.AllInclusive, contentDescription = null, tint = GoldBright, modifier = Modifier.size(30.dp))
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column {
-                                Text(
-                                    text = strings.passCardTitle,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = GoldBright
-                                )
-                                Text(
-                                    text = strings.passCardSubtitle,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFD2DCEB)
-                                )
-                            }
-                        }
-                    }
-
-                    if (isUnlimited) {
-                        Surface(
-                            color = EmeraldBuilt.copy(alpha = 0.22f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = strings.passActiveTime(formatDurationHoursMinutes(profile.unlimitedLivesUntilMs - now)),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                modifier = Modifier.padding(12.dp)
-                            )
-                        }
-                    } else {
-                        Button(
-                            onClick = {
-                                audio?.playClick()
-                                pendingPassDurationMs = UserProfile.UNLIMITED_PASS_48H_DURATION_MS
-                                pendingPassLabel = strings.pass48hBtn
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = GoldBright,
-                                contentColor = SapphireDeep
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("shop_buy_pass_48h_button")
-                        ) {
-                            Text(strings.pass48hBtn, fontWeight = FontWeight.Bold)
-                        }
-
-                        Button(
-                            onClick = {
-                                audio?.playClick()
-                                pendingPassDurationMs = UserProfile.UNLIMITED_PASS_WEEK_DURATION_MS
-                                pendingPassLabel = strings.passWeekBtn
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldBuilt,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("shop_buy_pass_week_button")
-                        ) {
-                            Text(strings.passWeekBtn, fontWeight = FontWeight.Bold)
-                        }
-
-                        Text(
-                            text = strings.passPreviewNote,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFB8C6DB)
-                        )
-                    }
-                }
-            }
-        }
 
         // Boutique d'Atelier (Vies chères + Boosters + Recharge auto)
         item {
@@ -545,7 +436,7 @@ fun PremiumSettingsAndShopScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = when {
-                                    isUnlimited -> strings.unlimitedActiveRetryMsg
+                                    isUnlimited -> strings.passActiveTime(formatDurationHoursMinutes(profile.unlimitedLivesUntilMs - now))
                                     effectiveLives >= UserProfile.MAX_LIVES -> strings.shopCardSubtitle
                                     else -> strings.nextLifeTimerLine(formatDurationMmSs(nextLifeMs))
                                 },
@@ -777,7 +668,7 @@ fun PremiumSettingsAndShopScreen(
                             runCatching {
                                 activePdfPreviewFile = GamePolicies.exportPoliciesPdf(context)
                             }.onFailure {
-                                onShowFeedback(strings.playStoreFallbackMsg)
+                                onShowFeedback(strings.storeFallbackMsg)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -1056,13 +947,13 @@ fun PremiumSettingsAndShopScreen(
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                 !AtelierNotificationManager.hasNotificationPermission(context)
                             ) {
-                                pendingTestNotificationAfterPerm = true
+                                pendingSampleNotificationAfterPerm = true
                                 runCatching {
                                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 }
                             } else {
                                 AtelierNotificationManager.sendNextSampleNotification(context, profile)
-                                onShowFeedback(strings.testNotificationSentMsg)
+                                onShowFeedback(strings.sampleNotificationSentMsg)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -1073,11 +964,11 @@ fun PremiumSettingsAndShopScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
-                            .testTag("test_notification_button")
+                            .testTag("sample_notification_button")
                     ) {
                         Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.testNotificationBtn, fontWeight = FontWeight.Bold)
+                        Text(strings.sampleNotificationBtn, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1173,109 +1064,6 @@ fun PremiumSettingsAndShopScreen(
             }
         }
 
-        // Simulated Ads Test Console
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.testAdsTitle, style = MaterialTheme.typography.titleLarge)
-                    }
-
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (isDeviceOnline) strings.networkOnlineText else strings.networkOfflineText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-
-                    Text(strings.bannerBehaviorLabel, style = MaterialTheme.typography.titleMedium)
-                    BannerAdTestMode.entries.forEach { mode ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            RadioButton(
-                                selected = bannerTestMode == mode,
-                                onClick = { onChangeBannerTestMode(mode) }
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(mode.label, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = onTestRewardedAd,
-                        enabled = !isUnlimited && effectiveLives < 5L,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("test_rewarded_ad_button")
-                    ) {
-                        Icon(Icons.Filled.PlayCircle, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            if (!isUnlimited && effectiveLives < 5L) {
-                                strings.testVideoAdBtn
-                            } else {
-                                strings.testVideoAdDisabledBtn
-                            }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    val chosenDuration = pendingPassDurationMs
-    if (chosenDuration != null) {
-        AlertDialog(
-            onDismissRequest = { pendingPassDurationMs = null },
-            icon = {
-                Icon(Icons.Filled.AllInclusive, contentDescription = null, tint = GoldBurnished, modifier = Modifier.size(40.dp))
-            },
-            title = {
-                Text(pendingPassLabel)
-            },
-            text = {
-                Text(strings.passPreviewNote)
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        audio?.playGain()
-                        val label = pendingPassLabel
-                        pendingPassDurationMs = null
-                        onActivateUnlimitedPass(chosenDuration, label)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = GoldBright, contentColor = SapphireDeep),
-                    modifier = Modifier.testTag("confirm_test_pass_button")
-                ) {
-                    Text(pendingPassLabel)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingPassDurationMs = null }) {
-                    Text(strings.cancelBtn)
-                }
-            }
-        )
     }
 
     val linkIssue = policyLinkIssue
@@ -1505,7 +1293,7 @@ fun PremiumSettingsAndShopScreen(
                                 }
                                 context.startActivity(Intent.createChooser(shareIntent, strings.shareChooserTitle))
                             }.onFailure {
-                                onShowFeedback(strings.playStoreFallbackMsg)
+                                onShowFeedback(strings.storeFallbackMsg)
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = GoldBurnished, contentColor = Color.White),

@@ -368,7 +368,7 @@ fun ProfileAndTrophiesScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         StatTile(strings.statTotalPoints, "${profile.totalPointsEarned}", Modifier.weight(1f))
-                        StatTile(strings.statTestAds, "${profile.adsWatchedCount}", Modifier.weight(1f))
+                        StatTile(strings.statAdsWatched, "${profile.adsWatchedCount}", Modifier.weight(1f))
                         StatTile(strings.statTrophies, "$unlockedTrophies/${WorldCatalog.trophies.size}", Modifier.weight(1f))
                     }
                 }

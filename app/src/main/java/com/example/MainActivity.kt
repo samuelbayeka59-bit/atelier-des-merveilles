@@ -79,6 +79,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.ads.AdMobController
+import com.example.ads.findActivity
 import com.example.audio.AtelierAudioManager
 import com.example.audio.AtelierVoiceCoach
 import com.example.audio.LocalAtelierAudio
@@ -97,15 +99,16 @@ import com.example.i18n.stringsForLanguage
 import com.example.notifications.AtelierNotificationManager
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
+import com.example.ui.components.AdMobBannerBar
 import com.example.ui.components.AtelierTopHudBar
 import com.example.ui.components.FortuneWheelDialog
 import com.example.ui.components.LanguageSelectionDialog
+import com.example.ui.components.OfficialStoreRequiredScreen
 import com.example.ui.components.OutOfBonusMovesDialog
 import com.example.ui.components.OutOfHintsDialog
 import com.example.ui.components.OutOfLivesDialog
 import com.example.ui.components.PseudoRegistrationDialog
-import com.example.ui.components.SimulatedAdBanner
-import com.example.ui.components.SimulatedRewardedAdOverlay
+import com.example.ui.components.RewardedAdLoadingOverlay
 import com.example.ui.screens.AtelierHomeScreen
 import com.example.ui.screens.BuilderWorkshopScreen
 import com.example.ui.screens.PremiumSettingsAndShopScreen
@@ -117,6 +120,7 @@ import com.example.ui.viewmodel.AtelierDashboardState
 import com.example.ui.viewmodel.AtelierViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.util.CommunityActions
+import com.example.util.StoreDistributionHelper
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
@@ -201,40 +205,56 @@ fun AppContent() {
         }
     }
 
+    val blockedForOfficialStore = remember(context) {
+        StoreDistributionHelper.shouldBlockForOfficialStore(context)
+    }
+
     CompositionLocalProvider(
         LocalAppLanguage provides languageState,
         LocalAtelierStrings provides atelierStrings,
         LocalLayoutDirection provides layoutDirection
     ) {
-        val user = currentUser
-        if (user == null && showAuthScreen) {
+        if (blockedForOfficialStore) {
+            val priorityStoreName = remember(context) {
+                StoreDistributionHelper.resolvePriorityStoreLabel(context)
+            }
             AtelierTheme {
-                AuthScreen(
-                    onPlayLocal = { showAuthScreen = false },
-                    onAuthSuccess = {
-                        showAuthScreen = false
-                        currentUser = safeFirebaseAuth(context)?.currentUser
-                    }
+                OfficialStoreRequiredScreen(
+                    storeName = priorityStoreName,
+                    onOpenStore = { StoreDistributionHelper.openPriorityStore(context) }
                 )
             }
         } else {
-            val isCloudMode = user != null
-            val sessionId = user?.uid ?: "local_player"
-            val displayName = user?.displayName ?: user?.email?.substringBefore("@") ?: "Architecte"
-            key(sessionId) {
-                AtelierAppSession(
-                    currentUserId = sessionId,
-                    displayNameHint = displayName,
-                    isCloudMode = isCloudMode,
-                    languageState = languageState,
-                    onSelectLanguage = { lang, confirmed ->
-                        languageManager.selectLanguage(lang, markConfirmed = confirmed)
-                    },
-                    onConfirmLanguage = {
-                        languageManager.confirmCurrentLanguage()
-                    },
-                    onOpenAuthScreen = { showAuthScreen = true }
-                )
+            val user = currentUser
+            if (user == null && showAuthScreen) {
+                AtelierTheme {
+                    AuthScreen(
+                        onPlayLocal = { showAuthScreen = false },
+                        onAuthSuccess = {
+                            showAuthScreen = false
+                            currentUser = safeFirebaseAuth(context)?.currentUser
+                        }
+                    )
+                }
+            } else {
+                val isCloudMode = user != null
+                val sessionId = user?.uid ?: "local_player"
+                val displayName = user?.displayName ?: user?.email?.substringBefore("@") ?: "Architecte"
+                key(sessionId) {
+                    AtelierAppSession(
+                        currentUserId = sessionId,
+                        displayNameHint = displayName,
+                        isCloudMode = isCloudMode,
+                        languageState = languageState,
+                        onSelectLanguage = { lang, confirmed ->
+                            languageManager.selectLanguage(lang, markConfirmed = confirmed)
+                        },
+                        onConfirmLanguage = {
+                            languageManager.confirmCurrentLanguage()
+                        },
+                        onOpenAuthScreen = { showAuthScreen = true }
+                    )
+                }
             }
         }
     }
@@ -280,7 +300,6 @@ private fun AtelierAppSession(
 
     val dashboardUiState by viewModel.dashboardState.collectAsStateWithLifecycle()
     val isOnline by viewModel.isDeviceOnline.collectAsStateWithLifecycle()
-    val bannerTestMode by viewModel.bannerTestMode.collectAsStateWithLifecycle()
     val shouldShowBannerAd by viewModel.shouldShowBannerAd.collectAsStateWithLifecycle()
     val puzzleSession by viewModel.puzzleSession.collectAsStateWithLifecycle()
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
@@ -336,8 +355,27 @@ private fun AtelierAppSession(
     }
 
     LaunchedEffect(Unit) {
+        AdMobController.initialize(context)
         AtelierNotificationManager.ensureChannels(context)
         AtelierNotificationManager.loadState(context)
+    }
+
+    LaunchedEffect(rewardedAdState.isLoading) {
+        if (rewardedAdState.isLoading) {
+            val activity = context.findActivity()
+            if (activity == null) {
+                viewModel.onRealRewardedAdUnavailable(strings.adUnavailableMsg)
+            } else {
+                AdMobController.showRewardedAd(
+                    activity = activity,
+                    scope = scope,
+                    onAdOpened = { viewModel.onRealRewardedAdStarted() },
+                    onUserEarnedReward = { viewModel.onRealRewardedAdEarned() },
+                    onDismissedWithoutReward = { viewModel.onRealRewardedAdDismissedWithoutReward(strings.adClosedEarlyMsg) },
+                    onUnavailable = { viewModel.onRealRewardedAdUnavailable(strings.adUnavailableMsg) }
+                )
+            }
+        }
     }
 
     LaunchedEffect(
@@ -455,12 +493,8 @@ private fun AtelierAppSession(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                     ) {
-                        // Simulated banner ad stays active whenever connected
-                        SimulatedAdBanner(
-                            visible = shouldShowBannerAd,
-                            onBannerClick = {
-                                safeNavigate(navController, "settings")
-                            }
+                        AdMobBannerBar(
+                            visible = shouldShowBannerAd
                         )
                         if (!useNavRail && puzzleSession == null) {
                             NavigationBar(
@@ -610,8 +644,8 @@ private fun AtelierAppSession(
                                                 onShareGame = {
                                                     CommunityActions.shareGame(context, strings, showToastFeedback)
                                                 },
-                                                onRatePlayStore = {
-                                                    CommunityActions.openPlayStoreReview(context, scope, strings, showToastFeedback)
+                                                onRateStore = {
+                                                    CommunityActions.openPriorityStoreReview(context, scope, strings, showToastFeedback)
                                                 }
                                             )
                                         }
@@ -642,14 +676,7 @@ private fun AtelierAppSession(
                                             PremiumSettingsAndShopScreen(
                                                 state = dash,
                                                 nowMsFlow = viewModel.nowMs,
-                                                isDeviceOnline = isOnline,
-                                                bannerTestMode = bannerTestMode,
-                                                onChangeBannerTestMode = { mode -> viewModel.setBannerTestMode(mode) },
-                                                onTestRewardedAd = { viewModel.startRewardedAd() },
                                                 onOpenWheel = { viewModel.openFortuneWheel() },
-                                                onActivateUnlimitedPass = { durationMs, label ->
-                                                    viewModel.activateTestUnlimitedPass(durationMs, label)
-                                                },
                                                 onPurchaseItem = { cost, lives, hints, moves, label ->
                                                     viewModel.purchaseShopItem(cost, lives, hints, moves, label)
                                                 },
@@ -661,8 +688,8 @@ private fun AtelierAppSession(
                                                 onShareGame = {
                                                     CommunityActions.shareGame(context, strings, showToastFeedback)
                                                 },
-                                                onRatePlayStore = {
-                                                    CommunityActions.openPlayStoreReview(context, scope, strings, showToastFeedback)
+                                                onRateStore = {
+                                                    CommunityActions.openPriorityStoreReview(context, scope, strings, showToastFeedback)
                                                 },
                                                 onSendEmailFeedback = {
                                                     CommunityActions.sendFeedbackEmail(context, strings, showToastFeedback)
@@ -742,10 +769,12 @@ private fun AtelierAppSession(
                 )
             }
 
-            SimulatedRewardedAdOverlay(
+            RewardedAdLoadingOverlay(
                 adState = rewardedAdState,
-                onClaimReward = { viewModel.claimRewardedAdReward() },
-                onCancel = { viewModel.cancelRewardedAd() }
+                onCancel = {
+                    AdMobController.cancelPendingShow()
+                    viewModel.cancelRewardedAd()
+                }
             )
         }
     }

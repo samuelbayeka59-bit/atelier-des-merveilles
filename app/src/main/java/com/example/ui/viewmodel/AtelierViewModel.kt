@@ -40,12 +40,6 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
-enum class BannerAdTestMode(val label: String) {
-    FOLLOW_NETWORK("Automatique (selon connexion)"),
-    FORCE_ONLINE("Simuler En Ligne (Bannière active)"),
-    FORCE_OFFLINE("Simuler Hors-Ligne (Sans bannière)")
-}
-
 enum class RewardedAdPurpose {
     EXTRA_LIFE,
     WHEEL_SPIN,
@@ -84,9 +78,8 @@ data class PuzzleSessionState(
 }
 
 data class RewardedAdState(
+    val isLoading: Boolean = false,
     val isShowing: Boolean = false,
-    val secondsRemaining: Int = 10,
-    val isRewardReady: Boolean = false,
     val pendingRetryLevel: Int? = null,
     val purpose: RewardedAdPurpose = RewardedAdPurpose.EXTRA_LIFE
 )
@@ -124,23 +117,13 @@ class AtelierViewModel(
     private companion object {
         const val TAG = "AtelierVM"
         const val STOP_TIMEOUT_MILLIS = 5000L
-        const val AD_DURATION_SECONDS = 10
     }
 
     val isDeviceOnline: StateFlow<Boolean> = connectivityObserver.observeIsOnline()
         .catch { emit(false) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
 
-    private val _bannerTestMode = MutableStateFlow(BannerAdTestMode.FOLLOW_NETWORK)
-    val bannerTestMode: StateFlow<BannerAdTestMode> = _bannerTestMode.asStateFlow()
-
-    val shouldShowBannerAd: StateFlow<Boolean> = combine(isDeviceOnline, _bannerTestMode) { online, mode ->
-        when (mode) {
-            BannerAdTestMode.FOLLOW_NETWORK -> online
-            BannerAdTestMode.FORCE_ONLINE -> true
-            BannerAdTestMode.FORCE_OFFLINE -> false
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+    val shouldShowBannerAd: StateFlow<Boolean> = isDeviceOnline
 
     private val _nowMs = MutableStateFlow(System.currentTimeMillis())
     val nowMs: StateFlow<Long> = _nowMs.asStateFlow()
@@ -208,7 +191,6 @@ class AtelierViewModel(
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
-    private var adCountdownJob: Job? = null
     private var levelLoadJob: Job? = null
     private var lastSyncedLivesStamp: Long = -1L
 
@@ -246,10 +228,6 @@ class AtelierViewModel(
 
     fun clearFeedback() {
         _feedbackMessage.value = null
-    }
-
-    fun setBannerTestMode(mode: BannerAdTestMode) {
-        _bannerTestMode.value = mode
     }
 
     fun dismissOutOfLivesPrompt() {
@@ -522,34 +500,32 @@ class AtelierViewModel(
                 return
             }
         }
+        if (_rewardedAdState.value.isLoading || _rewardedAdState.value.isShowing) {
+            return
+        }
         _outOfLivesPromptLevel.value = null
-        adCountdownJob?.cancel()
         _rewardedAdState.value = RewardedAdState(
-            isShowing = true,
-            secondsRemaining = AD_DURATION_SECONDS,
-            isRewardReady = false,
+            isLoading = true,
+            isShowing = false,
             pendingRetryLevel = pendingRetryLevel,
             purpose = purpose
         )
-        adCountdownJob = viewModelScope.launch {
-            for (sec in (AD_DURATION_SECONDS - 1) downTo 0) {
-                delay(1000L)
-                _rewardedAdState.value = _rewardedAdState.value.copy(
-                    secondsRemaining = sec,
-                    isRewardReady = sec == 0
-                )
-            }
-        }
     }
 
-    fun claimRewardedAdReward() {
+    fun onRealRewardedAdStarted() {
+        _rewardedAdState.value = _rewardedAdState.value.copy(
+            isLoading = false,
+            isShowing = true
+        )
+    }
+
+    fun onRealRewardedAdEarned() {
         val adState = _rewardedAdState.value
-        if (!adState.isRewardReady) return
-        val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val currentDash = (dashboardState.value as? UiState.Success)?.data
         val pendingLevel = adState.pendingRetryLevel
         val purpose = adState.purpose
-        adCountdownJob?.cancel()
-        _rewardedAdState.value = RewardedAdState(isShowing = false)
+        _rewardedAdState.value = RewardedAdState()
+        if (currentDash == null) return
 
         if (purpose == RewardedAdPurpose.WHEEL_SPIN) {
             _wheelState.value = _wheelState.value.copy(
@@ -609,9 +585,18 @@ class AtelierViewModel(
         }
     }
 
+    fun onRealRewardedAdDismissedWithoutReward(message: String) {
+        _rewardedAdState.value = RewardedAdState()
+        _feedbackMessage.value = message
+    }
+
+    fun onRealRewardedAdUnavailable(message: String) {
+        _rewardedAdState.value = RewardedAdState()
+        _feedbackMessage.value = message
+    }
+
     fun cancelRewardedAd() {
-        adCountdownJob?.cancel()
-        _rewardedAdState.value = RewardedAdState(isShowing = false)
+        _rewardedAdState.value = RewardedAdState()
     }
 
     // Daily Fortune Wheel
@@ -669,18 +654,6 @@ class AtelierViewModel(
         }
     }
 
-    fun activateTestUnlimitedPass(durationMs: Long, label: String) {
-        val expiresAt = System.currentTimeMillis() + durationMs
-        viewModelScope.launch {
-            dataSource.activateUnlimitedLivesPass(expiresAt)
-                .onSuccess {
-                    _feedbackMessage.value = "$label activé !"
-                }
-                .onFailure { err ->
-                    _feedbackMessage.value = err.localizedMessage ?: "Impossible d'activer le pass."
-                }
-        }
-    }
 
     fun buildOrUpgradeMonument(spec: MonumentSpec) {
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
@@ -767,7 +740,6 @@ class AtelierViewModel(
 
     override fun onCleared() {
         super.onCleared()
-        adCountdownJob?.cancel()
         levelLoadJob?.cancel()
     }
 }

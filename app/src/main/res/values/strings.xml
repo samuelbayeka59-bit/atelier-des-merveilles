@@ -8,7 +8,7 @@
     <string name="nav_builder">Construire</string>
     <string name="nav_profile">Palmarès</string>
     <string name="nav_settings">Options</string>
-    <string name="ad_banner_badge">PUB TEST</string>
-    <string name="ad_rewarded_title">Publicité Sponsorisée (Test 10s)</string>
+    <string name="ad_banner_badge">PUBLICITÉ</string>
+    <string name="ad_rewarded_title">Publicité Sponsorisée</string>
     <string name="ad_rewarded_claim">Réclamer +1 Vie</string>
 </resources>

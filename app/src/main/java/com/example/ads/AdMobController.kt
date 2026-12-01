@@ -1,0 +1,307 @@
+package com.example.ads
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.BuildConfig
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+object AdMobController {
+
+    private const val TAG = "AtelierAdMob"
+    private var isInitialized = false
+    private var rewardedAd: RewardedAd? = null
+    private var isLoadingRewarded = false
+    private var pendingWaitJob: Job? = null
+
+    fun initialize(context: Context) {
+        val appCtx = context.applicationContext
+        if (!isInitialized) {
+            isInitialized = true
+            runCatching {
+                MobileAds.initialize(appCtx) {
+                    preloadRewardedAd(appCtx)
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "MobileAds initialization unavailable", err)
+            }
+        }
+        preloadRewardedAd(appCtx)
+    }
+
+    fun preloadRewardedAd(
+        context: Context,
+        onLoaded: (() -> Unit)? = null,
+        onFailed: (() -> Unit)? = null
+    ) {
+        if (rewardedAd != null) {
+            onLoaded?.invoke()
+            return
+        }
+        if (isLoadingRewarded) return
+
+        val appCtx = context.applicationContext
+        isLoadingRewarded = true
+        runCatching {
+            val request = AdRequest.Builder().build()
+            RewardedAd.load(
+                appCtx,
+                BuildConfig.ADMOB_REWARDED_UNIT_ID,
+                request,
+                object : RewardedAdLoadCallback() {
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        isLoadingRewarded = false
+                        rewardedAd = ad
+                        onLoaded?.invoke()
+                    }
+
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        isLoadingRewarded = false
+                        rewardedAd = null
+                        Log.w(TAG, "Rewarded ad failed to load: ${error.message}")
+                        onFailed?.invoke()
+                    }
+                }
+            )
+        }.onFailure { err ->
+            isLoadingRewarded = false
+            Log.w(TAG, "RewardedAd.load failed", err)
+            onFailed?.invoke()
+        }
+    }
+
+    fun cancelPendingShow() {
+        pendingWaitJob?.cancel()
+        pendingWaitJob = null
+    }
+
+    fun showRewardedAd(
+        activity: Activity,
+        scope: CoroutineScope,
+        onAdOpened: () -> Unit,
+        onUserEarnedReward: () -> Unit,
+        onDismissedWithoutReward: () -> Unit,
+        onUnavailable: () -> Unit
+    ) {
+        pendingWaitJob?.cancel()
+        val readyAd = rewardedAd
+        if (readyAd != null) {
+            presentRewardedAd(
+                activity = activity,
+                ad = readyAd,
+                onAdOpened = onAdOpened,
+                onUserEarnedReward = onUserEarnedReward,
+                onDismissedWithoutReward = onDismissedWithoutReward,
+                onUnavailable = onUnavailable
+            )
+            return
+        }
+
+        // Précharge immédiate et attente courte avec spinner de chargement
+        var settled = false
+        preloadRewardedAd(
+            context = activity.applicationContext,
+            onLoaded = {
+                if (!settled) {
+                    val freshAd = rewardedAd
+                    if (freshAd != null) {
+                        settled = true
+                        pendingWaitJob?.cancel()
+                        presentRewardedAd(
+                            activity = activity,
+                            ad = freshAd,
+                            onAdOpened = onAdOpened,
+                            onUserEarnedReward = onUserEarnedReward,
+                            onDismissedWithoutReward = onDismissedWithoutReward,
+                            onUnavailable = onUnavailable
+                        )
+                    }
+                }
+            },
+            onFailed = {
+                if (!settled) {
+                    settled = true
+                    pendingWaitJob?.cancel()
+                    onUnavailable()
+                }
+            }
+        )
+
+        pendingWaitJob = scope.launch(Dispatchers.Main) {
+            delay(8000L)
+            if (!settled) {
+                val loadedNow = rewardedAd
+                settled = true
+                if (loadedNow != null) {
+                    presentRewardedAd(
+                        activity = activity,
+                        ad = loadedNow,
+                        onAdOpened = onAdOpened,
+                        onUserEarnedReward = onUserEarnedReward,
+                        onDismissedWithoutReward = onDismissedWithoutReward,
+                        onUnavailable = onUnavailable
+                    )
+                } else {
+                    onUnavailable()
+                }
+            }
+        }
+    }
+
+    private fun presentRewardedAd(
+        activity: Activity,
+        ad: RewardedAd,
+        onAdOpened: () -> Unit,
+        onUserEarnedReward: () -> Unit,
+        onDismissedWithoutReward: () -> Unit,
+        onUnavailable: () -> Unit
+    ) {
+        rewardedAd = null
+        var earned = false
+        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                onAdOpened()
+            }
+
+            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                Log.w(TAG, "Failed to show rewarded ad: ${adError.message}")
+                preloadRewardedAd(activity.applicationContext)
+                onUnavailable()
+            }
+
+            override fun onAdDismissedFullScreenContent() {
+                preloadRewardedAd(activity.applicationContext)
+                if (!earned) {
+                    onDismissedWithoutReward()
+                }
+            }
+        }
+
+        runCatching {
+            ad.show(activity) { _ ->
+                earned = true
+                onUserEarnedReward()
+            }
+        }.onFailure { err ->
+            Log.w(TAG, "Error showing rewarded ad", err)
+            preloadRewardedAd(activity.applicationContext)
+            onUnavailable()
+        }
+    }
+}
+
+@Composable
+fun AtelierBannerAd(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var adLoaded by remember { mutableStateOf(false) }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(),
+        exit = shrinkVertically(),
+        modifier = modifier
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admob_banner_container"),
+            contentAlignment = Alignment.Center
+        ) {
+            val widthDp = maxWidth.value.toInt().coerceIn(320, 728)
+            val adView = remember(context, widthDp) {
+                runCatching {
+                    val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp)
+                    AdView(context).apply {
+                        adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
+                        setAdSize(adaptiveSize)
+                        adListener = object : AdListener() {
+                            override fun onAdLoaded() {
+                                adLoaded = true
+                            }
+
+                            override fun onAdFailedToLoad(error: LoadAdError) {
+                                adLoaded = false
+                            }
+                        }
+                        loadAd(AdRequest.Builder().build())
+                    }
+                }.getOrNull()
+            }
+
+            DisposableEffect(lifecycleOwner, adView) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_RESUME -> runCatching { adView?.resume() }
+                        Lifecycle.Event.ON_PAUSE -> runCatching { adView?.pause() }
+                        else -> Unit
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose {
+                    lifecycleOwner.lifecycle.removeObserver(observer)
+                    runCatching { adView?.destroy() }
+                }
+            }
+
+            if (adView != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = if (adLoaded) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(0.dp)
+                ) {
+                    AndroidView(
+                        factory = { adView },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}

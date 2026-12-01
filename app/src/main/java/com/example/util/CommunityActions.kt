@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Patterns
 import com.example.i18n.AtelierStrings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -59,48 +58,36 @@ object CommunityActions {
         }
     }
 
-    fun openPlayStoreReview(
+    fun openPriorityStoreReview(
         context: Context,
-        scope: kotlinx.coroutines.CoroutineScope,
+        scope: CoroutineScope,
         strings: AtelierStrings,
         onFeedback: (String) -> Unit
     ) {
+        if (StoreDistributionHelper.findBestInstalledStore(context) != null) {
+            if (StoreDistributionHelper.openPriorityStore(context)) {
+                return
+            }
+        }
+
         if (!ExternalLinkOpener.hasValidatedInternet(context)) {
             onFeedback(strings.linkOfflineNoInternetMsg)
             return
         }
 
-        val pkg = context.packageName
-        val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val canOpenMarket = runCatching {
-            marketIntent.resolveActivity(context.packageManager) != null
-        }.getOrDefault(false)
-        val openedMarket = if (canOpenMarket) {
-            runCatching {
-                context.startActivity(marketIntent)
-                true
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-
-        if (!openedMarket) {
-            val webUrl = "https://play.google.com/store/apps/details?id=$pkg"
-            onFeedback(strings.checkingLinkMsg)
-            scope.launch {
-                when (ExternalLinkOpener.checkUrlReachable(webUrl)) {
-                    LinkPreflightResult.Reachable -> {
-                        if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
-                            onFeedback(strings.playStoreFallbackMsg)
-                        }
+        val webUrl = StoreDistributionHelper.FALLBACK_WEB_STORES_URL
+        onFeedback(strings.checkingLinkMsg)
+        scope.launch {
+            when (ExternalLinkOpener.checkUrlReachable(webUrl)) {
+                LinkPreflightResult.Reachable -> {
+                    if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
+                        onFeedback(strings.storeFallbackMsg)
                     }
-                    LinkPreflightResult.NoInternet -> onFeedback(strings.linkOfflineNoInternetMsg)
-                    LinkPreflightResult.NetworkSlowOrBlocked -> onFeedback(strings.linkSlowOrBlockedMsg)
-                    is LinkPreflightResult.PageUnavailable -> onFeedback(strings.playStoreFallbackMsg)
-                    LinkPreflightResult.InvalidUrl -> onFeedback(strings.playStoreFallbackMsg)
                 }
+                LinkPreflightResult.NoInternet -> onFeedback(strings.linkOfflineNoInternetMsg)
+                LinkPreflightResult.NetworkSlowOrBlocked -> onFeedback(strings.linkSlowOrBlockedMsg)
+                is LinkPreflightResult.PageUnavailable,
+                LinkPreflightResult.InvalidUrl -> onFeedback(strings.storeFallbackMsg)
             }
         }
     }

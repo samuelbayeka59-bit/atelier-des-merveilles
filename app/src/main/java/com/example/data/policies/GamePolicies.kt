@@ -43,24 +43,24 @@ object GamePolicies {
         PolicyDocumentSpec(
             id = "terms",
             title = "Conditions Générales d'Utilisation",
-            shortDescription = "Règles d'accès au jeu, achats virtuels et bon usage.",
+            shortDescription = "Règles d'accès au jeu, objets virtuels et boutiques officielles.",
             fileName = "conditions.html",
             paragraphs = listOf(
                 "1. Objet : Atelier des Merveilles est un jeu mobile de réflexion architecturale composé de 100 mondes et 5 000 niveaux progressifs avec niveaux Boss.",
                 "2. Monnaie et objets virtuels : Les points architecturaux, vies, indices et jetons de coups n'ont aucune valeur monétaire réelle et sont utilisables exclusivement dans l'application.",
-                "3. Achats intégrés (Pass Vies Illimitées 48h — 1,99 $ et 1 Semaine — 5,00 $) : Lors de la publication sur Google Play, les paiements sont traités de façon sécurisée par Google Play Billing. En mode aperçu/test, aucune facturation réelle n'est déclenchée.",
+                "3. Boutique de l'Atelier & Récompenses : Les objets de progression (vies, indices, jetons de coups et bonus) s'obtiennent gratuitement via vos points architecturaux, la Roue Quotidienne ou le visionnage volontaire de vidéos publicitaires Google AdMob. Téléchargez toujours l'application depuis nos boutiques Android officielles partenaires (Palm Store, AHA Games, Samsung Galaxy Store, Huawei AppGallery ou Xiaomi GetApps) pour bénéficier des mises à jour sécurisées.",
                 "4. Classement mondial : Les pseudonymes choisis doivent rester respectueux. Tout comportement frauduleux ou altération artificielle des scores peut entraîner le retrait du classement."
             )
         ),
         PolicyDocumentSpec(
             id = "ads",
             title = "Politique Publicitaire & AdMob",
-            shortDescription = "Fonctionnement des bannières en ligne et des vidéos récompensées.",
+            shortDescription = "Fonctionnement des bannières AdMob et des vidéos récompensées.",
             fileName = "publicites.html",
             paragraphs = listOf(
                 "1. Publicités bannières : Lorsque votre appareil dispose d'une connexion Internet active, une bannière publicitaire discrète est affichée afin de financer gratuitement le développement du jeu.",
-                "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire (10 secondes en test, ou 15 à 30 secondes via Google AdMob après publication) pour recevoir +1 Vie, +1 Indice, +1 Jeton (+4 coups) ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
-                "3. Partenaires & consentement : Lors de l'activation du SDK Google AdMob pour Google Play, un formulaire de consentement (RGPD / UMP) permettra de choisir entre publicités personnalisées ou non personnalisées."
+                "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire via Google AdMob pour recevoir +1 Vie, +1 Indice, +1 Jeton (+4 coups) ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
+                "3. Partenaires & consentement : Le SDK officiel Google AdMob diffuse les annonces sur les boutiques Android officielles partenaires (Palm Store, AHA Games, Samsung Galaxy Store, Huawei AppGallery, Xiaomi GetApps) et respecte les paramètres de confidentialité et de consentement applicables."
             )
         ),
         PolicyDocumentSpec(

@@ -78,7 +78,7 @@ fun AtelierHomeScreen(
     onClaimDailyBonus: () -> Unit,
     onOpenLanguagePicker: () -> Unit,
     onShareGame: () -> Unit,
-    onRatePlayStore: () -> Unit,
+    onRateStore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val audio = LocalAtelierAudio.current
@@ -599,7 +599,7 @@ fun AtelierHomeScreen(
                     Button(
                         onClick = {
                             audio?.playClick()
-                            onRatePlayStore()
+                            onRateStore()
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = GoldBright,
@@ -609,11 +609,11 @@ fun AtelierHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .testTag("home_rate_playstore_button")
+                            .testTag("home_rate_store_button")
                     ) {
                         Icon(Icons.Filled.RateReview, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.ratePlayStoreBtn, fontWeight = FontWeight.Bold)
+                        Text(strings.rateStoreBtn, fontWeight = FontWeight.Bold)
                     }
                 }
             }

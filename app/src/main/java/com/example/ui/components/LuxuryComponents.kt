@@ -1,10 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,13 +21,12 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -41,31 +36,25 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ads.AtelierBannerAd
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAtelierStrings
@@ -76,7 +65,6 @@ import com.example.ui.theme.RubyHeart
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.viewmodel.RewardedAdPurpose
 import com.example.ui.viewmodel.RewardedAdState
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
 
@@ -281,95 +269,14 @@ fun AtelierTopHudBar(
 }
 
 @Composable
-fun SimulatedAdBanner(
+fun AdMobBannerBar(
     visible: Boolean,
-    onBannerClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val mockAds = remember {
-        listOf(
-            "Horlogerie Céleste — L'élégance du temps" to "Découvrir",
-            "Jardins Botaniques Royaux — Visite privée" to "Explorer",
-            "Éditions Grand Atelier — Beaux livres d'art" to "Voir",
-            "Croisières Syracuse — Méditerranée d'Or" to "Réserver"
-        )
-    }
-    var adIndex by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(visible) {
-        while (visible) {
-            delay(8000L)
-            adIndex = (adIndex + 1) % mockAds.size
-        }
-    }
-
-    AnimatedVisibility(
+    AtelierBannerAd(
         visible = visible,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
         modifier = modifier
-    ) {
-        val audio = LocalAtelierAudio.current
-        val (headline, cta) = mockAds[adIndex]
-        Surface(
-            color = SapphireDeep,
-            tonalElevation = 6.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    audio?.playClick()
-                    onBannerClick()
-                }
-                .testTag("simulated_ad_banner")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        color = GoldBright,
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = "PUB TEST",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = SapphireDeep,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = headline,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Surface(
-                    color = Color.White.copy(alpha = 0.16f),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = cta,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GoldBright,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -620,12 +527,11 @@ fun OutOfBonusMovesDialog(
 }
 
 @Composable
-fun SimulatedRewardedAdOverlay(
+fun RewardedAdLoadingOverlay(
     adState: RewardedAdState,
-    onClaimReward: () -> Unit,
     onCancel: () -> Unit
 ) {
-    if (!adState.isShowing) return
+    if (!adState.isLoading) return
 
     val strings = LocalAtelierStrings.current
     val rewardText = when (adState.purpose) {
@@ -634,17 +540,11 @@ fun SimulatedRewardedAdOverlay(
         RewardedAdPurpose.BONUS_MOVES_TOKEN -> strings.rewardPlusMovesToken
         RewardedAdPurpose.EXTRA_LIFE -> strings.rewardPlusLife
     }
-    val rewardIcon = when (adState.purpose) {
-        RewardedAdPurpose.WHEEL_SPIN -> Icons.Filled.Casino
-        RewardedAdPurpose.HINT_TOKEN -> Icons.Filled.Lightbulb
-        RewardedAdPurpose.BONUS_MOVES_TOKEN -> Icons.Filled.AddCircle
-        RewardedAdPurpose.EXTRA_LIFE -> Icons.Filled.Favorite
-    }
 
     Dialog(
-        onDismissRequest = { if (adState.isRewardReady) onClaimReward() },
+        onDismissRequest = onCancel,
         properties = DialogProperties(
-            dismissOnBackPress = false,
+            dismissOnBackPress = true,
             dismissOnClickOutside = false,
             usePlatformDefaultWidth = false
         )
@@ -652,163 +552,127 @@ fun SimulatedRewardedAdOverlay(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(24.dp),
             contentAlignment = Alignment.Center
         ) {
             Card(
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = SapphireDeep),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 480.dp)
-                    .testTag("simulated_rewarded_ad_dialog")
+                    .widthIn(max = 420.dp)
+                    .testTag("rewarded_ad_loading_dialog")
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            color = GoldBright,
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text(
-                                text = strings.adOverlayBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = SapphireDeep,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                        if (!adState.isRewardReady) {
-                            Text(
-                                text = "${adState.secondsRemaining}s",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = GoldBright
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Filled.CheckCircle,
-                                contentDescription = strings.okReady,
-                                tint = EmeraldBuilt,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(22.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(Color(0xFF1F385C), Color(0xFF2B4D7E))
-                                )
-                            )
-                            .padding(22.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    progress = { (10 - adState.secondsRemaining) / 10f },
-                                    modifier = Modifier.size(84.dp),
-                                    color = GoldBright,
-                                    trackColor = Color.White.copy(alpha = 0.2f),
-                                    strokeWidth = 6.dp
-                                )
-                                Text(
-                                    text = if (adState.isRewardReady) strings.okReady else "${adState.secondsRemaining}",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = strings.adSalonTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                color = GoldBright,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = strings.adOverlayDesc(rewardText),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFD2DCEB),
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(18.dp))
-
-                    LinearProgressIndicator(
-                        progress = { (10 - adState.secondsRemaining) / 10f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                    CircularProgressIndicator(
                         color = GoldBright,
-                        trackColor = Color.White.copy(alpha = 0.2f)
+                        strokeWidth = 4.dp,
+                        modifier = Modifier.size(48.dp)
                     )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    val audio = LocalAtelierAudio.current
-                    Button(
-                        onClick = {
-                            audio?.playGain()
-                            onClaimReward()
-                        },
-                        enabled = adState.isRewardReady,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = GoldBright,
-                            contentColor = SapphireDeep,
-                            disabledContainerColor = Color.White.copy(alpha = 0.14f),
-                            disabledContentColor = Color.White.copy(alpha = 0.5f)
-                        ),
-                        shape = RoundedCornerShape(16.dp),
+                    Text(
+                        text = strings.adLoadingTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = GoldBright,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = strings.adLoadingDesc(rewardText),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFD2DCEB),
+                        textAlign = TextAlign.Center
+                    )
+                    OutlinedButton(
+                        onClick = onCancel,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD2DCEB)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("claim_ad_life_button")
+                            .height(48.dp)
+                            .testTag("cancel_ad_loading_button")
                     ) {
-                        Icon(
-                            imageVector = rewardIcon,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (adState.isRewardReady) {
-                                strings.claimRewardBtn(rewardText)
-                            } else {
-                                strings.waitSecondsBtn(adState.secondsRemaining)
-                            },
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Text(strings.cancelBtn)
                     }
+                }
+            }
+        }
+    }
+}
 
-                    if (!adState.isRewardReady) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                audio?.playClick()
-                                onCancel()
-                            },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFBAC7DA)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(strings.abandonAdBtn)
-                        }
-                    }
+@Composable
+fun OfficialStoreRequiredScreen(
+    storeName: String,
+    onOpenStore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAtelierStrings.current
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            shape = RoundedCornerShape(28.dp),
+            colors = CardDefaults.cardColors(containerColor = SapphireDeep),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 480.dp)
+                .testTag("official_store_required_card")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = GoldBright.copy(alpha = 0.20f),
+                    modifier = Modifier.size(72.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingBag,
+                        contentDescription = null,
+                        tint = GoldBright,
+                        modifier = Modifier.padding(18.dp)
+                    )
+                }
+                Text(
+                    text = strings.officialStoreRequiredTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = GoldBright,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = strings.officialStoreRequiredDesc(storeName),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color(0xFFE0E8F5),
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = onOpenStore,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBright,
+                        contentColor = SapphireDeep
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("open_priority_store_button")
+                ) {
+                    Text(
+                        text = strings.officialStoreOpenBtn(storeName),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }

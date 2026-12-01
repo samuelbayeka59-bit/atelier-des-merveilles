@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -6,6 +7,21 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
+}
+
+val envProps = Properties().apply {
+  val envFile = rootProject.file(".env")
+  if (envFile.exists()) {
+    envFile.inputStream().use { load(it) }
+  }
+}
+
+fun resolveEnvConfig(key: String, defaultValue: String): String {
+  val fromFile = envProps.getProperty(key)?.trim()?.trim('"')
+  if (!fromFile.isNullOrEmpty()) return fromFile
+  val fromEnv = System.getenv(key)?.trim()?.trim('"')
+  if (!fromEnv.isNullOrEmpty()) return fromEnv
+  return defaultValue
 }
 
 android {
@@ -20,6 +36,18 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    val admobAppId = resolveEnvConfig("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
+    val admobBannerUnitId = resolveEnvConfig("ADMOB_BANNER_UNIT_ID", "ca-app-pub-3940256099942544/6300978111")
+    val admobRewardedUnitId = resolveEnvConfig("ADMOB_REWARDED_UNIT_ID", "ca-app-pub-3940256099942544/5224354917")
+    val requireOfficialStoreInstall =
+      resolveEnvConfig("REQUIRE_OFFICIAL_STORE_INSTALL", "false").toBooleanStrictOrNull() ?: false
+
+    manifestPlaceholders["admobAppId"] = admobAppId
+    buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
+    buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerUnitId\"")
+    buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
+    buildConfigField("boolean", "REQUIRE_OFFICIAL_STORE_INSTALL", requireOfficialStoreInstall.toString())
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -76,6 +104,10 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("ADMOB_APP_ID")
+  ignoreList.add("ADMOB_BANNER_UNIT_ID")
+  ignoreList.add("ADMOB_REWARDED_UNIT_ID")
+  ignoreList.add("REQUIRE_OFFICIAL_STORE_INSTALL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -120,6 +152,7 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
+  implementation(libs.play.services.ads)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
