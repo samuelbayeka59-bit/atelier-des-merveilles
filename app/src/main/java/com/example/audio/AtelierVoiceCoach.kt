@@ -126,25 +126,27 @@ class AtelierVoiceCoach(context: Context) {
                 }
         }.getOrNull()
 
-        runCatching {
-            var engine: TextToSpeech? = null
-            engine = TextToSpeech(appContext) { status ->
-                runCatching {
-                    if (status == TextToSpeech.SUCCESS) {
-                        val readyEngine = engine ?: return@runCatching
-                        runCatching {
-                            if (speechAttrs != null) {
-                                readyEngine.setAudioAttributes(speechAttrs)
+        mainHandler.postDelayed({
+            runCatching {
+                var engine: TextToSpeech? = null
+                engine = TextToSpeech(appContext) { status ->
+                    runCatching {
+                        if (status == TextToSpeech.SUCCESS) {
+                            val readyEngine = engine ?: return@runCatching
+                            runCatching {
+                                if (speechAttrs != null) {
+                                    readyEngine.setAudioAttributes(speechAttrs)
+                                }
+                                readyEngine.setOnUtteranceProgressListener(progressListener)
                             }
-                            readyEngine.setOnUtteranceProgressListener(progressListener)
+                            isReady.set(true)
+                            configureVoicesAndPrebake(readyEngine, currentLanguage)
                         }
-                        isReady.set(true)
-                        configureVoicesAndPrebake(readyEngine, currentLanguage)
                     }
                 }
+                tts = engine
             }
-            tts = engine
-        }
+        }, 600L)
     }
 
     private val progressListener = object : UtteranceProgressListener() {

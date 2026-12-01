@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,6 +57,8 @@ import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.RubyHeart
 import com.example.ui.theme.SapphireDeep
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -78,7 +79,7 @@ private data class AmbientWinterParticle(
 
 /**
  * Ambient non-interactive snowfall + shimmering gold/emerald/ruby glitter overlay.
- * Pure Canvas without pointer modifiers so all clicks pass directly to the UI underneath.
+ * Uses a throttled ~30fps ticker and pre-allocated Path so the UI thread never stalls.
  */
 @Composable
 fun ChristmasSnowAndGlitterOverlay(
@@ -90,11 +91,11 @@ fun ChristmasSnowAndGlitterOverlay(
     var elapsedSeconds by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(visible) {
-        val startNanos = withFrameNanos { it }
-        while (true) {
-            withFrameNanos { now ->
-                elapsedSeconds = (now - startNanos) / 1_000_000_000f
-            }
+        delay(250L)
+        val startNanos = System.nanoTime()
+        while (isActive) {
+            elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000f
+            delay(33L)
         }
     }
 
@@ -107,7 +108,7 @@ fun ChristmasSnowAndGlitterOverlay(
             Color(0xFFFCA5A5),
             Color(0xFFBAE6FD)
         )
-        List(58) { idx ->
+        List(38) { idx ->
             val glitter = idx % 3 == 0
             AmbientWinterParticle(
                 startX = rng.nextFloat(),
@@ -116,7 +117,7 @@ fun ChristmasSnowAndGlitterOverlay(
                 swayAmplitude = 0.012f + rng.nextFloat() * 0.025f,
                 swayFreq = 0.7f + rng.nextFloat() * 1.4f,
                 phase = rng.nextFloat() * (2f * PI.toFloat()),
-                radius = if (glitter) (4.5f + rng.nextFloat() * 5.5f) else (2.4f + rng.nextFloat() * 4.2f),
+                radius = if (glitter) (4.5f + rng.nextFloat() * 5.5f) else (2.4f + rng.nextFloat() * 4.0f),
                 isGlitter = glitter,
                 color = if (glitter) glitterColors[idx % glitterColors.size] else Color.White,
                 twinkleSpeed = 2.5f + rng.nextFloat() * 4.5f
@@ -124,37 +125,41 @@ fun ChristmasSnowAndGlitterOverlay(
         }
     }
 
+    val sparklePath = remember { Path() }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val t = elapsedSeconds
 
         for (p in particles) {
-            val cyFrac = (p.startY + t * p.fallSpeed) % 1.06f - 0.03f
+            val cyFrac = ((p.startY + t * p.fallSpeed) % 1.06f) - 0.03f
             val cxFrac = p.startX + sin(t * p.swayFreq + p.phase) * p.swayAmplitude
             val cx = cxFrac * w
             val cy = cyFrac * h
-            val twinkle = 0.42f + 0.58f * ((sin(t * p.twinkleSpeed + p.phase) + 1f) * 0.5f)
+            val twinkle = (0.42f + 0.58f * ((sin(t * p.twinkleSpeed + p.phase) + 1f) * 0.5f)).coerceIn(0f, 1f)
 
             if (p.isGlitter) {
                 rotate(degrees = t * 55f + p.phase * 30f, pivot = Offset(cx, cy)) {
                     drawMiniChristmasSparkle(
+                        path = sparklePath,
                         center = Offset(cx, cy),
                         radius = p.radius * (0.75f + 0.35f * twinkle),
-                        color = p.color.copy(alpha = 0.68f * twinkle)
+                        color = p.color.copy(alpha = (0.68f * twinkle).coerceIn(0f, 1f))
                     )
                 }
             } else {
                 drawCircle(
-                    color = p.color.copy(alpha = 0.42f * twinkle),
+                    color = p.color.copy(alpha = (0.42f * twinkle).coerceIn(0f, 1f)),
                     radius = p.radius,
                     center = Offset(cx, cy)
                 )
-                if (p.radius > 4.6f) {
+                if (p.radius > 4.4f) {
                     drawSnowflakeArms(
                         center = Offset(cx, cy),
                         armLength = p.radius * 1.4f,
-                        color = Color.White.copy(alpha = 0.36f * twinkle)
+                        color = Color.White.copy(alpha = (0.36f * twinkle).coerceIn(0f, 1f))
                     )
                 }
             }
@@ -175,11 +180,11 @@ fun ChristmasStringLightsBar(
     var elapsedSeconds by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(visible) {
-        val startNanos = withFrameNanos { it }
-        while (true) {
-            withFrameNanos { now ->
-                elapsedSeconds = (now - startNanos) / 1_000_000_000f
-            }
+        delay(200L)
+        val startNanos = System.nanoTime()
+        while (isActive) {
+            elapsedSeconds = (System.nanoTime() - startNanos) / 1_000_000_000f
+            delay(45L)
         }
     }
 
@@ -192,6 +197,8 @@ fun ChristmasStringLightsBar(
             Color(0xFFF472B6)
         )
     }
+
+    val wirePath = remember { Path() }
 
     Canvas(
         modifier = modifier
@@ -209,17 +216,17 @@ fun ChristmasStringLightsBar(
     ) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val count = 13
         val spacing = w / (count + 1)
 
-        val wirePath = Path().apply {
-            moveTo(0f, 3f)
-            for (i in 0..count) {
-                val x1 = i * spacing
-                val x2 = (i + 1) * spacing
-                val midX = (x1 + x2) * 0.5f
-                quadraticTo(midX, h * 0.52f, x2.coerceAtMost(w), 4f)
-            }
+        wirePath.reset()
+        wirePath.moveTo(0f, 3f)
+        for (i in 0..count) {
+            val x1 = i * spacing
+            val x2 = (i + 1) * spacing
+            val midX = (x1 + x2) * 0.5f
+            wirePath.quadraticTo(midX, h * 0.52f, x2.coerceAtMost(w), 4f)
         }
         drawPath(
             path = wirePath,
@@ -231,29 +238,25 @@ fun ChristmasStringLightsBar(
             val bx = i * spacing
             val by = h * 0.45f
             val baseColor = bulbColors[i % bulbColors.size]
-            val pulse = 0.55f + 0.45f * ((sin(elapsedSeconds * 3.8f + i * 0.9f) + 1f) * 0.5f)
+            val pulse = (0.55f + 0.45f * ((sin(elapsedSeconds * 3.8f + i * 0.9f) + 1f) * 0.5f)).coerceIn(0f, 1f)
 
-            // Soft festive halo
             drawCircle(
-                color = baseColor.copy(alpha = 0.34f * pulse),
+                color = baseColor.copy(alpha = (0.34f * pulse).coerceIn(0f, 1f)),
                 radius = 14f + 5f * pulse,
                 center = Offset(bx, by + 5f)
             )
-            // Socket cap
             drawRect(
                 color = Color(0xFFD4AF37),
                 topLeft = Offset(bx - 3.5f, by - 4f),
                 size = Size(7f, 5f)
             )
-            // Glowing bulb
             drawCircle(
-                color = baseColor.copy(alpha = 0.80f + 0.20f * pulse),
+                color = baseColor.copy(alpha = (0.80f + 0.20f * pulse).coerceIn(0f, 1f)),
                 radius = 6.2f,
                 center = Offset(bx, by + 5f)
             )
-            // Specular highlight
             drawCircle(
-                color = Color.White.copy(alpha = 0.78f * pulse),
+                color = Color.White.copy(alpha = (0.78f * pulse).coerceIn(0f, 1f)),
                 radius = 2.2f,
                 center = Offset(bx - 1.6f, by + 3.2f)
             )
@@ -280,18 +283,20 @@ fun ChristmasHomeBannerCard(
     var animTime by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(Unit) {
-        val startNanos = withFrameNanos { it }
-        while (true) {
-            withFrameNanos { now ->
-                animTime = (now - startNanos) / 1_000_000_000f
-            }
+        delay(220L)
+        val startNanos = System.nanoTime()
+        while (isActive) {
+            animTime = (System.nanoTime() - startNanos) / 1_000_000_000f
+            delay(45L)
         }
     }
 
+    val reusablePath = remember { Path() }
+
     Card(
         shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF102430)),
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 600.dp)
@@ -314,41 +319,37 @@ fun ChristmasHomeBannerCard(
                     )
                 )
         ) {
-            // Custom Festive Christmas Tree, Star, Ornaments, Gifts & Sparkles Scene
             Canvas(
-                modifier = Modifier
-                    .matchParentSize()
+                modifier = Modifier.matchParentSize()
             ) {
                 val w = size.width
                 val h = size.height
+                if (w <= 1f || h <= 1f) return@Canvas
 
-                // Twinkling background glitter specks
-                for (i in 0 until 18) {
+                for (i in 0 until 16) {
                     val sx = ((i * 73 + 19) % 100) / 100f * w
                     val sy = ((i * 41 + 11) % 90) / 100f * h
-                    val glow = 0.35f + 0.65f * ((sin(animTime * 3.4f + i * 1.1f) + 1f) * 0.5f)
+                    val glow = (0.35f + 0.65f * ((sin(animTime * 3.4f + i * 1.1f) + 1f) * 0.5f)).coerceIn(0f, 1f)
                     drawMiniChristmasSparkle(
+                        path = reusablePath,
                         center = Offset(sx, sy),
                         radius = 4.5f + (i % 3) * 2f,
-                        color = GoldBright.copy(alpha = 0.45f * glow)
+                        color = GoldBright.copy(alpha = (0.45f * glow).coerceIn(0f, 1f))
                     )
                 }
 
-                // Draw illustrated Christmas tree on the right side
                 val treeCenterX = w * 0.83f
                 val treeTopY = h * 0.14f
                 val treeBottomY = h * 0.83f
                 val treeHeight = treeBottomY - treeTopY
                 val maxHalfW = minOf(w * 0.15f, 68f)
 
-                // Trunk
                 drawRect(
                     color = Color(0xFF6D4C41),
                     topLeft = Offset(treeCenterX - maxHalfW * 0.14f, treeBottomY - 4f),
                     size = Size(maxHalfW * 0.28f, h * 0.11f)
                 )
 
-                // Three pine tiers
                 val tiers = listOf(
                     Triple(0.0f, 0.44f, 0.52f),
                     Triple(0.24f, 0.70f, 0.78f),
@@ -358,32 +359,30 @@ fun ChristmasHomeBannerCard(
                     val yTop = treeTopY + treeHeight * topFrac
                     val yBot = treeTopY + treeHeight * botFrac
                     val half = maxHalfW * widthFrac
-                    val pinePath = Path().apply {
-                        moveTo(treeCenterX, yTop)
-                        lineTo(treeCenterX + half, yBot)
-                        lineTo(treeCenterX - half, yBot)
-                        close()
-                    }
+                    reusablePath.reset()
+                    reusablePath.moveTo(treeCenterX, yTop)
+                    reusablePath.lineTo(treeCenterX + half, yBot)
+                    reusablePath.lineTo(treeCenterX - half, yBot)
+                    reusablePath.close()
                     drawPath(
-                        path = pinePath,
+                        path = reusablePath,
                         color = if (idx % 2 == 0) Color(0xFF15803D) else Color(0xFF166534)
                     )
                 }
 
-                // Glowing tree topper star
-                val starPulse = 0.75f + 0.25f * sin(animTime * 4.5f)
+                val starPulse = (0.75f + 0.25f * sin(animTime * 4.5f)).coerceIn(0.4f, 1f)
                 drawCircle(
-                    color = GoldBright.copy(alpha = 0.32f * starPulse),
+                    color = GoldBright.copy(alpha = (0.32f * starPulse).coerceIn(0f, 1f)),
                     radius = 22f,
                     center = Offset(treeCenterX, treeTopY - 2f)
                 )
                 drawMiniChristmasSparkle(
+                    path = reusablePath,
                     center = Offset(treeCenterX, treeTopY - 2f),
                     radius = 13f * starPulse,
                     color = GoldBright
                 )
 
-                // Ornaments blinking on the tree
                 val ornaments = listOf(
                     Triple(0.0f, 0.28f, RubyHeart),
                     Triple(-0.26f, 0.48f, GoldBright),
@@ -394,14 +393,13 @@ fun ChristmasHomeBannerCard(
                     Triple(-0.18f, 0.88f, Color(0xFFBAE6FD))
                 )
                 ornaments.forEachIndexed { i, (xOffFrac, yFrac, c) ->
-                    val blink = 0.65f + 0.35f * sin(animTime * 4.0f + i * 1.4f)
+                    val blink = (0.65f + 0.35f * sin(animTime * 4.0f + i * 1.4f)).coerceIn(0f, 1f)
                     val ox = treeCenterX + maxHalfW * xOffFrac
                     val oy = treeTopY + treeHeight * yFrac
-                    drawCircle(color = c.copy(alpha = 0.35f * blink), radius = 9f, center = Offset(ox, oy))
+                    drawCircle(color = c.copy(alpha = (0.35f * blink).coerceIn(0f, 1f)), radius = 9f, center = Offset(ox, oy))
                     drawCircle(color = c, radius = 4.6f, center = Offset(ox, oy))
                 }
 
-                // Wrapped presents under the tree
                 drawRoundRect(
                     color = RubyHeart,
                     topLeft = Offset(treeCenterX - maxHalfW * 0.72f, treeBottomY - 2f),
@@ -545,19 +543,23 @@ fun ChristmasHomeBannerCard(
     }
 }
 
-private fun DrawScope.drawMiniChristmasSparkle(center: Offset, radius: Float, color: Color) {
+private fun DrawScope.drawMiniChristmasSparkle(
+    path: Path,
+    center: Offset,
+    radius: Float,
+    color: Color
+) {
     val inner = radius * 0.28f
-    val path = Path().apply {
-        moveTo(center.x, center.y - radius)
-        lineTo(center.x + inner, center.y - inner)
-        lineTo(center.x + radius, center.y)
-        lineTo(center.x + inner, center.y + inner)
-        lineTo(center.x, center.y + radius)
-        lineTo(center.x - inner, center.y + inner)
-        lineTo(center.x - radius, center.y)
-        lineTo(center.x - inner, center.y - inner)
-        close()
-    }
+    path.reset()
+    path.moveTo(center.x, center.y - radius)
+    path.lineTo(center.x + inner, center.y - inner)
+    path.lineTo(center.x + radius, center.y)
+    path.lineTo(center.x + inner, center.y + inner)
+    path.lineTo(center.x, center.y + radius)
+    path.lineTo(center.x - inner, center.y + inner)
+    path.lineTo(center.x - radius, center.y)
+    path.lineTo(center.x - inner, center.y - inner)
+    path.close()
     drawPath(path = path, color = color)
 }
 

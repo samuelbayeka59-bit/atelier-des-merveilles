@@ -128,6 +128,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private fun safeFirebaseAuth(context: Context): FirebaseAuth? = runCatching {
@@ -439,6 +440,7 @@ private fun AtelierAppSession(
         puzzleSession?.level?.isBossLevel,
         currentDestination?.route
     ) {
+        delay(250L)
         audioManager.updateMusicContext(
             activeLevel = puzzleSession?.level?.levelNumber,
             isBossLevel = puzzleSession?.level?.isBossLevel == true,
@@ -712,7 +714,10 @@ private fun AtelierAppSession(
             }
 
             ChristmasSnowAndGlitterOverlay(
-                visible = audioSettings.christmasModeEnabled,
+                visible = audioSettings.christmasModeEnabled &&
+                    currentDash != null &&
+                    languageState.hasSelectedLanguage &&
+                    currentDash.profile.hasRegisteredPseudo,
                 modifier = Modifier.fillMaxSize()
             )
 

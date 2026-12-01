@@ -159,16 +159,19 @@ fun VictoryCelebrationOverlay(
         )
     }
 
+    val reusablePath = remember { Path() }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val w = size.width
         val h = size.height
+        if (w <= 1f || h <= 1f) return@Canvas
         val t = elapsedSeconds
 
         // 1. Fireworks explosions (10 staggered bursts with glowing halo rings)
         for (burst in bursts) {
             val cycleT = t - burst.triggerTimeSec
             if (cycleT in 0f..1.55f) {
-                drawFireworkBurst(burst, cycleT, w, h)
+                drawFireworkBurst(reusablePath, burst, cycleT, w, h)
             }
         }
 
@@ -186,12 +189,13 @@ fun VictoryCelebrationOverlay(
                 val alpha = (1f - norm * norm).coerceIn(0f, 1f)
                 if (alpha > 0.05f) {
                     drawFourPointSparkle(
+                        path = reusablePath,
                         center = Offset(sx, sy),
                         radius = spark.sizePx * (1.1f - 0.35f * norm),
-                        color = spark.color.copy(alpha = alpha * 0.95f)
+                        color = spark.color.copy(alpha = (alpha * 0.95f).coerceIn(0f, 1f))
                     )
                     drawCircle(
-                        color = Color.White.copy(alpha = alpha * 0.75f),
+                        color = Color.White.copy(alpha = (alpha * 0.75f).coerceIn(0f, 1f)),
                         radius = (spark.sizePx * 0.24f).coerceAtLeast(1.4f),
                         center = Offset(sx, sy)
                     )
@@ -212,35 +216,34 @@ fun VictoryCelebrationOverlay(
                 val sz = p.baseSize * (0.85f + 0.32f * shimmer)
                 when (p.shapeKind) {
                     0 -> {
-                        drawFourPointSparkle(Offset(cx, cy), sz, p.color.copy(alpha = shimmer))
-                        drawCircle(Color.White.copy(alpha = shimmer * 0.85f), radius = sz * 0.16f, center = Offset(cx, cy))
+                        drawFourPointSparkle(reusablePath, Offset(cx, cy), sz, p.color.copy(alpha = shimmer))
+                        drawCircle(Color.White.copy(alpha = (shimmer * 0.85f).coerceIn(0f, 1f)), radius = sz * 0.16f, center = Offset(cx, cy))
                     }
                     1 -> {
-                        drawSunburstSparkle(Offset(cx, cy), sz * 1.05f, p.color.copy(alpha = shimmer))
+                        drawSunburstSparkle(reusablePath, Offset(cx, cy), sz * 1.05f, p.color.copy(alpha = shimmer))
                     }
                     2 -> {
-                        drawDiamondPaillette(Offset(cx, cy), sz, p.color.copy(alpha = shimmer * 0.95f))
+                        drawDiamondPaillette(reusablePath, Offset(cx, cy), sz, p.color.copy(alpha = (shimmer * 0.95f).coerceIn(0f, 1f)))
                     }
                     3 -> {
                         val widthScale = 0.32f + 0.68f * absCos(t * 7f + p.swayPhase)
                         drawRect(
-                            color = p.color.copy(alpha = shimmer * 0.94f),
+                            color = p.color.copy(alpha = (shimmer * 0.94f).coerceIn(0f, 1f)),
                             topLeft = Offset(cx - sz * 0.65f, cy - sz * 0.25f * widthScale),
                             size = Size(sz * 1.3f, (sz * 0.50f * widthScale).coerceAtLeast(2.2f))
                         )
                     }
                     else -> {
                         if (p.color == Color.White || p.color == Color(0xFF38BDF8)) {
-                            drawSnowflakeCrystal(Offset(cx, cy), sz * 0.9f, Color.White.copy(alpha = shimmer * 0.92f))
+                            drawSnowflakeCrystal(Offset(cx, cy), sz * 0.9f, Color.White.copy(alpha = (shimmer * 0.92f).coerceIn(0f, 1f)))
                         } else {
-                            // Festive bauble ornament with golden cap
                             drawCircle(
-                                color = p.color.copy(alpha = shimmer * 0.92f),
+                                color = p.color.copy(alpha = (shimmer * 0.92f).coerceIn(0f, 1f)),
                                 radius = sz * 0.45f,
                                 center = Offset(cx, cy)
                             )
                             drawCircle(
-                                color = Color.White.copy(alpha = shimmer * 0.7f),
+                                color = Color.White.copy(alpha = (shimmer * 0.7f).coerceIn(0f, 1f)),
                                 radius = sz * 0.14f,
                                 center = Offset(cx - sz * 0.15f, cy - sz * 0.15f)
                             )
@@ -258,6 +261,7 @@ private fun absCos(rad: Float): Float {
 }
 
 private fun DrawScope.drawFireworkBurst(
+    path: Path,
     burst: FireworkBurst,
     localT: Float,
     w: Float,
@@ -270,23 +274,21 @@ private fun DrawScope.drawFireworkBurst(
     val origin = Offset(burst.centerX * w, burst.centerY * h)
     val maxR = minOf(w, h) * burst.maxRadiusFrac
 
-    // Shockwave flash & glowing halo ring at center
     if (progress < 0.35f) {
-        val flashAlpha = (1f - progress / 0.35f) * 0.88f
+        val flashAlpha = ((1f - progress / 0.35f) * 0.88f).coerceIn(0f, 1f)
         drawCircle(
             color = Color.White.copy(alpha = flashAlpha),
             radius = maxR * 0.22f * (progress / 0.35f + 0.2f),
             center = origin
         )
         drawCircle(
-            color = burst.primaryColor.copy(alpha = flashAlpha * 0.65f),
+            color = burst.primaryColor.copy(alpha = (flashAlpha * 0.65f).coerceIn(0f, 1f)),
             radius = maxR * 0.65f * easeOut,
             center = origin,
             style = Stroke(width = 3.5f)
         )
     }
 
-    // Expanding radial trails & shimmering ember heads
     for (i in 0 until burst.rayCount) {
         val angle = ((i.toFloat() / burst.rayCount.toFloat()) * 2f * PI.toFloat()) + burst.seedOffset
         val speedScale = 0.72f + 0.36f * ((sin(i * 3.7f + burst.seedOffset) + 1f) * 0.5f)
@@ -305,7 +307,7 @@ private fun DrawScope.drawFireworkBurst(
 
         val rayColor = if (i % 2 == 0) burst.primaryColor else burst.secondaryColor
         drawLine(
-            color = rayColor.copy(alpha = fade * 0.85f),
+            color = rayColor.copy(alpha = (fade * 0.85f).coerceIn(0f, 1f)),
             start = tail,
             end = head,
             strokeWidth = 4.5f * (1f - progress * 0.45f),
@@ -317,51 +319,48 @@ private fun DrawScope.drawFireworkBurst(
             center = head
         )
 
-        // Secondary crackle glitter sparks in outer zone
         if (progress > 0.25f && i % 2 == 0) {
             val subProgress = ((progress - 0.25f) / 0.75f).coerceIn(0f, 1f)
-            val subFade = fade * (1f - subProgress * 0.45f)
+            val subFade = (fade * (1f - subProgress * 0.45f)).coerceIn(0f, 1f)
             val subAngle = angle + 0.35f * sin(i + localT * 12f)
             val sparklePos = Offset(
                 head.x + cos(subAngle) * (maxR * 0.14f * subProgress),
                 head.y + sin(subAngle) * (maxR * 0.14f * subProgress)
             )
-            drawFourPointSparkle(sparklePos, 7.8f * subFade + 2.2f, burst.secondaryColor.copy(alpha = subFade))
+            drawFourPointSparkle(path, sparklePos, 7.8f * subFade + 2.2f, burst.secondaryColor.copy(alpha = subFade))
         }
     }
 }
 
-private fun DrawScope.drawFourPointSparkle(center: Offset, radius: Float, color: Color) {
+private fun DrawScope.drawFourPointSparkle(path: Path, center: Offset, radius: Float, color: Color) {
     val inner = radius * 0.26f
-    val path = Path().apply {
-        moveTo(center.x, center.y - radius)
-        lineTo(center.x + inner, center.y - inner)
-        lineTo(center.x + radius, center.y)
-        lineTo(center.x + inner, center.y + inner)
-        lineTo(center.x, center.y + radius)
-        lineTo(center.x - inner, center.y + inner)
-        lineTo(center.x - radius, center.y)
-        lineTo(center.x - inner, center.y - inner)
-        close()
-    }
+    path.reset()
+    path.moveTo(center.x, center.y - radius)
+    path.lineTo(center.x + inner, center.y - inner)
+    path.lineTo(center.x + radius, center.y)
+    path.lineTo(center.x + inner, center.y + inner)
+    path.lineTo(center.x, center.y + radius)
+    path.lineTo(center.x - inner, center.y + inner)
+    path.lineTo(center.x - radius, center.y)
+    path.lineTo(center.x - inner, center.y - inner)
+    path.close()
     drawPath(path = path, color = color)
 }
 
-private fun DrawScope.drawSunburstSparkle(center: Offset, radius: Float, color: Color) {
-    drawFourPointSparkle(center, radius, color)
+private fun DrawScope.drawSunburstSparkle(path: Path, center: Offset, radius: Float, color: Color) {
+    drawFourPointSparkle(path, center, radius, color)
     rotate(degrees = 45f, pivot = center) {
-        drawFourPointSparkle(center, radius * 0.72f, Color.White.copy(alpha = color.alpha * 0.88f))
+        drawFourPointSparkle(path, center, radius * 0.72f, Color.White.copy(alpha = (color.alpha * 0.88f).coerceIn(0f, 1f)))
     }
 }
 
-private fun DrawScope.drawDiamondPaillette(center: Offset, sizePx: Float, color: Color) {
-    val path = Path().apply {
-        moveTo(center.x, center.y - sizePx * 0.65f)
-        lineTo(center.x + sizePx * 0.45f, center.y)
-        lineTo(center.x, center.y + sizePx * 0.65f)
-        lineTo(center.x - sizePx * 0.45f, center.y)
-        close()
-    }
+private fun DrawScope.drawDiamondPaillette(path: Path, center: Offset, sizePx: Float, color: Color) {
+    path.reset()
+    path.moveTo(center.x, center.y - sizePx * 0.65f)
+    path.lineTo(center.x + sizePx * 0.45f, center.y)
+    path.lineTo(center.x, center.y + sizePx * 0.65f)
+    path.lineTo(center.x - sizePx * 0.45f, center.y)
+    path.close()
     drawPath(path = path, color = color)
 }
 

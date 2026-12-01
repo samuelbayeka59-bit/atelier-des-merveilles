@@ -27,6 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdListener
@@ -42,6 +43,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -54,23 +58,29 @@ object AdMobController {
 
     private const val TAG = "AtelierAdMob"
     private var isInitialized = false
+    private val _isSdkReady = MutableStateFlow(false)
+    val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
     private var rewardedAd: RewardedAd? = null
     private var isLoadingRewarded = false
     private var pendingWaitJob: Job? = null
 
     fun initialize(context: Context) {
         val appCtx = context.applicationContext
-        if (!isInitialized) {
-            isInitialized = true
+        if (isInitialized) return
+        isInitialized = true
+        CoroutineScope(Dispatchers.IO).launch {
+            delay(350L)
             runCatching {
                 MobileAds.initialize(appCtx) {
-                    preloadRewardedAd(appCtx)
+                    _isSdkReady.value = true
+                    CoroutineScope(Dispatchers.Main).launch {
+                        preloadRewardedAd(appCtx)
+                    }
                 }
             }.onFailure { err ->
                 Log.w(TAG, "MobileAds initialization unavailable", err)
             }
         }
-        preloadRewardedAd(appCtx)
     }
 
     fun preloadRewardedAd(
@@ -241,10 +251,11 @@ fun AtelierBannerAd(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val sdkReady by AdMobController.isSdkReady.collectAsStateWithLifecycle()
     var adLoaded by remember { mutableStateOf(false) }
 
     AnimatedVisibility(
-        visible = visible,
+        visible = visible && sdkReady,
         enter = expandVertically(),
         exit = shrinkVertically(),
         modifier = modifier
