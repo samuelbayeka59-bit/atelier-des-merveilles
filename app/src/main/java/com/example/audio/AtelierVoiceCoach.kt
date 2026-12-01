@@ -146,7 +146,7 @@ class AtelierVoiceCoach(context: Context) {
                 }
                 tts = engine
             }
-        }, 600L)
+        }, 1400L)
     }
 
     private val progressListener = object : UtteranceProgressListener() {

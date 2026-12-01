@@ -39,9 +39,11 @@ import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +59,11 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
 object AdMobController {
 
     private const val TAG = "AtelierAdMob"
+    private val adScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, err ->
+            Log.w(TAG, "AdMob async error", err)
+        }
+    )
     private var isInitialized = false
     private val _isSdkReady = MutableStateFlow(false)
     val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
@@ -68,12 +75,12 @@ object AdMobController {
         val appCtx = context.applicationContext
         if (isInitialized) return
         isInitialized = true
-        CoroutineScope(Dispatchers.IO).launch {
-            delay(350L)
+        adScope.launch(Dispatchers.Main) {
+            delay(900L)
             runCatching {
                 MobileAds.initialize(appCtx) {
                     _isSdkReady.value = true
-                    CoroutineScope(Dispatchers.Main).launch {
+                    adScope.launch(Dispatchers.Main) {
                         preloadRewardedAd(appCtx)
                     }
                 }
@@ -250,6 +257,7 @@ fun AtelierBannerAd(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val hostContext = remember(context) { context.findActivity() ?: context }
     val lifecycleOwner = LocalLifecycleOwner.current
     val sdkReady by AdMobController.isSdkReady.collectAsStateWithLifecycle()
     var adLoaded by remember { mutableStateOf(false) }
@@ -267,10 +275,10 @@ fun AtelierBannerAd(
             contentAlignment = Alignment.Center
         ) {
             val widthDp = maxWidth.value.toInt().coerceIn(320, 728)
-            val adView = remember(context, widthDp) {
+            val adView = remember(hostContext, widthDp) {
                 runCatching {
-                    val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, widthDp)
-                    AdView(context).apply {
+                    val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(hostContext, widthDp)
+                    AdView(hostContext).apply {
                         adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
                         setAdSize(adaptiveSize)
                         adListener = object : AdListener() {
