@@ -39,6 +39,16 @@ jobs:
           else
             if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
               base64 -d debug.keystore.base64 > debug.keystore
+            elif [ ! -f debug.keystore ]; then
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
             fi
             echo "mode=debug" >> "$GITHUB_OUTPUT"
           fi
@@ -88,7 +98,7 @@ jobs:
             TITLE="Atelier des Merveilles — APK Test"
             NOTES="APK de test (Debug). Pour publier sur les boutiques officielles, ajoutez UPLOAD_KEYSTORE_BASE64, STORE_PASSWORD et KEY_PASSWORD dans GitHub Secrets."
           fi
-          gh release delete latest-apk --yes || true
+          gh release delete latest-apk --cleanup-tag --yes || true
           gh release create latest-apk "$APK_FILE" \
             --title "$TITLE" \
             --notes "$NOTES"
