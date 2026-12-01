@@ -20,7 +20,10 @@ enum class MusicTrackChoice(
     val subtitle: String,
     @RawRes val rawRes: Int?
 ) {
-    AUTO("AUTO", "Automatique (Variée selon les Mondes)", "Change entre l'Atelier, les 4 régions et les Boss", null),
+    AUTO("AUTO", "Automatique (Noël & Mondes)", "Chansons de Noël et ambiances des mondes", null),
+    NOEL_VIVE_LE_VENT("NOEL_VIVE_LE_VENT", "Vive le Vent (Noël)", "Grelots joyeux & célesta festif", R.raw.music_noel_vive_le_vent),
+    NOEL_MON_BEAU_SAPIN("NOEL_MON_BEAU_SAPIN", "Mon Beau Sapin (Noël)", "Valse dorée de Noël & harpe", R.raw.music_noel_mon_beau_sapin),
+    NOEL_DOUCE_NUIT("NOEL_DOUCE_NUIT", "Douce Nuit (Noël)", "Boîte à musique hivernale apaisante", R.raw.music_noel_douce_nuit),
     ATELIER_ROYAL("ATELIER_ROYAL", "Atelier Royal", "Harpe & célesta apaisants", R.raw.music_atelier_royal),
     SYRACUSE_DAWN("SYRACUSE_DAWN", "Aube de Syracuse", "Marimba méditerranéen (Mondes 1-25)", R.raw.music_syracuse_dawn),
     BABYLONE_GARDENS("BABYLONE_GARDENS", "Jardins de Babylone", "Mélodie exotique suspendue (Mondes 26-50)", R.raw.music_babylone_gardens),
@@ -34,14 +37,18 @@ enum class MusicTrackChoice(
 
         val playableTracks: List<MusicTrackChoice> =
             entries.filter { it.rawRes != null }
+
+        val christmasTracks: List<MusicTrackChoice> =
+            listOf(NOEL_VIVE_LE_VENT, NOEL_MON_BEAU_SAPIN, NOEL_DOUCE_NUIT)
     }
 }
 
 data class AudioSettingsState(
     val musicEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
+    val christmasModeEnabled: Boolean = true,
     val selectedTrackChoice: MusicTrackChoice = MusicTrackChoice.AUTO,
-    val currentlyPlayingTrack: MusicTrackChoice = MusicTrackChoice.ATELIER_ROYAL,
+    val currentlyPlayingTrack: MusicTrackChoice = MusicTrackChoice.NOEL_VIVE_LE_VENT,
     val systemVolumePercent: Int = 100,
     val isMediaPlaying: Boolean = false
 )
@@ -59,8 +66,13 @@ class AtelierAudioManager(context: Context) {
         AudioSettingsState(
             musicEnabled = prefs.getBoolean(KEY_MUSIC_ENABLED, true),
             sfxEnabled = prefs.getBoolean(KEY_SFX_ENABLED, true),
+            christmasModeEnabled = prefs.getBoolean(KEY_CHRISTMAS_MODE, true),
             selectedTrackChoice = MusicTrackChoice.fromId(prefs.getString(KEY_TRACK_CHOICE, MusicTrackChoice.AUTO.id)),
-            currentlyPlayingTrack = MusicTrackChoice.ATELIER_ROYAL,
+            currentlyPlayingTrack = if (prefs.getBoolean(KEY_CHRISTMAS_MODE, true)) {
+                MusicTrackChoice.NOEL_VIVE_LE_VENT
+            } else {
+                MusicTrackChoice.ATELIER_ROYAL
+            },
             systemVolumePercent = readSystemVolumePercent(),
             isMediaPlaying = false
         )
@@ -74,6 +86,7 @@ class AtelierAudioManager(context: Context) {
     @Volatile private var gainSoundId: Int = 0
     @Volatile private var victorySoundId: Int = 0
     @Volatile private var bossVictorySoundId: Int = 0
+    @Volatile private var christmasVictorySoundId: Int = 0
     @Volatile private var wheelTickSoundId: Int = 0
     @Volatile private var jackpotSoundId: Int = 0
     @Volatile private var buildSoundId: Int = 0
@@ -109,6 +122,7 @@ class AtelierAudioManager(context: Context) {
                 gainSoundId = safeLoadSfx(R.raw.sfx_gain)
                 victorySoundId = safeLoadSfx(R.raw.sfx_victory)
                 bossVictorySoundId = safeLoadSfx(R.raw.sfx_boss_victory)
+                christmasVictorySoundId = safeLoadSfx(R.raw.sfx_christmas_victory)
                 wheelTickSoundId = safeLoadSfx(R.raw.sfx_wheel_tick)
                 jackpotSoundId = safeLoadSfx(R.raw.sfx_jackpot)
                 buildSoundId = safeLoadSfx(R.raw.sfx_build)
@@ -183,8 +197,16 @@ class AtelierAudioManager(context: Context) {
     }
 
     private fun resolveAutoTrack(activeLevel: Int?, isBossLevel: Boolean, activeTabRoute: String?): MusicTrackChoice {
+        val christmasOn = _settings.value.christmasModeEnabled
         if (activeLevel != null) {
             if (isBossLevel) return MusicTrackChoice.BOSS_CITADELLE
+            if (christmasOn) {
+                return when (activeLevel % 3) {
+                    1 -> MusicTrackChoice.NOEL_VIVE_LE_VENT
+                    2 -> MusicTrackChoice.NOEL_MON_BEAU_SAPIN
+                    else -> MusicTrackChoice.NOEL_DOUCE_NUIT
+                }
+            }
             val world = ((activeLevel - 1) / 50) + 1
             return when {
                 world <= 25 -> MusicTrackChoice.SYRACUSE_DAWN
@@ -193,12 +215,40 @@ class AtelierAudioManager(context: Context) {
                 else -> MusicTrackChoice.SOMMETS_CELESTES
             }
         }
+        if (christmasOn) {
+            return when (activeTabRoute) {
+                "worlds" -> MusicTrackChoice.NOEL_MON_BEAU_SAPIN
+                "builder", "profile" -> MusicTrackChoice.NOEL_DOUCE_NUIT
+                else -> MusicTrackChoice.NOEL_VIVE_LE_VENT
+            }
+        }
         return when (activeTabRoute) {
             "worlds" -> MusicTrackChoice.SYRACUSE_DAWN
             "builder" -> MusicTrackChoice.BABYLONE_GARDENS
             "profile" -> MusicTrackChoice.CITES_DOR
             else -> MusicTrackChoice.ATELIER_ROYAL
         }
+    }
+
+    fun setChristmasModeEnabled(enabled: Boolean) {
+        playClick()
+        prefs.edit().putBoolean(KEY_CHRISTMAS_MODE, enabled).apply()
+        _settings.value = _settings.value.copy(christmasModeEnabled = enabled)
+        val resolved = if (_settings.value.selectedTrackChoice == MusicTrackChoice.AUTO) {
+            resolveAutoTrack(lastContextLevel, lastContextIsBoss, null)
+        } else {
+            _settings.value.selectedTrackChoice
+        }
+        _settings.value = _settings.value.copy(currentlyPlayingTrack = resolved)
+        syncMediaPlayer(resolved)
+    }
+
+    fun cycleChristmasSong() {
+        val list = MusicTrackChoice.christmasTracks
+        val currentIdx = list.indexOf(_settings.value.currentlyPlayingTrack)
+        val next = list[(currentIdx + 1) % list.size]
+        setMusicEnabled(true)
+        selectMusicTrack(next)
     }
 
     fun setMusicEnabled(enabled: Boolean) {
@@ -376,7 +426,12 @@ class AtelierAudioManager(context: Context) {
     fun playClick() = playSfx(clickSoundId, 0.88f, 1.0f)
     fun playRotate() = playSfx(rotateSoundId, 0.94f, 1.0f)
     fun playGain() = playSfx(gainSoundId, 1.0f, 1.0f)
-    fun playVictory(isBoss: Boolean) = playSfx(if (isBoss) bossVictorySoundId else victorySoundId, 1.0f, 1.0f)
+    fun playVictory(isBoss: Boolean) {
+        playSfx(if (isBoss) bossVictorySoundId else victorySoundId, 1.0f, 1.0f)
+        if (_settings.value.christmasModeEnabled) {
+            playSfx(christmasVictorySoundId, 0.95f, 1.0f)
+        }
+    }
     fun playWheelTick() = playSfx(wheelTickSoundId, 0.86f, 1.0f)
     fun playJackpot() = playSfx(jackpotSoundId, 1.0f, 1.0f)
     fun playBuild() = playSfx(buildSoundId, 1.0f, 1.0f)
@@ -394,6 +449,7 @@ class AtelierAudioManager(context: Context) {
         const val PREFS_NAME = "atelier_audio_prefs"
         const val KEY_MUSIC_ENABLED = "music_enabled"
         const val KEY_SFX_ENABLED = "sfx_enabled"
+        const val KEY_CHRISTMAS_MODE = "christmas_mode_enabled"
         const val KEY_TRACK_CHOICE = "track_choice"
         const val MUSIC_VOLUME_NORMAL = 0.52f
         const val MUSIC_VOLUME_DUCKED = 0.14f

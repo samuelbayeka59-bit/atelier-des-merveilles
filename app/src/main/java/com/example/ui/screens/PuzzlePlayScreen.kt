@@ -75,6 +75,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.audio.AudioSettingsState
 import com.example.audio.LocalAtelierAudio
 import com.example.audio.LocalAtelierVoice
 import com.example.audio.PraiseBanner
@@ -119,6 +120,8 @@ fun PuzzlePlayScreen(
     BackHandler { onExit() }
 
     val audio = LocalAtelierAudio.current
+    val audioSettings by (audio?.settings?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(AudioSettingsState()) })
+    val christmasMode = audioSettings.christmasModeEnabled
     val voice = LocalAtelierVoice.current
     val langState = LocalAppLanguage.current
     val strings = LocalAtelierStrings.current
@@ -589,13 +592,34 @@ fun PuzzlePlayScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)
                         ) {
-                            Text(
-                                text = banner.title,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White,
-                                textAlign = TextAlign.Center
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (christmasMode) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = GoldBright,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Text(
+                                    text = banner.title,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    textAlign = TextAlign.Center
+                                )
+                                if (christmasMode) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = GoldBright,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                             if (banner.subtitle.isNotBlank()) {
                                 Text(
                                     text = banner.subtitle,
@@ -685,8 +709,41 @@ fun PuzzlePlayScreen(
         VictoryCelebrationOverlay(
             visible = victory != null,
             isBoss = isBoss,
+            christmasMode = christmasMode,
             modifier = Modifier.fillMaxSize()
         )
+
+        if (victory != null && !showVictoryDialog && christmasMode) {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = Color.Transparent,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 74.dp, start = 20.dp, end = 20.dp)
+                    .shadow(16.dp, RoundedCornerShape(24.dp))
+                    .border(2.dp, GoldBright, RoundedCornerShape(24.dp))
+                    .background(
+                        brush = Brush.horizontalGradient(listOf(RubyHeart, SapphireDeep, EmeraldBuilt)),
+                        shape = RoundedCornerShape(24.dp)
+                    )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = GoldBright, modifier = Modifier.size(20.dp))
+                    Text(
+                        text = strings.christmasVictoryPill,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = GoldBright,
+                        textAlign = TextAlign.Center
+                    )
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = GoldBright, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
     }
 
     if (showTutorial) {
@@ -720,7 +777,18 @@ fun PuzzlePlayScreen(
         AlertDialog(
             onDismissRequest = {},
             icon = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (christmasMode) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = GoldBright,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                     for (i in 1..3) {
                         Icon(
                             imageVector = Icons.Filled.Star,
@@ -729,14 +797,41 @@ fun PuzzlePlayScreen(
                             modifier = Modifier.size(36.dp)
                         )
                     }
+                    if (christmasMode) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = RubyHeart,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
                 }
             },
             title = {
-                Text(
-                    text = if (victory.isBossLevel) strings.bossDefeatedTitle else strings.wonderLitTitle,
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = if (victory.isBossLevel) strings.bossDefeatedTitle else strings.wonderLitTitle,
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center
+                    )
+                    if (christmasMode) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            color = RubyHeart.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.border(1.dp, GoldBright.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                        ) {
+                            Text(
+                                text = strings.christmasVictorySub,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = GoldBurnished,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
             },
             text = {
                 Column(

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Email
@@ -832,8 +833,29 @@ fun PremiumSettingsAndShopScreen(
                             }
                         }
 
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(Icons.Filled.AcUnit, contentDescription = null, tint = RubyHeart)
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(strings.christmasModeLabel, style = MaterialTheme.typography.titleMedium)
+                                    Text(strings.christmasModeDesc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            Switch(
+                                checked = audioState.christmasModeEnabled,
+                                onCheckedChange = { audio.setChristmasModeEnabled(it) },
+                                modifier = Modifier.testTag("toggle_christmas_mode")
+                            )
+                        }
+
                         Text(strings.chooseTrackLabel, style = MaterialTheme.typography.titleMedium)
                         MusicTrackChoice.entries.forEach { track ->
+                            val isChristmasTrack = track in MusicTrackChoice.christmasTracks
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
@@ -843,8 +865,27 @@ fun PremiumSettingsAndShopScreen(
                                     onClick = { audio.selectMusicTrack(track) }
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Column {
-                                    Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        if (isChristmasTrack) {
+                                            Surface(
+                                                color = RubyHeart.copy(alpha = 0.16f),
+                                                shape = RoundedCornerShape(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = "Noël ✨",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = RubyHeart,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(track.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

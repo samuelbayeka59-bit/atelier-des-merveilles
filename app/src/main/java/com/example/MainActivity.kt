@@ -101,6 +101,8 @@ import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.components.AdMobBannerBar
 import com.example.ui.components.AtelierTopHudBar
+import com.example.ui.components.ChristmasSnowAndGlitterOverlay
+import com.example.ui.components.ChristmasStringLightsBar
 import com.example.ui.components.FortuneWheelDialog
 import com.example.ui.components.LanguageSelectionDialog
 import com.example.ui.components.OfficialStoreRequiredScreen
@@ -474,17 +476,22 @@ private fun AtelierAppSession(
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 topBar = {
                     if (currentDash != null) {
-                        AtelierTopHudBar(
-                            profile = currentDash.profile,
-                            nowMs = System.currentTimeMillis(),
-                            nowMsFlow = viewModel.nowMs,
-                            isOnline = isOnline,
-                            showBannerActive = shouldShowBannerAd,
-                            musicEnabled = audioSettings.musicEnabled,
-                            onToggleMusic = { audioManager.toggleMusicEnabled() },
-                            onWatchAdForLife = { viewModel.startRewardedAd() },
-                            modifier = Modifier.statusBarsPadding()
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            AtelierTopHudBar(
+                                profile = currentDash.profile,
+                                nowMs = System.currentTimeMillis(),
+                                nowMsFlow = viewModel.nowMs,
+                                isOnline = isOnline,
+                                showBannerActive = shouldShowBannerAd,
+                                musicEnabled = audioSettings.musicEnabled,
+                                onToggleMusic = { audioManager.toggleMusicEnabled() },
+                                onWatchAdForLife = { viewModel.startRewardedAd() },
+                                modifier = Modifier.statusBarsPadding()
+                            )
+                            ChristmasStringLightsBar(
+                                visible = audioSettings.christmasModeEnabled && puzzleSession == null
+                            )
+                        }
                     }
                 },
                 bottomBar = {
@@ -703,6 +710,11 @@ private fun AtelierAppSession(
                     }
                 }
             }
+
+            ChristmasSnowAndGlitterOverlay(
+                visible = audioSettings.christmasModeEnabled,
+                modifier = Modifier.fillMaxSize()
+            )
 
             if (!languageState.hasSelectedLanguage || showLanguagePickerDialog) {
                 LanguageSelectionDialog(
