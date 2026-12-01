@@ -26,27 +26,69 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Prepare debug keystore
+      - name: Prepare keystores
+        id: keystore
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+          else
+            if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            fi
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build Debug APK
-        run: gradle :app:assembleDebug
+      - name: Build Signed Release APK (Store Ready)
+        if: steps.keystore.outputs.mode == 'release'
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_UNIT_ID: ${{ secrets.ADMOB_BANNER_UNIT_ID }}
+          ADMOB_REWARDED_UNIT_ID: ${{ secrets.ADMOB_REWARDED_UNIT_ID }}
+          REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          gradle :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk AtelierDesMerveilles-release.apk
+
+      - name: Build Debug APK (Test Fallback)
+        if: steps.keystore.outputs.mode == 'debug'
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_BANNER_UNIT_ID: ${{ secrets.ADMOB_BANNER_UNIT_ID }}
+          ADMOB_REWARDED_UNIT_ID: ${{ secrets.ADMOB_REWARDED_UNIT_ID }}
+          REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}
+        run: |
+          gradle :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk AtelierDesMerveilles.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: AtelierDesMerveilles-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: AtelierDesMerveilles*.apk
 
       - name: Publish direct APK download in Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_MODE: ${{ steps.keystore.outputs.mode }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk AtelierDesMerveilles.apk
+          if [ "$BUILD_MODE" = "release" ]; then
+            APK_FILE="AtelierDesMerveilles-release.apk"
+            TITLE="Atelier des Merveilles — Release APK (Boutiques)"
+            NOTES="APK Release signé prêt pour Palm Store, AHA Games, Samsung Galaxy Store, Huawei AppGallery et Xiaomi GetApps."
+          else
+            APK_FILE="AtelierDesMerveilles.apk"
+            TITLE="Atelier des Merveilles — APK Test"
+            NOTES="APK de test (Debug). Pour publier sur les boutiques officielles, ajoutez UPLOAD_KEYSTORE_BASE64, STORE_PASSWORD et KEY_PASSWORD dans GitHub Secrets."
+          fi
           gh release delete latest-apk --yes || true
-          gh release create latest-apk AtelierDesMerveilles.apk \
-            --title "Atelier des Merveilles APK" \
-            --notes "Téléchargez AtelierDesMerveilles.apk puis ouvrez-le sur votre téléphone Android pour l'installer."
+          gh release create latest-apk "$APK_FILE" \
+            --title "$TITLE" \
+            --notes "$NOTES"
