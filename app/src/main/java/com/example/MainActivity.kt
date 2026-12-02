@@ -100,6 +100,7 @@ import com.example.notifications.AtelierNotificationManager
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.components.AdMobBannerBar
+import com.example.ui.components.AdUnavailableAlertDialog
 import com.example.ui.components.AtelierTopHudBar
 import com.example.ui.components.ChristmasSnowAndGlitterOverlay
 import com.example.ui.components.ChristmasStringLightsBar
@@ -324,6 +325,7 @@ private fun AtelierAppSession(
     val shouldShowBannerAd by viewModel.shouldShowBannerAd.collectAsStateWithLifecycle()
     val puzzleSession by viewModel.puzzleSession.collectAsStateWithLifecycle()
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
+    val adErrorDialogMessage by viewModel.adErrorDialogMessage.collectAsStateWithLifecycle()
     val wheelState by viewModel.wheelState.collectAsStateWithLifecycle()
     val outOfLivesLevel by viewModel.outOfLivesPromptLevel.collectAsStateWithLifecycle()
     val showOutOfHintsPrompt by viewModel.outOfHintsPrompt.collectAsStateWithLifecycle()
@@ -387,7 +389,7 @@ private fun AtelierAppSession(
     LaunchedEffect(rewardedAdState.isLoading) {
         if (rewardedAdState.isLoading) {
             val activity = context.findActivity()
-            if (activity == null) {
+            if (activity == null || !viewModel.isCurrentlyOnlineNow()) {
                 viewModel.onRealRewardedAdUnavailable(strings.adUnavailableMsg)
             } else {
                 AdMobController.showRewardedAd(
@@ -440,6 +442,7 @@ private fun AtelierAppSession(
                 Lifecycle.Event.ON_RESUME -> {
                     audioManager.onAppResume()
                     AtelierNotificationManager.loadState(context)
+                    viewModel.refreshConnectivity()
                 }
                 else -> Unit
             }
@@ -510,8 +513,13 @@ private fun AtelierAppSession(
                                 onToggleMusic = { audioManager.toggleMusicEnabled() },
                                 onWatchAdForLife = { viewModel.startRewardedAd() },
                                 onOnlineClick = {
-                                    AdMobController.requestBannerRetry()
-                                    showToastFeedback(AdMobController.bannerStatus.value)
+                                    val liveOnline = viewModel.isCurrentlyOnlineNow()
+                                    if (liveOnline) {
+                                        AdMobController.requestBannerRetry()
+                                    }
+                                    showToastFeedback(
+                                        if (liveOnline) AdMobController.bannerStatus.value else strings.offlineLabel
+                                    )
                                 },
                                 modifier = Modifier.statusBarsPadding()
                             )
@@ -819,6 +827,16 @@ private fun AtelierAppSession(
                     viewModel.cancelRewardedAd()
                 }
             )
+
+            val adErrMsg = adErrorDialogMessage
+            if (adErrMsg != null) {
+                AdUnavailableAlertDialog(
+                    title = strings.adErrorDialogTitle,
+                    message = adErrMsg,
+                    okLabel = strings.okReady,
+                    onDismiss = { viewModel.dismissAdErrorDialog() }
+                )
+            }
         }
     }
     }

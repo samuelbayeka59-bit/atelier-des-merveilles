@@ -207,6 +207,7 @@ open class AtelierStrings {
     open val waitRechargeBtn: String = "Wait for recharge"
     open val adLoadingTitle: String = "Loading Video Ad"
     open val adLoadingDesc: (String) -> String = { "Preparing your video reward ($it)..." }
+    open val adErrorDialogTitle: String = "Connection Required"
     open val adUnavailableMsg: String = "Video ad unavailable right now. Check your Internet connection and try again."
     open val adClosedEarlyMsg: String = "Watch the video until the end to claim your reward."
     open val officialStoreRequiredTitle: String = "Official Store Download Required"
@@ -494,6 +495,7 @@ private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
     override val waitRechargeBtn = "Attendre la recharge"
     override val adLoadingTitle = "Chargement de la vidéo"
     override val adLoadingDesc: (String) -> String = { "Préparation de votre récompense ($it)..." }
+    override val adErrorDialogTitle = "Connexion Internet requise"
     override val adUnavailableMsg = "Vidéo publicitaire indisponible pour le moment. Vérifiez votre connexion Internet et réessayez."
     override val adClosedEarlyMsg = "Regardez la vidéo jusqu'à la fin pour recevoir votre récompense."
     override val officialStoreRequiredTitle = "Téléchargement officiel requis"

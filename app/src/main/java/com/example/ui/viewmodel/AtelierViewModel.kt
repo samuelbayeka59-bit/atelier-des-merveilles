@@ -108,7 +108,7 @@ data class AtelierDashboardState(
 
 class AtelierViewModel(
     private val dataSource: AtelierDataSource,
-    connectivityObserver: ConnectivityObserver,
+    private val connectivityObserver: ConnectivityObserver,
     private val currentUserId: String,
     private val displayNameHint: String?,
     private val isCloudMode: Boolean = false
@@ -121,9 +121,30 @@ class AtelierViewModel(
 
     val isDeviceOnline: StateFlow<Boolean> = connectivityObserver.observeIsOnline()
         .catch { emit(false) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), true)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            connectivityObserver.isCurrentlyOnline()
+        )
 
     val shouldShowBannerAd: StateFlow<Boolean> = isDeviceOnline
+
+    private val _adErrorDialogMessage = MutableStateFlow<String?>(null)
+    val adErrorDialogMessage: StateFlow<String?> = _adErrorDialogMessage.asStateFlow()
+
+    fun refreshConnectivity() {
+        connectivityObserver.refresh()
+    }
+
+    fun isCurrentlyOnlineNow(): Boolean {
+        val online = connectivityObserver.isCurrentlyOnline()
+        connectivityObserver.refresh()
+        return online
+    }
+
+    fun dismissAdErrorDialog() {
+        _adErrorDialogMessage.value = null
+    }
 
     private val _nowMs = MutableStateFlow(System.currentTimeMillis())
     val nowMs: StateFlow<Long> = _nowMs.asStateFlow()
@@ -592,7 +613,8 @@ class AtelierViewModel(
 
     fun onRealRewardedAdUnavailable(message: String) {
         _rewardedAdState.value = RewardedAdState()
-        _feedbackMessage.value = message
+        connectivityObserver.refresh()
+        _adErrorDialogMessage.value = message
     }
 
     fun cancelRewardedAd() {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,6 +89,14 @@ fun formatDurationHoursMinutes(ms: Long): String {
     }
 }
 
+fun formatHudPoints(points: Long): String {
+    val safe = points.coerceAtLeast(0L)
+    return when {
+        safe >= 1_000_000L -> String.format(Locale.US, "%.1fM", safe / 1_000_000.0)
+        else -> safe.toString()
+    }
+}
+
 @Composable
 fun AtelierTopHudBar(
     profile: UserProfile,
@@ -112,6 +121,7 @@ fun AtelierTopHudBar(
     val isUnlimited = profile.isUnlimitedLivesActive(effectiveNowMs)
     val effectiveLives = profile.effectiveLives(effectiveNowMs)
     val nextLifeMs = profile.nextLifeRemainingMs(effectiveNowMs)
+    val onlinePillActive = isOnline && showBannerActive
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -119,158 +129,281 @@ fun AtelierTopHudBar(
         shadowElevation = 2.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            // Lives Pill (live 10-min countdown or 24h Unlimited badge or tap for 10s ad)
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = when {
-                    isUnlimited -> GoldBright.copy(alpha = 0.22f)
-                    effectiveLives <= 1L -> RubyHeart.copy(alpha = 0.14f)
-                    else -> MaterialTheme.colorScheme.surfaceVariant
-                },
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .clickable(enabled = !isUnlimited && effectiveLives < 5L) {
-                        audio?.playClick()
-                        onWatchAdForLife()
-                    }
-                    .testTag("hud_lives_pill")
-            ) {
+            val useSingleRow = maxWidth >= 520.dp
+
+            if (useSingleRow) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = if (isUnlimited) Icons.Filled.AllInclusive else Icons.Filled.Favorite,
-                        contentDescription = strings.livesRemainingDesc,
-                        tint = if (isUnlimited) GoldBurnished else RubyHeart,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    if (isUnlimited) {
-                        Text(
-                            text = "∞ (${formatDurationHoursMinutes(profile.unlimitedLivesUntilMs - effectiveNowMs)})",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = GoldBurnished,
-                            fontWeight = FontWeight.Bold
-                        )
-                    } else {
-                        Text(
-                            text = if (effectiveLives < 5L && nextLifeMs > 0L) {
-                                "$effectiveLives/5 • ${formatDurationMmSs(nextLifeMs)}"
-                            } else {
-                                "$effectiveLives/5"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (effectiveLives < 5L) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Surface(
-                                shape = CircleShape,
-                                color = RubyHeart,
-                                modifier = Modifier.size(20.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = strings.watchAd10sLifeBtn,
-                                    tint = Color.White,
-                                    modifier = Modifier.padding(2.dp)
-                                )
-                            }
+                    HudLivesPill(
+                        isUnlimited = isUnlimited,
+                        effectiveLives = effectiveLives,
+                        nextLifeMs = nextLifeMs,
+                        unlimitedUntilMs = profile.unlimitedLivesUntilMs,
+                        effectiveNowMs = effectiveNowMs,
+                        onClick = {
+                            audio?.playClick()
+                            onWatchAdForLife()
                         }
-                    }
-                }
-            }
-
-            // Connection / Ad Status Chip + Quick Music Mute Toggle
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (showBannerActive) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    HudConnectivityPill(
+                        isOnline = onlinePillActive,
+                        onClick = {
                             audio?.playClick()
                             onOnlineClick()
                         }
+                    )
+                    HudMusicToggleButton(
+                        musicEnabled = musicEnabled,
+                        onToggleMusic = onToggleMusic
+                    )
+                    HudPointsPill(
+                        points = profile.points,
+                        ptsUnit = strings.ptsUnit
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(38.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = if (isOnline) Icons.Filled.Wifi else Icons.Filled.WifiOff,
-                            contentDescription = if (isOnline) strings.onlineLabel else strings.offlineLabel,
-                            tint = if (isOnline) EmeraldBuilt else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                        HudLivesPill(
+                            isUnlimited = isUnlimited,
+                            effectiveLives = effectiveLives,
+                            nextLifeMs = nextLifeMs,
+                            unlimitedUntilMs = profile.unlimitedLivesUntilMs,
+                            effectiveNowMs = effectiveNowMs,
+                            onClick = {
+                                audio?.playClick()
+                                onWatchAdForLife()
+                            }
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = if (showBannerActive) strings.onlineLabel else strings.offlineLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Spacer(modifier = Modifier.weight(1f))
+                        HudPointsPill(
+                            points = profile.points,
+                            ptsUnit = strings.ptsUnit
                         )
                     }
-                }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (musicEnabled) GoldBright.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleMusic)
-                        .testTag("hud_music_toggle")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
-                            contentDescription = if (musicEnabled) strings.muteMusicDesc else strings.enableMusicDesc,
-                            tint = if (musicEnabled) GoldBurnished else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        HudConnectivityPill(
+                            isOnline = onlinePillActive,
+                            onClick = {
+                                audio?.playClick()
+                                onOnlineClick()
+                            }
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        HudMusicToggleButton(
+                            musicEnabled = musicEnabled,
+                            onToggleMusic = onToggleMusic
                         )
                     }
                 }
             }
+        }
+    }
+}
 
-            // Points Pill
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                modifier = Modifier.testTag("hud_points_pill")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = strings.ptsUnit,
-                        tint = GoldBurnished,
-                        modifier = Modifier.size(20.dp)
-                    )
+@Composable
+private fun HudLivesPill(
+    isUnlimited: Boolean,
+    effectiveLives: Long,
+    nextLifeMs: Long,
+    unlimitedUntilMs: Long,
+    effectiveNowMs: Long,
+    onClick: () -> Unit
+) {
+    val strings = LocalAtelierStrings.current
+    Surface(
+        shape = RoundedCornerShape(19.dp),
+        color = when {
+            isUnlimited -> GoldBright.copy(alpha = 0.22f)
+            effectiveLives <= 1L -> RubyHeart.copy(alpha = 0.14f)
+            else -> MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = Modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .clickable(enabled = !isUnlimited && effectiveLives < 5L, onClick = onClick)
+            .testTag("hud_lives_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isUnlimited) Icons.Filled.AllInclusive else Icons.Filled.Favorite,
+                contentDescription = strings.livesRemainingDesc,
+                tint = if (isUnlimited) GoldBurnished else RubyHeart,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            if (isUnlimited) {
+                Text(
+                    text = "∞ (${formatDurationHoursMinutes(unlimitedUntilMs - effectiveNowMs)})",
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    color = GoldBurnished,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            } else {
+                Text(
+                    text = if (effectiveLives < 5L && nextLifeMs > 0L) {
+                        "$effectiveLives/5 • ${formatDurationMmSs(nextLifeMs)}"
+                    } else {
+                        "$effectiveLives/5"
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (effectiveLives < 5L) {
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${profile.points} ${strings.ptsUnit}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = RubyHeart,
+                        modifier = Modifier.size(18.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = strings.watchAd10sLifeBtn,
+                            tint = Color.White,
+                            modifier = Modifier.padding(2.dp)
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HudConnectivityPill(
+    isOnline: Boolean,
+    onClick: () -> Unit
+) {
+    val strings = LocalAtelierStrings.current
+    Surface(
+        shape = RoundedCornerShape(15.dp),
+        color = if (isOnline) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+        modifier = Modifier
+            .height(30.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .clickable(onClick = onClick)
+            .testTag("hud_connectivity_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isOnline) Icons.Filled.Wifi else Icons.Filled.WifiOff,
+                contentDescription = if (isOnline) strings.onlineLabel else strings.offlineLabel,
+                tint = if (isOnline) EmeraldBuilt else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = if (isOnline) strings.onlineLabel else strings.offlineLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudMusicToggleButton(
+    musicEnabled: Boolean,
+    onToggleMusic: () -> Unit
+) {
+    val strings = LocalAtelierStrings.current
+    Surface(
+        shape = CircleShape,
+        color = if (musicEnabled) GoldBright.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onToggleMusic)
+            .testTag("hud_music_toggle")
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = if (musicEnabled) Icons.Filled.MusicNote else Icons.Filled.MusicOff,
+                contentDescription = if (musicEnabled) strings.muteMusicDesc else strings.enableMusicDesc,
+                tint = if (musicEnabled) GoldBurnished else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HudPointsPill(
+    points: Long,
+    ptsUnit: String
+) {
+    Surface(
+        shape = RoundedCornerShape(19.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .height(38.dp)
+            .widthIn(min = 116.dp)
+            .testTag("hud_points_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = ptsUnit,
+                tint = GoldBurnished,
+                modifier = Modifier.size(17.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "${formatHudPoints(points)} $ptsUnit",
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -684,4 +817,68 @@ fun OfficialStoreRequiredScreen(
             }
         }
     }
+}
+
+@Composable
+fun AdUnavailableAlertDialog(
+    title: String,
+    message: String,
+    okLabel: String,
+    onDismiss: () -> Unit
+) {
+    val audio = LocalAtelierAudio.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        ),
+        icon = {
+            Surface(
+                shape = CircleShape,
+                color = RubyHeart.copy(alpha = 0.16f),
+                modifier = Modifier.size(56.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WifiOff,
+                    contentDescription = null,
+                    tint = RubyHeart,
+                    modifier = Modifier.padding(14.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    audio?.playClick()
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GoldBurnished,
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("ad_unavailable_ok_button")
+            ) {
+                Text(okLabel, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
