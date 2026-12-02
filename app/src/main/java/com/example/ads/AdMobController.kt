@@ -9,12 +9,14 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,7 +78,7 @@ object AdMobController {
         if (isInitialized) return
         isInitialized = true
         adScope.launch(Dispatchers.Main) {
-            delay(900L)
+            delay(200L)
             runCatching {
                 MobileAds.initialize(appCtx) {
                     _isSdkReady.value = true
@@ -85,6 +87,7 @@ object AdMobController {
                     }
                 }
             }.onFailure { err ->
+                isInitialized = false
                 Log.w(TAG, "MobileAds initialization unavailable", err)
             }
         }
@@ -261,9 +264,26 @@ fun AtelierBannerAd(
     val lifecycleOwner = LocalLifecycleOwner.current
     val sdkReady by AdMobController.isSdkReady.collectAsStateWithLifecycle()
     var adLoaded by remember { mutableStateOf(false) }
+    var awaitingRetry by remember { mutableStateOf(false) }
+    var retryAttempt by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(visible) {
+        if (visible && !adLoaded) {
+            awaitingRetry = false
+            retryAttempt = 0
+        }
+    }
+
+    LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
+        if (visible && sdkReady && awaitingRetry && retryAttempt < 4) {
+            delay(12_000L)
+            retryAttempt += 1
+            awaitingRetry = false
+        }
+    }
 
     AnimatedVisibility(
-        visible = visible && sdkReady,
+        visible = visible && sdkReady && !awaitingRetry,
         enter = expandVertically(),
         exit = shrinkVertically(),
         modifier = modifier
@@ -275,24 +295,37 @@ fun AtelierBannerAd(
             contentAlignment = Alignment.Center
         ) {
             val widthDp = maxWidth.value.toInt().coerceIn(320, 728)
+            val adaptiveSize = remember(hostContext, widthDp) {
+                runCatching {
+                    AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(hostContext, widthDp)
+                }.getOrDefault(AdSize.BANNER)
+            }
+            val minHeightDp = adaptiveSize.height.coerceIn(50, 90).dp
             val adView = remember(hostContext, widthDp) {
                 runCatching {
-                    val adaptiveSize = AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(hostContext, widthDp)
                     AdView(hostContext).apply {
                         adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
                         setAdSize(adaptiveSize)
                         adListener = object : AdListener() {
                             override fun onAdLoaded() {
                                 adLoaded = true
+                                awaitingRetry = false
                             }
 
                             override fun onAdFailedToLoad(error: LoadAdError) {
+                                Log.w("AtelierAdMob", "Banner ad failed to load (${error.code}): ${error.message}")
                                 adLoaded = false
+                                awaitingRetry = true
                             }
                         }
-                        loadAd(AdRequest.Builder().build())
                     }
                 }.getOrNull()
+            }
+
+            LaunchedEffect(adView, visible, sdkReady, awaitingRetry, retryAttempt) {
+                if (adView != null && visible && sdkReady && !awaitingRetry && !adLoaded) {
+                    runCatching { adView.loadAd(AdRequest.Builder().build()) }
+                }
             }
 
             DisposableEffect(lifecycleOwner, adView) {
@@ -313,7 +346,9 @@ fun AtelierBannerAd(
             if (adView != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    modifier = if (adLoaded) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().height(0.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = minHeightDp)
                 ) {
                     AndroidView(
                         factory = { adView },

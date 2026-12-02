@@ -377,7 +377,7 @@ private fun AtelierAppSession(
 
     LaunchedEffect(Unit) {
         if (!safeMode) {
-            delay(600L)
+            delay(150L)
             AdMobController.initialize(context)
         }
         AtelierNotificationManager.ensureChannels(context)
