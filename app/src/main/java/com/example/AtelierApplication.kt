@@ -149,7 +149,17 @@ class AtelierApplication : Application() {
         }
 
         fun isSafeModeEnabled(context: Context): Boolean = runCatching {
-            File(context.filesDir, SAFE_MODE_FILE).exists()
+            val file = File(context.filesDir, SAFE_MODE_FILE)
+            if (!file.exists()) return@runCatching false
+            val lastUpdateMs = runCatching {
+                context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            }.getOrDefault(0L)
+            if (lastUpdateMs > 0L && file.lastModified() < lastUpdateMs) {
+                file.delete()
+                false
+            } else {
+                true
+            }
         }.getOrDefault(false)
 
         fun setSafeModeEnabled(context: Context, enabled: Boolean) {

@@ -17,11 +17,26 @@ val envProps = Properties().apply {
 }
 
 fun resolveEnvConfig(key: String, defaultValue: String): String {
-  val fromFile = envProps.getProperty(key)?.trim()?.trim('"')
-  if (!fromFile.isNullOrEmpty()) return fromFile
-  val fromEnv = System.getenv(key)?.trim()?.trim('"')
-  if (!fromEnv.isNullOrEmpty()) return fromEnv
-  return defaultValue
+  val raw = envProps.getProperty(key)?.takeIf { it.isNotBlank() }
+    ?: System.getenv(key)?.takeIf { it.isNotBlank() }
+    ?: return defaultValue
+  val cleaned = raw
+    .trim()
+    .removePrefix("$key=")
+    .trim()
+    .trim('"', '\'')
+    .replace(Regex("\\s+"), "")
+  return cleaned.ifEmpty { defaultValue }
+}
+
+fun resolveAdmobId(key: String, pattern: Regex, defaultValue: String): String {
+  val candidate = resolveEnvConfig(key, defaultValue)
+  return if (pattern.matches(candidate)) {
+    candidate
+  } else {
+    logger.warn("Invalid $key format detected; falling back to default test AdMob ID.")
+    defaultValue
+  }
 }
 
 android {
@@ -37,9 +52,12 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    val admobAppId = resolveEnvConfig("ADMOB_APP_ID", "ca-app-pub-3940256099942544~3347511713")
-    val admobBannerUnitId = resolveEnvConfig("ADMOB_BANNER_UNIT_ID", "ca-app-pub-3940256099942544/6300978111")
-    val admobRewardedUnitId = resolveEnvConfig("ADMOB_REWARDED_UNIT_ID", "ca-app-pub-3940256099942544/5224354917")
+    val admobAppIdPattern = Regex("^ca-app-pub-\\d{16}~\\d{10}$")
+    val admobUnitIdPattern = Regex("^ca-app-pub-\\d{16}/\\d{10}$")
+
+    val admobAppId = resolveAdmobId("ADMOB_APP_ID", admobAppIdPattern, "ca-app-pub-3940256099942544~3347511713")
+    val admobBannerUnitId = resolveAdmobId("ADMOB_BANNER_UNIT_ID", admobUnitIdPattern, "ca-app-pub-3940256099942544/6300978111")
+    val admobRewardedUnitId = resolveAdmobId("ADMOB_REWARDED_UNIT_ID", admobUnitIdPattern, "ca-app-pub-3940256099942544/5224354917")
     val requireOfficialStoreInstall =
       resolveEnvConfig("REQUIRE_OFFICIAL_STORE_INSTALL", "false").toBooleanStrictOrNull() ?: false
 
