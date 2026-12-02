@@ -509,6 +509,10 @@ private fun AtelierAppSession(
                                 musicEnabled = audioSettings.musicEnabled,
                                 onToggleMusic = { audioManager.toggleMusicEnabled() },
                                 onWatchAdForLife = { viewModel.startRewardedAd() },
+                                onOnlineClick = {
+                                    AdMobController.requestBannerRetry()
+                                    showToastFeedback(AdMobController.bannerStatus.value)
+                                },
                                 modifier = Modifier.statusBarsPadding()
                             )
                             ChristmasStringLightsBar(

@@ -97,6 +97,7 @@ fun AtelierTopHudBar(
     musicEnabled: Boolean = true,
     onToggleMusic: () -> Unit = {},
     onWatchAdForLife: () -> Unit,
+    onOnlineClick: () -> Unit = {},
     modifier: Modifier = Modifier,
     nowMsFlow: StateFlow<Long>? = null
 ) {
@@ -199,7 +200,13 @@ fun AtelierTopHudBar(
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceVariant
-                    }
+                    },
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            audio?.playClick()
+                            onOnlineClick()
+                        }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),

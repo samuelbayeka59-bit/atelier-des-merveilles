@@ -4,12 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -23,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -69,9 +67,21 @@ object AdMobController {
     private var isInitialized = false
     private val _isSdkReady = MutableStateFlow(false)
     val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
+    private val _bannerStatus = MutableStateFlow("Initialisation pub...")
+    val bannerStatus: StateFlow<String> = _bannerStatus.asStateFlow()
+    private val _bannerRetryTrigger = MutableStateFlow(0)
+    val bannerRetryTrigger: StateFlow<Int> = _bannerRetryTrigger.asStateFlow()
     private var rewardedAd: RewardedAd? = null
     private var isLoadingRewarded = false
     private var pendingWaitJob: Job? = null
+
+    internal fun updateBannerStatus(status: String) {
+        _bannerStatus.value = status
+    }
+
+    fun requestBannerRetry() {
+        _bannerRetryTrigger.value += 1
+    }
 
     fun initialize(context: Context) {
         val appCtx = context.applicationContext
@@ -262,7 +272,9 @@ fun AtelierBannerAd(
     val context = LocalContext.current
     val hostContext = remember(context) { context.findActivity() ?: context }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
     val sdkReady by AdMobController.isSdkReady.collectAsStateWithLifecycle()
+    val manualRetryTrigger by AdMobController.bannerRetryTrigger.collectAsStateWithLifecycle()
     var adLoaded by remember { mutableStateOf(false) }
     var awaitingRetry by remember { mutableStateOf(false) }
     var retryAttempt by remember { mutableIntStateOf(0) }
@@ -274,22 +286,24 @@ fun AtelierBannerAd(
         }
     }
 
+    LaunchedEffect(manualRetryTrigger) {
+        if (manualRetryTrigger > 0 && visible && !adLoaded) {
+            awaitingRetry = false
+            retryAttempt = 0
+        }
+    }
+
     LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
-        if (visible && sdkReady && awaitingRetry && retryAttempt < 4) {
+        if (visible && sdkReady && awaitingRetry && retryAttempt < 5) {
             delay(12_000L)
             retryAttempt += 1
             awaitingRetry = false
         }
     }
 
-    AnimatedVisibility(
-        visible = visible && sdkReady && !awaitingRetry,
-        enter = expandVertically(),
-        exit = shrinkVertically(),
-        modifier = modifier
-    ) {
+    if (visible && sdkReady && !awaitingRetry) {
         BoxWithConstraints(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .testTag("admob_banner_container"),
             contentAlignment = Alignment.Center
@@ -300,7 +314,14 @@ fun AtelierBannerAd(
                     AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(hostContext, widthDp)
                 }.getOrDefault(AdSize.BANNER)
             }
-            val minHeightDp = adaptiveSize.height.coerceIn(50, 90).dp
+            val bannerHeightDp = remember(hostContext, adaptiveSize, density) {
+                val px = runCatching { adaptiveSize.getHeightInPixels(hostContext) }.getOrDefault(0)
+                if (px > 0) {
+                    with(density) { px.toDp() }.coerceIn(50.dp, 90.dp)
+                } else {
+                    adaptiveSize.height.coerceIn(50, 90).dp
+                }
+            }
             val adView = remember(hostContext, widthDp) {
                 runCatching {
                     AdView(hostContext).apply {
@@ -310,10 +331,12 @@ fun AtelierBannerAd(
                             override fun onAdLoaded() {
                                 adLoaded = true
                                 awaitingRetry = false
+                                AdMobController.updateBannerStatus("Bannière active")
                             }
 
                             override fun onAdFailedToLoad(error: LoadAdError) {
                                 Log.w("AtelierAdMob", "Banner ad failed to load (${error.code}): ${error.message}")
+                                AdMobController.updateBannerStatus("Bannière (${error.code}): ${error.message}")
                                 adLoaded = false
                                 awaitingRetry = true
                             }
@@ -322,9 +345,14 @@ fun AtelierBannerAd(
                 }.getOrNull()
             }
 
-            LaunchedEffect(adView, visible, sdkReady, awaitingRetry, retryAttempt) {
+            LaunchedEffect(adView, visible, sdkReady, awaitingRetry, retryAttempt, manualRetryTrigger) {
                 if (adView != null && visible && sdkReady && !awaitingRetry && !adLoaded) {
-                    runCatching { adView.loadAd(AdRequest.Builder().build()) }
+                    AdMobController.updateBannerStatus("Chargement bannière...")
+                    adView.post {
+                        if (!adLoaded) {
+                            runCatching { adView.loadAd(AdRequest.Builder().build()) }
+                        }
+                    }
                 }
             }
 
@@ -348,11 +376,13 @@ fun AtelierBannerAd(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = minHeightDp)
+                        .height(bannerHeightDp)
                 ) {
                     AndroidView(
                         factory = { adView },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(bannerHeightDp)
                     )
                 }
             }
