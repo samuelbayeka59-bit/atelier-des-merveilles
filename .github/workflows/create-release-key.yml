@@ -1,0 +1,60 @@
+name: Create Release Signing Keystore
+
+on:
+  workflow_dispatch:
+
+jobs:
+  create-release-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Generate Release Keystore and Save Secret Securely
+        env:
+          EXISTING_KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GH_TOKEN: ${{ secrets.REPO_SECRETS_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "$EXISTING_KEYSTORE" ]; then
+            echo "UPLOAD_KEYSTORE_BASE64 est déjà configuré. Arrêt par sécurité pour ne pas écraser ta clé existante."
+            exit 1
+          fi
+
+          if [ -z "$STORE_PASSWORD" ] || [ "${#STORE_PASSWORD}" -lt 6 ]; then
+            echo "Erreur : ajoute le secret STORE_PASSWORD (au moins 6 caractères) dans Settings -> Secrets -> Actions."
+            exit 1
+          fi
+
+          if [ -z "$KEY_PASSWORD" ] || [ "${#KEY_PASSWORD}" -lt 6 ]; then
+            echo "Erreur : ajoute le secret KEY_PASSWORD (au moins 6 caractères) dans Settings -> Secrets -> Actions."
+            exit 1
+          fi
+
+          if [ -z "$GH_TOKEN" ]; then
+            echo "Erreur : ajoute le secret REPO_SECRETS_TOKEN (avec permission Secrets: Read and write) dans Settings -> Secrets -> Actions."
+            exit 1
+          fi
+
+          keytool -genkeypair \
+            -keystore my-upload-key.jks \
+            -storetype PKCS12 \
+            -storepass "$STORE_PASSWORD" \
+            -alias upload \
+            -keypass "$KEY_PASSWORD" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Bayeka Billong Samuel Blaise, O=Atelier des Merveilles, C=CM"
+
+          base64 -w 0 my-upload-key.jks > my-upload-key.b64
+          gh secret set UPLOAD_KEYSTORE_BASE64 -R "${{ github.repository }}" < my-upload-key.b64
+          rm -f my-upload-key.jks my-upload-key.b64
+
+          echo "Clé Release générée et enregistrée de façon sécurisée dans UPLOAD_KEYSTORE_BASE64 !"
