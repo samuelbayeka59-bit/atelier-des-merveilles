@@ -1,5 +1,6 @@
 package com.example.ui.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +72,10 @@ fun AuthScreen(
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = !isLoading) {
+        onPlayLocal()
+    }
 
     Box(
         modifier = Modifier
@@ -159,7 +164,7 @@ fun AuthScreen(
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Reliez les conduits lumineux à travers 50 niveaux captivants, accumulez vos points et érigez 25 merveilles dans 5 lieux prestigieux.",
+                text = "Reliez les conduits lumineux à travers 100 mondes et 5 000 niveaux, accumulez vos points et érigez 310 merveilles prestigieuses.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = Color(0xFFD2DCEB),
                 textAlign = TextAlign.Center,
@@ -182,18 +187,18 @@ fun AuthScreen(
                 ) {
                     FeatureRow(
                         icon = Icons.Filled.Explore,
-                        title = "5 Lieux & 50 Niveaux de Réflexion",
-                        subtitle = "De Syracuse à l'Acropole des Nuages, sans chronomètre stressant."
+                        title = "100 Mondes & 5 000 Niveaux",
+                        subtitle = "De Syracuse aux cités célestes, avec un Boss épique tous les 50 niveaux."
                     )
                     FeatureRow(
                         icon = Icons.Filled.AccountBalance,
-                        title = "25 Monuments à Construire",
+                        title = "310 Monuments à Construire",
                         subtitle = "Vos points bâtissent de véritables merveilles à chaque étape."
                     )
                     FeatureRow(
                         icon = Icons.Filled.AutoAwesome,
-                        title = "Confort & Menus Premium",
-                        subtitle = "Grands caractères, indices guidés et sauvegarde Cloud sécurisée."
+                        title = "Compte Cloud ou Jeu Libre",
+                        subtitle = "Créez ou connectez un compte pour vos sauvegardes Cloud, ou continuez sans compte."
                     )
                 }
             }
@@ -219,34 +224,6 @@ fun AuthScreen(
             }
 
             Button(
-                onClick = onPlayLocal,
-                enabled = !isLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GoldBright,
-                    contentColor = SapphireDeep
-                ),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .height(58.dp)
-                    .testTag("play_local_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Jouer tout de suite (Sans compte)",
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
                 onClick = {
                     errorMessage = null
                     isLoading = true
@@ -268,20 +245,21 @@ fun AuthScreen(
                     )
                 },
                 enabled = !isLoading,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = GoldBright
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = GoldBright,
+                    contentColor = SapphireDeep
                 ),
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp)
-                    .height(54.dp)
+                    .height(58.dp)
                     .testTag("sign_in_google_button")
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
-                        color = GoldBright,
+                        color = SapphireDeep,
                         strokeWidth = 2.5.dp
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -293,19 +271,47 @@ fun AuthScreen(
                     Icon(
                         imageVector = Icons.Filled.CloudUpload,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Connexion Google (Sauvegarde Cloud)",
+                        text = "Créer un compte / Se connecter (Cloud)",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedButton(
+                onClick = onPlayLocal,
+                enabled = !isLoading,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 460.dp)
+                    .height(54.dp)
+                    .testTag("play_local_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = GoldBright,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Continuer sans sauvegarde Cloud",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Jouez immédiatement hors compte : votre progression est sauvegardée sur cet appareil.",
+                text = "Sans compte, votre progression reste sauvegardée sur cet appareil. Vous pourrez activer le Cloud plus tard dans Profil.",
                 style = MaterialTheme.typography.labelMedium,
                 color = Color(0xFF9FB0CA),
                 textAlign = TextAlign.Center

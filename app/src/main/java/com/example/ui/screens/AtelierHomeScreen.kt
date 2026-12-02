@@ -53,17 +53,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.audio.AudioSettingsState
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
-import com.example.ui.components.ChristmasHomeBannerCard
 import com.example.ui.components.MatchStatsCard
 import com.example.ui.theme.AmberStar
 import com.example.ui.theme.EmeraldBuilt
@@ -88,7 +82,6 @@ fun AtelierHomeScreen(
     modifier: Modifier = Modifier
 ) {
     val audio = LocalAtelierAudio.current
-    val audioSettings by (audio?.settings?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(AudioSettingsState()) })
     val strings = LocalAtelierStrings.current
     val langState = LocalAppLanguage.current
     val profile = state.profile
@@ -171,21 +164,6 @@ fun AtelierHomeScreen(
                         }
                     }
                 }
-            }
-        }
-
-        if (audioSettings.christmasModeEnabled) {
-            item {
-                ChristmasHomeBannerCard(
-                    currentTrackTitle = audioSettings.currentlyPlayingTrack.title,
-                    badgeText = strings.christmasBadgeLabel,
-                    titleText = strings.christmasBannerTitle,
-                    songLabel = strings.christmasSongLabel,
-                    nextSongBtnText = strings.christmasNextSongBtn,
-                    giftsBtnText = strings.christmasGiftsWheelBtn,
-                    onNextChristmasSong = { audio?.cycleChristmasSong() },
-                    onOpenWheel = onOpenWheel
-                )
             }
         }
 

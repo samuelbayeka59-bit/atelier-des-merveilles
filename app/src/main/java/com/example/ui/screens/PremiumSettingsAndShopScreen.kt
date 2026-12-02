@@ -31,8 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.AddCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
@@ -839,7 +839,7 @@ fun PremiumSettingsAndShopScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(Icons.Filled.AcUnit, contentDescription = null, tint = RubyHeart)
+                                Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = GoldBurnished)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(strings.christmasModeLabel, style = MaterialTheme.typography.titleMedium)
@@ -855,7 +855,6 @@ fun PremiumSettingsAndShopScreen(
 
                         Text(strings.chooseTrackLabel, style = MaterialTheme.typography.titleMedium)
                         MusicTrackChoice.entries.forEach { track ->
-                            val isChristmasTrack = track in MusicTrackChoice.christmasTracks
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
@@ -866,26 +865,7 @@ fun PremiumSettingsAndShopScreen(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                        if (isChristmasTrack) {
-                                            Surface(
-                                                color = RubyHeart.copy(alpha = 0.16f),
-                                                shape = RoundedCornerShape(6.dp)
-                                            ) {
-                                                Text(
-                                                    text = "Noël ✨",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = RubyHeart,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-                                    }
+                                    Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                     Text(track.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }

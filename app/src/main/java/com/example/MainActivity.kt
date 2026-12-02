@@ -194,9 +194,19 @@ fun AppContent(safeMode: Boolean = false) {
         LayoutDirection.Ltr
     }
 
+    val authPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("atelier_auth_prefs", Context.MODE_PRIVATE)
+    }
     val firebaseAuth = remember(context) { safeFirebaseAuth(context) }
     var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
-    var showAuthScreen by rememberSaveable { mutableStateOf(false) }
+    var showAuthScreen by rememberSaveable {
+        val alreadyChose = authPrefs.getBoolean("has_completed_initial_auth_choice", false)
+        mutableStateOf(firebaseAuth?.currentUser == null && !alreadyChose)
+    }
+
+    val markInitialAuthChoiceDone: () -> Unit = {
+        authPrefs.edit().putBoolean("has_completed_initial_auth_choice", true).apply()
+    }
 
     DisposableEffect(firebaseAuth) {
         if (firebaseAuth == null) {
@@ -234,8 +244,12 @@ fun AppContent(safeMode: Boolean = false) {
             if (user == null && showAuthScreen) {
                 AtelierTheme {
                     AuthScreen(
-                        onPlayLocal = { showAuthScreen = false },
+                        onPlayLocal = {
+                            markInitialAuthChoiceDone()
+                            showAuthScreen = false
+                        },
                         onAuthSuccess = {
+                            markInitialAuthChoiceDone()
                             showAuthScreen = false
                             currentUser = safeFirebaseAuth(context)?.currentUser
                         }

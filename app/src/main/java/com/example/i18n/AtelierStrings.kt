@@ -266,16 +266,16 @@ open class AtelierStrings {
     open val rewardPlusMovesToken: String = "+1 Token (+4 Moves)"
     open val officialWebsiteTitle: String = "Official Game Website"
     open val openOfficialWebsiteBtn: String = "Open Official Site"
-    // Christmas Magic & Glitter
-    open val christmasBadgeLabel: String = "CHRISTMAS MAGIC • GLITTER"
-    open val christmasBannerTitle: String = "Merry Christmas & Sparkling Wonders!"
-    open val christmasSongLabel: String = "Carol:"
-    open val christmasNextSongBtn: String = "Next Carol"
-    open val christmasGiftsWheelBtn: String = "Christmas Gifts"
-    open val christmasVictoryPill: String = "MERRY CHRISTMAS! GLITTER & GLORY ✨"
-    open val christmasVictorySub: String = "Festive Sparkles & Sleigh Bells Bonus!"
-    open val christmasModeLabel: String = "Christmas Decor, Glitter & Carols"
-    open val christmasModeDesc: String = "Snowfall, twinkling lights, Christmas songs & extra victory glitter."
+    // Garlands & Glitter
+    open val christmasBadgeLabel: String = "LIGHTS • GLITTER"
+    open val christmasBannerTitle: String = "Sparkling Wonders!"
+    open val christmasSongLabel: String = "Music:"
+    open val christmasNextSongBtn: String = "Next Track"
+    open val christmasGiftsWheelBtn: String = "Daily Wheel"
+    open val christmasVictoryPill: String = "GLITTER & GLORY! ✨"
+    open val christmasVictorySub: String = "Golden Sparkles & Fireworks Bonus!"
+    open val christmasModeLabel: String = "Garlands & Falling Glitter"
+    open val christmasModeDesc: String = "Top twinkling garlands, falling glitter & extra victory sparkles."
 }
 
 fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
@@ -553,15 +553,15 @@ private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
     override val rewardPlusMovesToken = "+1 Jeton (+4 coups)"
     override val officialWebsiteTitle = "Site Officiel du Jeu"
     override val openOfficialWebsiteBtn = "Ouvrir le site officiel"
-    override val christmasBadgeLabel = "SPÉCIAL NOËL • MAGIE & PAILLETTES"
-    override val christmasBannerTitle = "Joyeux Noël & Merveilles Étoilées !"
-    override val christmasSongLabel = "Chanson :"
-    override val christmasNextSongBtn = "Chanson de Noël"
-    override val christmasGiftsWheelBtn = "Cadeaux de Noël"
-    override val christmasVictoryPill = "JOYEUX NOËL ! PLUIE DE PAILLETTES ✨"
-    override val christmasVictorySub = "Éclat de fête, flocons et clochettes de Noël !"
-    override val christmasModeLabel = "Décor, Paillettes & Chansons de Noël"
-    override val christmasModeDesc = "Neige douce, guirlandes lumineuses, chants de Noël et pluie de paillettes à la victoire."
+    override val christmasBadgeLabel = "LUMIÈRES • PAILLETTES"
+    override val christmasBannerTitle = "Merveilles Étoilées !"
+    override val christmasSongLabel = "Musique :"
+    override val christmasNextSongBtn = "Changer"
+    override val christmasGiftsWheelBtn = "Roue des Cadeaux"
+    override val christmasVictoryPill = "PLUIE DE PAILLETTES & GLOIRE ! ✨"
+    override val christmasVictorySub = "Éclat doré, paillettes et feux d'artifice !"
+    override val christmasModeLabel = "Guirlandes & Pluie de Paillettes"
+    override val christmasModeDesc = "Guirlandes lumineuses en haut, pluie de paillettes et éclats dorés à la victoire."
 }
 
 private val SPANISH_STRINGS: AtelierStrings = object : AtelierStrings() {
