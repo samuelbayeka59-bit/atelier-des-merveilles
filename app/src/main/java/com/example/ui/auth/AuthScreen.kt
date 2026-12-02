@@ -69,6 +69,7 @@ fun AuthScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { runCatching { CredentialManager.create(context) }.getOrNull() }
+    val isCloudAvailable = remember(context) { isGoogleCloudSignInAvailable(context) }
 
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -197,8 +198,12 @@ fun AuthScreen(
                     )
                     FeatureRow(
                         icon = Icons.Filled.AutoAwesome,
-                        title = "Compte Cloud ou Jeu Libre",
-                        subtitle = "Créez ou connectez un compte pour vos sauvegardes Cloud, ou continuez sans compte."
+                        title = if (isCloudAvailable) "Compte Cloud ou Jeu Libre" else "Sauvegarde Automatique",
+                        subtitle = if (isCloudAvailable) {
+                            "Créez ou connectez un compte pour vos sauvegardes Cloud, ou continuez sans compte."
+                        } else {
+                            "Votre progression, vos monuments et vos records sont enregistrés automatiquement sur cet appareil."
+                        }
                     )
                 }
             }
@@ -223,99 +228,134 @@ fun AuthScreen(
                 }
             }
 
-            Button(
-                onClick = {
-                    errorMessage = null
-                    isLoading = true
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager,
-                        onAuthSuccess = {
-                            isLoading = false
-                            onAuthSuccess()
-                        },
-                        onAuthError = { msg ->
-                            isLoading = false
-                            errorMessage = msg
-                        },
-                        scope = scope,
-                        onAuthCancelled = {
-                            isLoading = false
-                        }
-                    )
-                },
-                enabled = !isLoading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = GoldBright,
-                    contentColor = SapphireDeep
-                ),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .height(58.dp)
-                    .testTag("sign_in_google_button")
-            ) {
-                if (isLoading) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = SapphireDeep,
-                        strokeWidth = 2.5.dp
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Connexion en cours...",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                } else {
+            if (isCloudAvailable) {
+                Button(
+                    onClick = {
+                        errorMessage = null
+                        isLoading = true
+                        onGoogleSignInClicked(
+                            context = context,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = {
+                                isLoading = false
+                                onAuthSuccess()
+                            },
+                            onAuthError = { msg ->
+                                isLoading = false
+                                errorMessage = msg
+                            },
+                            scope = scope,
+                            onAuthCancelled = {
+                                isLoading = false
+                            }
+                        )
+                    },
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBright,
+                        contentColor = SapphireDeep
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .height(58.dp)
+                        .testTag("sign_in_google_button")
+                ) {
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = SapphireDeep,
+                            strokeWidth = 2.5.dp
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Connexion en cours...",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Filled.CloudUpload,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = "Créer un compte / Se connecter (Cloud)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                OutlinedButton(
+                    onClick = onPlayLocal,
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .height(54.dp)
+                        .testTag("play_local_button")
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.CloudUpload,
+                        imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
+                        tint = GoldBright,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Créer un compte / Se connecter (Cloud)",
+                        text = "Continuer sans sauvegarde Cloud",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            OutlinedButton(
-                onClick = onPlayLocal,
-                enabled = !isLoading,
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .height(54.dp)
-                    .testTag("play_local_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = GoldBright,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Continuer sans sauvegarde Cloud",
-                    style = MaterialTheme.typography.labelLarge
+                    text = "Sans compte, votre progression reste sauvegardée sur cet appareil. Vous pourrez activer le Cloud plus tard dans Profil.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF9FB0CA),
+                    textAlign = TextAlign.Center
+                )
+            } else {
+                Button(
+                    onClick = onPlayLocal,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBright,
+                        contentColor = SapphireDeep
+                    ),
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 460.dp)
+                        .height(58.dp)
+                        .testTag("play_local_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Commencer l'aventure",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Créez votre profil d'Architecte dès le départ : votre progression est sauvegardée sur cet appareil.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF9FB0CA),
+                    textAlign = TextAlign.Center
                 )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = "Sans compte, votre progression reste sauvegardée sur cet appareil. Vous pourrez activer le Cloud plus tard dans Profil.",
-                style = MaterialTheme.typography.labelMedium,
-                color = Color(0xFF9FB0CA),
-                textAlign = TextAlign.Center
-            )
             Spacer(modifier = Modifier.height(16.dp))
         }
     }

@@ -13,6 +13,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,17 @@ private fun Context.findActivity(): Activity? =
     generateSequence(this) { (it as? ContextWrapper)?.baseContext }
         .filterIsInstance<Activity>()
         .firstOrNull()
+
+fun isGoogleCloudSignInAvailable(context: Context): Boolean = runCatching {
+    val appCtx = context.applicationContext
+    val resId = appCtx.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        appCtx.packageName
+    )
+    if (resId == 0 || appCtx.getString(resId).isBlank()) return@runCatching false
+    FirebaseApp.getApps(appCtx).isNotEmpty() || FirebaseApp.initializeApp(appCtx) != null
+}.getOrDefault(false)
 
 fun onGoogleSignInClicked(
     context: Context,

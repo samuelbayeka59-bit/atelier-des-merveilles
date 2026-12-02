@@ -42,12 +42,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ import com.example.data.model.LeaderboardDisplayRow
 import com.example.data.model.WorldCatalog
 import com.example.i18n.AtelierStrings
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.auth.isGoogleCloudSignInAvailable
 import com.example.ui.components.MatchStatsCard
 import com.example.ui.components.PseudoRegistrationDialog
 import com.example.ui.theme.AmberStar
@@ -75,6 +78,8 @@ fun ProfileAndTrophiesScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAtelierStrings.current
+    val context = LocalContext.current
+    val isCloudAvailable = remember(context) { isGoogleCloudSignInAvailable(context) }
     val profile = state.profile
     val rank = WorldCatalog.rankForPoints(profile.totalPointsEarned)
     val nextPoints = rank.nextPoints
@@ -466,8 +471,8 @@ fun ProfileAndTrophiesScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.height(12.dp))
                             if (isCloudMode) {
+                                Spacer(modifier = Modifier.height(12.dp))
                                 OutlinedButton(
                                     onClick = {
                                         audio?.playClick()
@@ -483,7 +488,8 @@ fun ProfileAndTrophiesScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(strings.signOutBtn, style = MaterialTheme.typography.labelLarge)
                                 }
-                            } else {
+                            } else if (isCloudAvailable) {
+                                Spacer(modifier = Modifier.height(12.dp))
                                 OutlinedButton(
                                     onClick = {
                                         audio?.playClick()
