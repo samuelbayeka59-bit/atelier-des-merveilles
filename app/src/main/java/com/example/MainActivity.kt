@@ -170,16 +170,18 @@ private data class NavTab(
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        AtelierApplication.markUiStarted()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        runCatching { enableEdgeToEdge() }
+        val safeMode = AtelierApplication.isSafeModeEnabled(this)
         setContent {
-            AppContent()
+            AppContent(safeMode = safeMode)
         }
     }
 }
 
 @Composable
-fun AppContent() {
+fun AppContent(safeMode: Boolean = false) {
     val context = LocalContext.current
     val languageManager = remember(context) { LanguageManager(context) }
     val languageState by languageManager.state.collectAsStateWithLifecycle()
@@ -255,7 +257,8 @@ fun AppContent() {
                         onConfirmLanguage = {
                             languageManager.confirmCurrentLanguage()
                         },
-                        onOpenAuthScreen = { showAuthScreen = true }
+                        onOpenAuthScreen = { showAuthScreen = true },
+                        safeMode = safeMode
                     )
                 }
             }
@@ -271,7 +274,8 @@ private fun AtelierAppSession(
     languageState: LanguageState,
     onSelectLanguage: (AppLanguage, Boolean) -> Unit,
     onConfirmLanguage: () -> Unit,
-    onOpenAuthScreen: () -> Unit
+    onOpenAuthScreen: () -> Unit,
+    safeMode: Boolean = false
 ) {
     val viewModel: AtelierViewModel = viewModel(
         key = currentUserId,
@@ -324,7 +328,7 @@ private fun AtelierAppSession(
         runCatching { CredentialManager.create(context) }.getOrNull()
     }
     val audioManager = remember(context) { AtelierAudioManager(context) }
-    val voiceCoach = remember(context) { AtelierVoiceCoach(context) }
+    val voiceCoach = remember(context, safeMode) { AtelierVoiceCoach(context, enableTts = !safeMode) }
     val audioSettings by audioManager.settings.collectAsStateWithLifecycle()
     val isVoiceActive by voiceCoach.isVoiceActive.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -358,7 +362,10 @@ private fun AtelierAppSession(
     }
 
     LaunchedEffect(Unit) {
-        AdMobController.initialize(context)
+        if (!safeMode) {
+            delay(600L)
+            AdMobController.initialize(context)
+        }
         AtelierNotificationManager.ensureChannels(context)
         AtelierNotificationManager.loadState(context)
     }
@@ -491,7 +498,7 @@ private fun AtelierAppSession(
                                 modifier = Modifier.statusBarsPadding()
                             )
                             ChristmasStringLightsBar(
-                                visible = audioSettings.christmasModeEnabled && puzzleSession == null
+                                visible = !safeMode && audioSettings.christmasModeEnabled && puzzleSession == null
                             )
                         }
                     }
@@ -503,7 +510,7 @@ private fun AtelierAppSession(
                             .navigationBarsPadding()
                     ) {
                         AdMobBannerBar(
-                            visible = shouldShowBannerAd
+                            visible = !safeMode && shouldShowBannerAd
                         )
                         if (!useNavRail && puzzleSession == null) {
                             NavigationBar(
@@ -714,7 +721,8 @@ private fun AtelierAppSession(
             }
 
             ChristmasSnowAndGlitterOverlay(
-                visible = audioSettings.christmasModeEnabled &&
+                visible = !safeMode &&
+                    audioSettings.christmasModeEnabled &&
                     currentDash != null &&
                     languageState.hasSelectedLanguage &&
                     currentDash.profile.hasRegisteredPseudo,
