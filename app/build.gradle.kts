@@ -29,12 +29,12 @@ fun resolveEnvConfig(key: String, defaultValue: String): String {
   return cleaned.ifEmpty { defaultValue }
 }
 
-fun resolveAdmobId(key: String, pattern: Regex, defaultValue: String): String {
+fun resolveStartioAppId(key: String, defaultValue: String): String {
   val candidate = resolveEnvConfig(key, defaultValue)
-  return if (pattern.matches(candidate)) {
+  return if (Regex("^\\d{6,12}$").matches(candidate)) {
     candidate
   } else {
-    logger.warn("Invalid $key format detected; falling back to default test AdMob ID.")
+    logger.warn("Invalid $key format detected; falling back to default Start.io App ID.")
     defaultValue
   }
 }
@@ -52,19 +52,12 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    val admobAppIdPattern = Regex("^ca-app-pub-\\d{16}~\\d{10}$")
-    val admobUnitIdPattern = Regex("^ca-app-pub-\\d{16}/\\d{10}$")
-
-    val admobAppId = resolveAdmobId("ADMOB_APP_ID", admobAppIdPattern, "ca-app-pub-3940256099942544~3347511713")
-    val admobBannerUnitId = resolveAdmobId("ADMOB_BANNER_UNIT_ID", admobUnitIdPattern, "ca-app-pub-3940256099942544/6300978111")
-    val admobRewardedUnitId = resolveAdmobId("ADMOB_REWARDED_UNIT_ID", admobUnitIdPattern, "ca-app-pub-3940256099942544/5224354917")
+    val startioAppId = resolveStartioAppId("STARTIO_APP_ID", "211263725")
     val requireOfficialStoreInstall =
       resolveEnvConfig("REQUIRE_OFFICIAL_STORE_INSTALL", "false").toBooleanStrictOrNull() ?: false
 
-    manifestPlaceholders["admobAppId"] = admobAppId
-    buildConfigField("String", "ADMOB_APP_ID", "\"$admobAppId\"")
-    buildConfigField("String", "ADMOB_BANNER_UNIT_ID", "\"$admobBannerUnitId\"")
-    buildConfigField("String", "ADMOB_REWARDED_UNIT_ID", "\"$admobRewardedUnitId\"")
+    manifestPlaceholders["startioAppId"] = startioAppId
+    buildConfigField("String", "STARTIO_APP_ID", "\"$startioAppId\"")
     buildConfigField("boolean", "REQUIRE_OFFICIAL_STORE_INSTALL", requireOfficialStoreInstall.toString())
   }
 
@@ -122,9 +115,7 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-  ignoreList.add("ADMOB_APP_ID")
-  ignoreList.add("ADMOB_BANNER_UNIT_ID")
-  ignoreList.add("ADMOB_REWARDED_UNIT_ID")
+  ignoreList.add("STARTIO_APP_ID")
   ignoreList.add("REQUIRE_OFFICIAL_STORE_INSTALL")
 }
 
@@ -170,7 +161,8 @@ dependencies {
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
-  implementation(libs.play.services.ads)
+  // implementation(libs.play.services.ads)
+  implementation(libs.startio.inapp.sdk)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import android.view.View
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +21,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -29,16 +29,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
-import com.google.android.gms.ads.AdError
-import com.google.android.gms.ads.AdListener
-import com.google.android.gms.ads.AdRequest
-import com.google.android.gms.ads.AdSize
-import com.google.android.gms.ads.AdView
-import com.google.android.gms.ads.FullScreenContentCallback
-import com.google.android.gms.ads.LoadAdError
-import com.google.android.gms.ads.MobileAds
-import com.google.android.gms.ads.rewarded.RewardedAd
-import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.startapp.sdk.ads.banner.Banner
+import com.startapp.sdk.ads.banner.BannerListener
+import com.startapp.sdk.adsbase.Ad
+import com.startapp.sdk.adsbase.StartAppAd
+import com.startapp.sdk.adsbase.StartAppSDK
+import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
+import com.startapp.sdk.adsbase.adlisteners.AdEventListener
+import com.startapp.sdk.adsbase.adlisteners.VideoListener
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,22 +54,27 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-object AdMobController {
+object StartIoAdController {
 
-    private const val TAG = "AtelierAdMob"
+    private const val TAG = "AtelierStartIo"
     private val adScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, err ->
-            Log.w(TAG, "AdMob async error", err)
+            Log.w(TAG, "Start.io async error", err)
         }
     )
+
     private var isInitialized = false
     private val _isSdkReady = MutableStateFlow(false)
     val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
+
     private val _bannerStatus = MutableStateFlow("Initialisation pub...")
     val bannerStatus: StateFlow<String> = _bannerStatus.asStateFlow()
+
     private val _bannerRetryTrigger = MutableStateFlow(0)
     val bannerRetryTrigger: StateFlow<Int> = _bannerRetryTrigger.asStateFlow()
-    private var rewardedAd: RewardedAd? = null
+
+    private var rewardedAd: StartAppAd? = null
+    private var isRewardedReady = false
     private var isLoadingRewarded = false
     private var pendingWaitJob: Job? = null
 
@@ -88,17 +91,23 @@ object AdMobController {
         if (isInitialized) return
         isInitialized = true
         adScope.launch(Dispatchers.Main) {
-            delay(200L)
+            delay(180L)
             runCatching {
-                MobileAds.initialize(appCtx) {
-                    _isSdkReady.value = true
-                    adScope.launch(Dispatchers.Main) {
-                        preloadRewardedAd(appCtx)
+                StartAppAd.disableSplash()
+                StartAppSDK.initParams(appCtx, BuildConfig.STARTIO_APP_ID)
+                    .setReturnAdsEnabled(false)
+                    .setCallback {
+                        _isSdkReady.value = true
+                        adScope.launch(Dispatchers.Main) {
+                            preloadRewardedAd(appCtx)
+                        }
                     }
-                }
+                    .init()
+                // Mark ready immediately as well in case SDK fires callback synchronously or skips in test environments
+                _isSdkReady.value = true
             }.onFailure { err ->
                 isInitialized = false
-                Log.w(TAG, "MobileAds initialization unavailable", err)
+                Log.w(TAG, "Start.io initialization unavailable", err)
             }
         }
     }
@@ -108,38 +117,47 @@ object AdMobController {
         onLoaded: (() -> Unit)? = null,
         onFailed: (() -> Unit)? = null
     ) {
-        if (rewardedAd != null) {
+        if (rewardedAd != null && isRewardedReady) {
             onLoaded?.invoke()
             return
         }
         if (isLoadingRewarded) return
 
         val appCtx = context.applicationContext
+        if (!isInitialized) {
+            initialize(appCtx)
+        }
+
         isLoadingRewarded = true
+        isRewardedReady = false
         runCatching {
-            val request = AdRequest.Builder().build()
-            RewardedAd.load(
-                appCtx,
-                BuildConfig.ADMOB_REWARDED_UNIT_ID,
-                request,
-                object : RewardedAdLoadCallback() {
-                    override fun onAdLoaded(ad: RewardedAd) {
+            val adInstance = StartAppAd(appCtx)
+            rewardedAd = adInstance
+            adInstance.loadAd(
+                StartAppAd.AdMode.REWARDED_VIDEO,
+                object : AdEventListener {
+                    override fun onReceiveAd(ad: Ad) {
                         isLoadingRewarded = false
-                        rewardedAd = ad
+                        isRewardedReady = true
                         onLoaded?.invoke()
                     }
 
-                    override fun onAdFailedToLoad(error: LoadAdError) {
+                    override fun onFailedToReceiveAd(ad: Ad?) {
                         isLoadingRewarded = false
-                        rewardedAd = null
-                        Log.w(TAG, "Rewarded ad failed to load: ${error.message}")
+                        isRewardedReady = false
+                        if (rewardedAd === adInstance) {
+                            rewardedAd = null
+                        }
+                        Log.w(TAG, "Start.io rewarded ad failed to load: ${ad?.errorMessage}")
                         onFailed?.invoke()
                     }
                 }
             )
         }.onFailure { err ->
             isLoadingRewarded = false
-            Log.w(TAG, "RewardedAd.load failed", err)
+            isRewardedReady = false
+            rewardedAd = null
+            Log.w(TAG, "StartAppAd.loadAd failed", err)
             onFailed?.invoke()
         }
     }
@@ -159,9 +177,9 @@ object AdMobController {
     ) {
         pendingWaitJob?.cancel()
         val readyAd = rewardedAd
-        if (readyAd != null) {
+        if (readyAd != null && isRewardedReady) {
             presentRewardedAd(
-                activity = activity,
+                appContext = activity.applicationContext,
                 ad = readyAd,
                 onAdOpened = onAdOpened,
                 onUserEarnedReward = onUserEarnedReward,
@@ -171,18 +189,17 @@ object AdMobController {
             return
         }
 
-        // Précharge immédiate et attente courte avec spinner de chargement
         var settled = false
         preloadRewardedAd(
             context = activity.applicationContext,
             onLoaded = {
                 if (!settled) {
                     val freshAd = rewardedAd
-                    if (freshAd != null) {
+                    if (freshAd != null && isRewardedReady) {
                         settled = true
                         pendingWaitJob?.cancel()
                         presentRewardedAd(
-                            activity = activity,
+                            appContext = activity.applicationContext,
                             ad = freshAd,
                             onAdOpened = onAdOpened,
                             onUserEarnedReward = onUserEarnedReward,
@@ -202,13 +219,13 @@ object AdMobController {
         )
 
         pendingWaitJob = scope.launch(Dispatchers.Main) {
-            delay(8000L)
+            delay(10_000L)
             if (!settled) {
                 val loadedNow = rewardedAd
                 settled = true
-                if (loadedNow != null) {
+                if (loadedNow != null && isRewardedReady) {
                     presentRewardedAd(
-                        activity = activity,
+                        appContext = activity.applicationContext,
                         ad = loadedNow,
                         onAdOpened = onAdOpened,
                         onUserEarnedReward = onUserEarnedReward,
@@ -223,42 +240,65 @@ object AdMobController {
     }
 
     private fun presentRewardedAd(
-        activity: Activity,
-        ad: RewardedAd,
+        appContext: Context,
+        ad: StartAppAd,
         onAdOpened: () -> Unit,
         onUserEarnedReward: () -> Unit,
         onDismissedWithoutReward: () -> Unit,
         onUnavailable: () -> Unit
     ) {
         rewardedAd = null
+        isRewardedReady = false
         var earned = false
-        ad.fullScreenContentCallback = object : FullScreenContentCallback() {
-            override fun onAdShowedFullScreenContent() {
-                onAdOpened()
-            }
+        var opened = false
+        var finished = false
 
-            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                Log.w(TAG, "Failed to show rewarded ad: ${adError.message}")
-                preloadRewardedAd(activity.applicationContext)
-                onUnavailable()
-            }
-
-            override fun onAdDismissedFullScreenContent() {
-                preloadRewardedAd(activity.applicationContext)
+        ad.setVideoListener(
+            VideoListener {
                 if (!earned) {
-                    onDismissedWithoutReward()
+                    earned = true
+                    onUserEarnedReward()
                 }
             }
+        )
+
+        val shown = runCatching {
+            ad.showAd(
+                object : AdDisplayListener {
+                    override fun adHidden(hiddenAd: Ad) {
+                        if (finished) return
+                        finished = true
+                        preloadRewardedAd(appContext)
+                        if (!earned) {
+                            onDismissedWithoutReward()
+                        }
+                    }
+
+                    override fun adDisplayed(displayedAd: Ad) {
+                        if (!opened) {
+                            opened = true
+                            onAdOpened()
+                        }
+                    }
+
+                    override fun adClicked(clickedAd: Ad) = Unit
+
+                    override fun adNotDisplayed(notDisplayedAd: Ad) {
+                        if (finished) return
+                        finished = true
+                        preloadRewardedAd(appContext)
+                        onUnavailable()
+                    }
+                }
+            )
+        }.getOrElse { err ->
+            Log.w(TAG, "Error showing Start.io rewarded ad", err)
+            false
         }
 
-        runCatching {
-            ad.show(activity) { _ ->
-                earned = true
-                onUserEarnedReward()
-            }
-        }.onFailure { err ->
-            Log.w(TAG, "Error showing rewarded ad", err)
-            preloadRewardedAd(activity.applicationContext)
+        if (!shown && !finished) {
+            finished = true
+            preloadRewardedAd(appContext)
             onUnavailable()
         }
     }
@@ -272,9 +312,8 @@ fun AtelierBannerAd(
     val context = LocalContext.current
     val hostContext = remember(context) { context.findActivity() ?: context }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val density = LocalDensity.current
-    val sdkReady by AdMobController.isSdkReady.collectAsStateWithLifecycle()
-    val manualRetryTrigger by AdMobController.bannerRetryTrigger.collectAsStateWithLifecycle()
+    val sdkReady by StartIoAdController.isSdkReady.collectAsStateWithLifecycle()
+    val manualRetryTrigger by StartIoAdController.bannerRetryTrigger.collectAsStateWithLifecycle()
     var adLoaded by remember { mutableStateOf(false) }
     var awaitingRetry by remember { mutableStateOf(false) }
     var retryAttempt by remember { mutableIntStateOf(0) }
@@ -305,73 +344,68 @@ fun AtelierBannerAd(
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                .testTag("admob_banner_container"),
+                .testTag("startio_banner_container"),
             contentAlignment = Alignment.Center
         ) {
             val widthDp = maxWidth.value.toInt().coerceIn(320, 728)
-            val adaptiveSize = remember(hostContext, widthDp) {
-                runCatching {
-                    AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(hostContext, widthDp)
-                }.getOrDefault(AdSize.BANNER)
-            }
-            val bannerHeightDp = remember(hostContext, adaptiveSize, density) {
-                val px = runCatching { adaptiveSize.getHeightInPixels(hostContext) }.getOrDefault(0)
-                if (px > 0) {
-                    with(density) { px.toDp() }.coerceIn(50.dp, 90.dp)
-                } else {
-                    adaptiveSize.height.coerceIn(50, 90).dp
-                }
-            }
-            val adView = remember(hostContext, widthDp) {
-                runCatching {
-                    AdView(hostContext).apply {
-                        adUnitId = BuildConfig.ADMOB_BANNER_UNIT_ID
-                        setAdSize(adaptiveSize)
-                        adListener = object : AdListener() {
-                            override fun onAdLoaded() {
-                                adLoaded = true
-                                awaitingRetry = false
-                                AdMobController.updateBannerStatus("Bannière active")
-                            }
+            val bannerHeightDp = if (widthDp >= 728) 90.dp else 50.dp
+            val bannerHeightPxDp = if (widthDp >= 728) 90 else 50
 
-                            override fun onAdFailedToLoad(error: LoadAdError) {
-                                Log.w("AtelierAdMob", "Banner ad failed to load (${error.code}): ${error.message}")
-                                AdMobController.updateBannerStatus("Bannière (${error.code}): ${error.message}")
-                                adLoaded = false
-                                awaitingRetry = true
+            val bannerView = remember(hostContext, widthDp, retryAttempt, manualRetryTrigger) {
+                runCatching {
+                    Banner(hostContext).apply {
+                        setBannerListener(
+                            object : BannerListener {
+                                override fun onReceiveAd(banner: View?) {
+                                    adLoaded = true
+                                    awaitingRetry = false
+                                    StartIoAdController.updateBannerStatus("Bannière active")
+                                }
+
+                                override fun onFailedToReceiveAd(banner: View?) {
+                                    Log.w("AtelierStartIo", "Start.io banner failed to receive ad")
+                                    StartIoAdController.updateBannerStatus("Bannière indisponible")
+                                    adLoaded = false
+                                    awaitingRetry = true
+                                }
+
+                                override fun onImpression(banner: View?) = Unit
+
+                                override fun onClick(banner: View?) = Unit
                             }
-                        }
+                        )
                     }
                 }.getOrNull()
             }
 
-            LaunchedEffect(adView, visible, sdkReady, awaitingRetry, retryAttempt, manualRetryTrigger) {
-                if (adView != null && visible && sdkReady && !awaitingRetry && !adLoaded) {
-                    AdMobController.updateBannerStatus("Chargement bannière...")
-                    adView.post {
-                        if (!adLoaded) {
-                            runCatching { adView.loadAd(AdRequest.Builder().build()) }
+            LaunchedEffect(bannerView, visible, sdkReady, awaitingRetry) {
+                if (bannerView != null && visible && sdkReady && !awaitingRetry && !adLoaded) {
+                    StartIoAdController.updateBannerStatus("Chargement bannière...")
+                    bannerView.post {
+                        runCatching {
+                            bannerView.showBanner()
+                            bannerView.loadAd(widthDp, bannerHeightPxDp)
                         }
                     }
                 }
             }
 
-            DisposableEffect(lifecycleOwner, adView) {
+            DisposableEffect(lifecycleOwner, bannerView) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
-                        Lifecycle.Event.ON_RESUME -> runCatching { adView?.resume() }
-                        Lifecycle.Event.ON_PAUSE -> runCatching { adView?.pause() }
+                        Lifecycle.Event.ON_RESUME -> runCatching { bannerView?.showBanner() }
+                        Lifecycle.Event.ON_PAUSE -> runCatching { bannerView?.hideBanner() }
                         else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose {
                     lifecycleOwner.lifecycle.removeObserver(observer)
-                    runCatching { adView?.destroy() }
+                    runCatching { bannerView?.hideBanner() }
                 }
             }
 
-            if (adView != null) {
+            if (bannerView != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
@@ -379,7 +413,7 @@ fun AtelierBannerAd(
                         .height(bannerHeightDp)
                 ) {
                     AndroidView(
-                        factory = { adView },
+                        factory = { bannerView },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(bannerHeightDp)

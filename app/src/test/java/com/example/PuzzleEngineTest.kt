@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.model.Direction
+import com.example.data.model.LeaderboardEntry
 import com.example.data.model.PuzzleCell
 import com.example.data.model.PuzzleEngine
 import com.example.data.model.TileType
@@ -112,15 +113,27 @@ class PuzzleEngineTest {
     @Test
     fun `leaderboard snapshot shows top 100 plus player rank when outside top 100`() {
         val lowScoreProfile = UserProfile(
-            userId = "player_test",
+            userId = "nx_player_samuel",
             displayName = "Samuel",
             totalPointsEarned = 350L,
             highestUnlockedLevel = 12L
         )
-        val snapshot = WorldCatalog.buildLeaderboardSnapshot(lowScoreProfile, emptyList(), isCloudMode = false)
+        val realPlayers = (1..115).map { idx ->
+            LeaderboardEntry(
+                userId = "nx_player_$idx",
+                displayName = "Joueur $idx",
+                totalPointsEarned = 10_000L - idx * 50L,
+                highestUnlockedLevel = (120 - idx).toLong(),
+                levelsCompletedCount = (119 - idx).toLong(),
+                totalStars = ((119 - idx) * 2).toLong()
+            )
+        }
+        val snapshot = WorldCatalog.buildLeaderboardSnapshot(lowScoreProfile, realPlayers, isCloudMode = false)
         assertEquals(100, snapshot.topHundred.size)
-        assertTrue(snapshot.currentUserRow.rank > 100)
+        assertEquals(116, snapshot.totalParticipantsCount)
+        assertEquals(116, snapshot.currentUserRow.rank)
         assertEquals("Samuel", snapshot.currentUserRow.displayName)
+        assertTrue(snapshot.topHundred.none { it.userId.startsWith("league_bot_") })
     }
 
     @Test

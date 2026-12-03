@@ -203,33 +203,18 @@ object WorldCatalog {
             totalStars = profile.totalStars
         )
 
-        // If Cloud has enough real players, use pure Cloud ranking (up to Top 100); otherwise include league challengers
-        // so single players in Preview / early launch see a realistic 150-player ladder with Top 100 + their rank.
-        if (isCloudMode && cloudEntries.size >= 10) {
-            val merged = (cloudEntries.filterNot { it.userId == selfEntry.userId } + selfEntry)
-                .sortedByDescending { it.totalPointsEarned }
-            val ranked = merged.mapIndexed { idx, item ->
-                LeaderboardDisplayRow(
-                    rank = idx + 1,
-                    userId = item.userId,
-                    displayName = item.displayName,
-                    totalPointsEarned = item.totalPointsEarned,
-                    highestLevel = item.highestUnlockedLevel.toInt(),
-                    isCurrentUser = item.userId == selfEntry.userId
-                )
-            }
-            val userRow = ranked.first { it.isCurrentUser }
-            return LeaderboardSnapshot(
-                topHundred = ranked.take(100),
-                currentUserRow = userRow,
-                totalParticipantsCount = ranked.size,
-                isCloudSource = true
-            )
-        }
+        val realOthers = cloudEntries
+            .filter { it.userId.isNotBlank() && it.userId != selfEntry.userId && !it.userId.startsWith("league_bot_") }
+            .distinctBy { it.userId }
 
-        val combinedRivals = buildLeagueBenchmarks() + cloudEntries.filterNot { it.userId == selfEntry.userId } + selfEntry
-        val ranked = combinedRivals
-            .sortedWith(compareByDescending<LeaderboardEntry> { it.totalPointsEarned }.thenBy { it.userId == selfEntry.userId })
+        val ranked = (realOthers + selfEntry)
+            .sortedWith(
+                compareByDescending<LeaderboardEntry> { it.totalPointsEarned }
+                    .thenByDescending { it.levelsCompletedCount }
+                    .thenByDescending { it.totalStars }
+                    .thenByDescending { it.userId == selfEntry.userId }
+                    .thenBy { it.userId }
+            )
             .mapIndexed { idx, item ->
                 LeaderboardDisplayRow(
                     rank = idx + 1,
@@ -245,41 +230,8 @@ object WorldCatalog {
             topHundred = ranked.take(100),
             currentUserRow = userRow,
             totalParticipantsCount = ranked.size,
-            isCloudSource = false
+            isCloudSource = isCloudMode && realOthers.isNotEmpty()
         )
-    }
-
-    private fun buildLeagueBenchmarks(): List<LeaderboardEntry> {
-        val firstNames = listOf(
-            "Léonard", "Cléopâtre", "Hélène", "Sébastien", "Amélie",
-            "Karim", "Nadia", "Théo", "Camille", "Youssef",
-            "Claire", "Olivier", "Inès", "Mamadou", "Élodie",
-            "Antoine", "Salma", "Benoît", "Margaux", "Idriss"
-        )
-        val titles = listOf(
-            "d'Or", "des Cimes", "du Phare", "Céleste", "Royal",
-            "de Venise", "d'Émeraude", "du Désert", "Boréal", "Souverain"
-        )
-        return (1..150).map { i ->
-            // Spread scores from 1,850,000 pts (#1) down to ~120 pts (#150)
-            val rankFactor = 151 - i
-            val points = when {
-                i <= 10 -> 450_000L + (11 - i) * 140_000L
-                i <= 50 -> 45_000L + (51 - i) * 10_000L
-                i <= 100 -> 2_200L + (101 - i) * 840L
-                else -> 120L + rankFactor * 36L
-            }
-            val lvl = (points / 420L).toInt().coerceIn(1, TOTAL_LEVELS).toLong()
-            val name = "${firstNames[(i - 1) % firstNames.size]} ${titles[((i - 1) / 3) % titles.size]}"
-            LeaderboardEntry(
-                userId = "league_bot_$i",
-                displayName = name,
-                totalPointsEarned = points,
-                highestUnlockedLevel = lvl,
-                levelsCompletedCount = (lvl - 1).coerceAtLeast(0L),
-                totalStars = lvl * 2L
-            )
-        }
     }
 
     private fun buildAllWorlds(): List<WorldInfo> {

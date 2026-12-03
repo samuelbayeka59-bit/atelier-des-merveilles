@@ -5,6 +5,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
+
+    <permission
+        android:name="com.aistudio.nexus.permission.SHARED_ACCOUNT"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.aistudio.nexus.permission.SHARED_ACCOUNT" />
 
     <queries>
         <package android:name="com.transsnet.store" />
@@ -53,8 +59,8 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
         <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="${admobAppId}" />
+            android:name="com.startapp.sdk.APPLICATION_ID"
+            android:value="${startioAppId}" />
 
         <activity
             android:name=".MainActivity"
@@ -83,6 +89,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <provider
+            android:name=".nexus.NexusSharedProvider"
+            android:authorities="${applicationId}.nexus.provider"
+            android:exported="true"
+            android:permission="com.aistudio.nexus.permission.SHARED_ACCOUNT" />
 
         <receiver
             android:name=".notifications.AtelierNotificationReceiver"

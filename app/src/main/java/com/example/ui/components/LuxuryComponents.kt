@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -59,7 +58,6 @@ import com.example.ads.AtelierBannerAd
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAtelierStrings
-import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldBurnished
 import com.example.ui.theme.RubyHeart
@@ -121,7 +119,8 @@ fun AtelierTopHudBar(
     val isUnlimited = profile.isUnlimitedLivesActive(effectiveNowMs)
     val effectiveLives = profile.effectiveLives(effectiveNowMs)
     val nextLifeMs = profile.nextLifeRemainingMs(effectiveNowMs)
-    val onlinePillActive = isOnline && showBannerActive
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredOnlineFlag = isOnline && showBannerActive
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
@@ -134,7 +133,7 @@ fun AtelierTopHudBar(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            val useSingleRow = maxWidth >= 520.dp
+            val useSingleRow = maxWidth >= 330.dp
 
             if (useSingleRow) {
                 Row(
@@ -156,13 +155,6 @@ fun AtelierTopHudBar(
                         }
                     )
                     Spacer(modifier = Modifier.weight(1f))
-                    HudConnectivityPill(
-                        isOnline = onlinePillActive,
-                        onClick = {
-                            audio?.playClick()
-                            onOnlineClick()
-                        }
-                    )
                     HudMusicToggleButton(
                         musicEnabled = musicEnabled,
                         onToggleMusic = onToggleMusic
@@ -206,17 +198,9 @@ fun AtelierTopHudBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(30.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        HudConnectivityPill(
-                            isOnline = onlinePillActive,
-                            onClick = {
-                                audio?.playClick()
-                                onOnlineClick()
-                            }
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
                         HudMusicToggleButton(
                             musicEnabled = musicEnabled,
                             onToggleMusic = onToggleMusic
@@ -300,47 +284,6 @@ private fun HudLivesPill(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun HudConnectivityPill(
-    isOnline: Boolean,
-    onClick: () -> Unit
-) {
-    val strings = LocalAtelierStrings.current
-    Surface(
-        shape = RoundedCornerShape(15.dp),
-        color = if (isOnline) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        },
-        modifier = Modifier
-            .height(30.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .clickable(onClick = onClick)
-            .testTag("hud_connectivity_pill")
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isOnline) Icons.Filled.Wifi else Icons.Filled.WifiOff,
-                contentDescription = if (isOnline) strings.onlineLabel else strings.offlineLabel,
-                tint = if (isOnline) EmeraldBuilt else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = if (isOnline) strings.onlineLabel else strings.offlineLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                softWrap = false
-            )
         }
     }
 }

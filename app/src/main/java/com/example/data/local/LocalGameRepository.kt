@@ -11,6 +11,7 @@ import com.example.data.model.ThemeMode
 import com.example.data.model.UserProfile
 import com.example.data.model.WheelRewardSpec
 import com.example.data.model.WorldCatalog
+import com.example.nexus.NexusAccountManager
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,29 +20,42 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
-class LocalGameRepository(context: Context) : AtelierDataSource {
+class LocalGameRepository(
+    context: Context,
+    private val accountId: String = NexusAccountManager.GUEST_SESSION_ID,
+    private val realLeaderboardStore: RealLeaderboardStore = RealLeaderboardStore(context)
+) : AtelierDataSource {
 
+    private val prefsName: String = NexusAccountManager.sanitizeAccountPrefsName(accountId)
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("atelier_local_save", Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val mutex = Mutex()
 
     private val _profile = MutableStateFlow<UserProfile?>(loadProfile())
     private val _levels = MutableStateFlow<List<LevelProgress>>(loadLevels())
     private val _monuments = MutableStateFlow<List<BuiltMonument>>(loadMonuments())
-    private val _leaderboard = MutableStateFlow<List<LeaderboardEntry>>(emptyList())
+
+    init {
+        _profile.value?.let { existing ->
+            realLeaderboardStore.upsertFromProfile(existing)
+        }
+    }
 
     override fun observeProfile(): Flow<UserProfile?> = _profile.asStateFlow()
     override fun observeLevelProgress(): Flow<List<LevelProgress>> = _levels.asStateFlow()
     override fun observeBuiltMonuments(): Flow<List<BuiltMonument>> = _monuments.asStateFlow()
-    override fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = _leaderboard.asStateFlow()
+    override fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = realLeaderboardStore.entries
 
     override suspend fun ensureProfileExists(displayNameHint: String?): Result<Unit> = mutex.withLock {
-        if (_profile.value == null) {
+        val current = _profile.value
+        if (current == null) {
+            val isNexus = accountId != NexusAccountManager.GUEST_SESSION_ID
+            val safeName = displayNameHint?.trim()?.takeIf { it.isNotBlank() } ?: "Architecte"
             val initial = UserProfile(
-                id = "local_player",
-                userId = "local_player",
-                displayName = displayNameHint ?: "Architecte",
-                hasRegisteredPseudo = false,
+                id = accountId,
+                userId = accountId,
+                displayName = safeName,
+                hasRegisteredPseudo = isNexus,
                 points = 250L,
                 totalPointsEarned = 250L,
                 lives = UserProfile.MAX_LIVES,
@@ -53,6 +67,9 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
             )
             saveProfile(initial)
             _profile.value = initial
+            realLeaderboardStore.upsertFromProfile(initial)
+        } else {
+            realLeaderboardStore.upsertFromProfile(current)
         }
         Result.success(Unit)
     }
@@ -62,13 +79,16 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         if (clean.length < 2) {
             return@withLock Result.failure(IllegalArgumentException("Veuillez saisir au moins 2 caractères."))
         }
-        val base = _profile.value ?: UserProfile(id = "local_player", userId = "local_player")
+        val base = _profile.value ?: UserProfile(id = accountId, userId = accountId)
         val updated = base.copy(
+            id = accountId,
+            userId = accountId,
             displayName = clean,
             hasRegisteredPseudo = true
         )
         saveProfile(updated)
         _profile.value = updated
+        realLeaderboardStore.upsertFromProfile(updated)
         Result.success(Unit)
     }
 
@@ -103,7 +123,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         val updatedLevel = if (existingProgress == null) {
             LevelProgress(
                 id = "level_$levelNumber",
-                userId = "local_player",
+                userId = accountId,
                 levelNumber = levelNumber.toLong(),
                 worldNumber = worldNumber.toLong(),
                 stars = clampedStars,
@@ -129,6 +149,8 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
             (levelNumber + 1).coerceAtMost(WorldCatalog.TOTAL_LEVELS).toLong()
         )
         val updatedProfile = base.copy(
+            id = accountId,
+            userId = accountId,
             points = (base.points + scoreEarned).coerceAtMost(1_000_000_000L),
             totalPointsEarned = (base.totalPointsEarned + scoreEarned).coerceAtMost(1_000_000_000L),
             highestUnlockedLevel = nextUnlocked,
@@ -138,6 +160,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         )
         saveProfile(updatedProfile)
         _profile.value = updatedProfile
+        realLeaderboardStore.upsertFromProfile(updatedProfile)
         Result.success(Unit)
     }
 
@@ -208,7 +231,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
     }
 
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> = mutex.withLock {
-        val base = _profile.value ?: UserProfile(id = "local_player", userId = "local_player")
+        val base = _profile.value ?: UserProfile(id = accountId, userId = accountId)
         val updated = base.copy(
             lives = UserProfile.MAX_LIVES,
             lastLifeUpdateMs = 0L,
@@ -257,7 +280,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         val updatedMonument = if (existingMonument == null) {
             BuiltMonument(
                 id = spec.id,
-                userId = "local_player",
+                userId = accountId,
                 monumentId = spec.id,
                 worldNumber = spec.worldNumber.toLong(),
                 tier = nextTier,
@@ -288,6 +311,8 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
             return@withLock Result.failure(IllegalStateException("Coffre quotidien déjà récupéré aujourd'hui."))
         }
         val updated = base.copy(
+            id = accountId,
+            userId = accountId,
             points = (base.points + 250L).coerceAtMost(1_000_000_000L),
             totalPointsEarned = (base.totalPointsEarned + 250L).coerceAtMost(1_000_000_000L),
             hints = (base.hints + 1L).coerceAtMost(99999L),
@@ -296,6 +321,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         )
         saveProfile(updated)
         _profile.value = updated
+        realLeaderboardStore.upsertFromProfile(updated)
         Result.success(Unit)
     }
 
@@ -318,6 +344,8 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         val effectiveLives = base.effectiveLives(nowMs)
         val nextLives = (effectiveLives + reward.addLives).coerceIn(0L, UserProfile.MAX_LIVES)
         val updated = base.copy(
+            id = accountId,
+            userId = accountId,
             points = (base.points + reward.addPoints).coerceAtMost(1_000_000_000L),
             totalPointsEarned = (base.totalPointsEarned + reward.addPoints).coerceAtMost(1_000_000_000L),
             lives = nextLives,
@@ -331,6 +359,9 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         )
         saveProfile(updated)
         _profile.value = updated
+        if (reward.addPoints > 0L) {
+            realLeaderboardStore.upsertFromProfile(updated)
+        }
         Result.success(Unit)
     }
 
@@ -365,7 +396,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
         hapticsEnabled: Boolean,
         themeMode: ThemeMode
     ): Result<Unit> = mutex.withLock {
-        val base = _profile.value ?: UserProfile(userId = "local_player")
+        val base = _profile.value ?: UserProfile(id = accountId, userId = accountId)
         val updated = base.copy(
             seniorLargeText = seniorLargeText,
             hapticsEnabled = hapticsEnabled,
@@ -433,8 +464,8 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
             }
             val storedLosses = obj.optLong("gamesLostCount", 0L).coerceAtLeast(0L)
             UserProfile(
-                id = "local_player",
-                userId = "local_player",
+                id = accountId,
+                userId = accountId,
                 displayName = obj.optString("displayName", "Architecte"),
                 hasRegisteredPseudo = obj.optBoolean("hasRegisteredPseudo", false),
                 points = obj.optLong("points", 250L),
@@ -491,7 +522,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
                     add(
                         LevelProgress(
                             id = "level_$lvl",
-                            userId = "local_player",
+                            userId = accountId,
                             levelNumber = lvl,
                             worldNumber = obj.optLong("worldNumber", 1L),
                             stars = obj.optLong("stars", 0L),
@@ -532,7 +563,7 @@ class LocalGameRepository(context: Context) : AtelierDataSource {
                         add(
                             BuiltMonument(
                                 id = id,
-                                userId = "local_player",
+                                userId = accountId,
                                 monumentId = id,
                                 worldNumber = obj.optLong("worldNumber", 1L),
                                 tier = obj.optLong("tier", 1L),

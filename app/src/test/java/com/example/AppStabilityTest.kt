@@ -32,11 +32,13 @@ class AppStabilityTest {
     }
 
     @Test
-    fun `leaderboard snapshot handles fresh default profile without exceptions`() {
-        val defaultProfile = UserProfile(userId = "", displayName = "")
+    fun `leaderboard snapshot handles fresh default profile without fake bots`() {
+        val defaultProfile = UserProfile(userId = "nx_test1", displayName = "Samuel")
         val snap = WorldCatalog.buildLeaderboardSnapshot(defaultProfile, emptyList(), isCloudMode = false)
-        assertEquals(100, snap.topHundred.size)
+        assertEquals(1, snap.topHundred.size)
+        assertEquals(1, snap.totalParticipantsCount)
         assertTrue(snap.currentUserRow.isCurrentUser)
+        assertTrue(snap.topHundred.none { it.userId.startsWith("league_bot_") })
     }
 
     @Test

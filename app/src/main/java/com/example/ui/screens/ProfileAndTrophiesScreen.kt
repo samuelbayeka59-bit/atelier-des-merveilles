@@ -58,7 +58,7 @@ import com.example.data.model.LeaderboardDisplayRow
 import com.example.data.model.WorldCatalog
 import com.example.i18n.AtelierStrings
 import com.example.i18n.LocalAtelierStrings
-import com.example.ui.auth.isGoogleCloudSignInAvailable
+import com.example.nexus.NexusAccountSummary
 import com.example.ui.components.MatchStatsCard
 import com.example.ui.components.PseudoRegistrationDialog
 import com.example.ui.theme.AmberStar
@@ -71,15 +71,13 @@ import com.example.ui.viewmodel.AtelierDashboardState
 @Composable
 fun ProfileAndTrophiesScreen(
     state: AtelierDashboardState,
-    isCloudMode: Boolean,
+    nexusAccount: NexusAccountSummary?,
     onRenamePseudo: (String) -> Unit,
-    onSignOut: () -> Unit,
-    onConnectGoogle: () -> Unit,
+    onSignOutNexus: () -> Unit,
+    onOpenNexusAuth: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAtelierStrings.current
-    val context = LocalContext.current
-    val isCloudAvailable = remember(context) { isGoogleCloudSignInAvailable(context) }
     val profile = state.profile
     val rank = WorldCatalog.rankForPoints(profile.totalPointsEarned)
     val nextPoints = rank.nextPoints
@@ -246,6 +244,25 @@ fun ProfileAndTrophiesScreen(
                                 .fillMaxWidth()
                                 .widthIn(max = 600.dp)
                                 .testTag("leaderboard_user_rank_card")
+                        )
+                    }
+                }
+
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp)
+                    ) {
+                        Text(
+                            text = strings.realRankEmptyHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(14.dp)
                         )
                     }
                 }
@@ -450,7 +467,7 @@ fun ProfileAndTrophiesScreen(
                     }
                 }
 
-                // Save Mode & Optional Cloud Account Card
+                // Compte Nexus Card
                 item {
                     Spacer(modifier = Modifier.height(6.dp))
                     Card(
@@ -462,21 +479,35 @@ fun ProfileAndTrophiesScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = if (isCloudMode) strings.cloudSaveActive else strings.localSaveActive,
-                                style = MaterialTheme.typography.titleMedium
+                                text = if (nexusAccount != null) {
+                                    "${strings.cloudSaveActive} (@${nexusAccount.username})"
+                                } else {
+                                    strings.localSaveActive
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (isCloudMode) strings.cloudSaveDesc else strings.localSaveDesc,
+                                text = if (nexusAccount != null) strings.cloudSaveDesc else strings.localSaveDesc,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (isCloudMode) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                            if (nexusAccount != null && nexusAccount.linkedGames.isNotEmpty()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Jeux liés : ${nexusAccount.linkedGames.joinToString(", ")}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GoldBurnished,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            if (nexusAccount != null) {
                                 OutlinedButton(
                                     onClick = {
                                         audio?.playClick()
-                                        onSignOut()
+                                        onSignOutNexus()
                                     },
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
@@ -488,18 +519,17 @@ fun ProfileAndTrophiesScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(strings.signOutBtn, style = MaterialTheme.typography.labelLarge)
                                 }
-                            } else if (isCloudAvailable) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                            } else {
                                 OutlinedButton(
                                     onClick = {
                                         audio?.playClick()
-                                        onConnectGoogle()
+                                        onOpenNexusAuth()
                                     },
                                     shape = RoundedCornerShape(16.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(50.dp)
-                                        .testTag("profile_connect_google_button")
+                                        .testTag("profile_connect_nexus_button")
                                 ) {
                                     Icon(Icons.Filled.CloudUpload, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
