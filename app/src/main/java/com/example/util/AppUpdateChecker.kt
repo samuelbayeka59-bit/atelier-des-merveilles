@@ -18,7 +18,7 @@ data class AvailableAppUpdate(
 
 object AppUpdateChecker {
     private const val VERSION_MANIFEST_URL =
-        "https://samuelbayeka59-bit.github.io/atelier-des-merveilles/version.json"
+        "https://atelier-des-merveilles.pages.dev/version.json"
 
     suspend fun checkForUpdate(
         context: Context,

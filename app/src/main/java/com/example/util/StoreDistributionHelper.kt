@@ -17,7 +17,7 @@ data class OfficialStoreSpec(
 
 object StoreDistributionHelper {
 
-    const val FALLBACK_WEB_STORES_URL = "https://samuelbayeka59-bit.github.io/atelier-des-merveilles/#stores"
+    const val FALLBACK_WEB_STORES_URL = "https://atelier-des-merveilles.pages.dev/#stores"
 
     /**
      * Boutique officielle autorisée (hors Google Play Store).
