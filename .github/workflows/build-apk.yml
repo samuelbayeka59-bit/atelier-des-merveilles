@@ -26,16 +26,24 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Configure Google Services (Optional Cloud Auth)
+      - name: Configure Google Services (Cloud Auth & Firestore)
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
             if [ ! -f app/google-services.json ] || grep -q "remixed-project-id" app/google-services.json; then
-              printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+              if printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | grep -q '"project_info"'; then
+                printf '%s\n' "$GOOGLE_SERVICES_JSON_BASE64" > app/google-services.json
+              else
+                printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
+              fi
             else
               echo "Using committed app/google-services.json with Firebase + Nexus Cloud OAuth config."
             fi
+          fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::error::Le fichier app/google-services.json est absent sur GitHub. Ajoutez le secret GOOGLE_SERVICES_JSON_BASE64 dans Settings -> Secrets -> Actions."
+            exit 1
           fi
 
       - name: Prepare keystores
