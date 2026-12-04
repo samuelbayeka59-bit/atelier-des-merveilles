@@ -22,7 +22,7 @@ data class PolicyDocumentSpec(
 object GamePolicies {
 
     const val CONTACT_EMAIL = "samuelbayeka59@gmail.com"
-    const val DEFAULT_SITE_BASE_URL = "https://atelier-des-merveilles.netlify.app"
+    const val DEFAULT_SITE_BASE_URL = "https://samuelbayeka59-bit.github.io/atelier-des-merveilles"
     private const val PREFS_NAME = "atelier_policies_prefs"
     private const val KEY_CUSTOM_BASE_URL = "custom_base_url"
 
