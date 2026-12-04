@@ -102,7 +102,11 @@ jobs:
             TITLE="Atelier des Merveilles — APK Test"
             NOTES="APK de test (Debug). Pour publier sur les boutiques officielles, ajoutez UPLOAD_KEYSTORE_BASE64, STORE_PASSWORD et KEY_PASSWORD dans GitHub Secrets."
           fi
-          gh release delete latest-apk --cleanup-tag --yes || true
-          gh release create latest-apk "$APK_FILE" \
-            --title "$TITLE" \
-            --notes "$NOTES"
+          if gh release view latest-apk >/dev/null 2>&1; then
+            gh release upload latest-apk "$APK_FILE" --clobber
+            gh release edit latest-apk --title "$TITLE" --notes "$NOTES"
+          else
+            gh release create latest-apk "$APK_FILE" \
+              --title "$TITLE" \
+              --notes "$NOTES"
+          fi
