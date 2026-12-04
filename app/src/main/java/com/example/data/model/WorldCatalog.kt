@@ -194,9 +194,10 @@ object WorldCatalog {
         cloudEntries: List<LeaderboardEntry>,
         isCloudMode: Boolean
     ): LeaderboardSnapshot {
+        val isVisitor = !isCloudMode && profile.userId == "local_player"
         val selfEntry = LeaderboardEntry(
             userId = profile.userId.ifBlank { "local_player" },
-            displayName = profile.displayName.ifBlank { "Architecte" },
+            displayName = profile.displayName.ifBlank { if (isVisitor) "Visiteur" else "Architecte" },
             totalPointsEarned = profile.totalPointsEarned,
             highestUnlockedLevel = profile.highestUnlockedLevel,
             levelsCompletedCount = profile.levelsCompletedCount,
@@ -204,10 +205,16 @@ object WorldCatalog {
         )
 
         val realOthers = cloudEntries
-            .filter { it.userId.isNotBlank() && it.userId != selfEntry.userId && !it.userId.startsWith("league_bot_") }
+            .filter {
+                it.userId.isNotBlank() &&
+                    it.userId != "local_player" &&
+                    it.userId != selfEntry.userId &&
+                    !it.userId.startsWith("league_bot_")
+            }
             .distinctBy { it.userId }
 
-        val ranked = (realOthers + selfEntry)
+        val sourceEntries = if (isVisitor) realOthers else (realOthers + selfEntry)
+        val ranked = sourceEntries
             .sortedWith(
                 compareByDescending<LeaderboardEntry> { it.totalPointsEarned }
                     .thenByDescending { it.levelsCompletedCount }
@@ -222,10 +229,21 @@ object WorldCatalog {
                     displayName = item.displayName,
                     totalPointsEarned = item.totalPointsEarned,
                     highestLevel = item.highestUnlockedLevel.toInt(),
-                    isCurrentUser = item.userId == selfEntry.userId
+                    isCurrentUser = !isVisitor && item.userId == selfEntry.userId
                 )
             }
-        val userRow = ranked.first { it.isCurrentUser }
+        val userRow = if (isVisitor) {
+            LeaderboardDisplayRow(
+                rank = 0,
+                userId = selfEntry.userId,
+                displayName = selfEntry.displayName,
+                totalPointsEarned = selfEntry.totalPointsEarned,
+                highestLevel = selfEntry.highestUnlockedLevel.toInt(),
+                isCurrentUser = false
+            )
+        } else {
+            ranked.first { it.isCurrentUser }
+        }
         return LeaderboardSnapshot(
             topHundred = ranked.take(100),
             currentUserRow = userRow,

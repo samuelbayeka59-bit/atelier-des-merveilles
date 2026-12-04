@@ -61,4 +61,28 @@ class NexusAccountAndLeaderboardTest {
         assertEquals(2, snap.currentUserRow.rank)
         assertTrue(snap.topHundred.none { it.userId.startsWith("league_bot_") })
     }
+
+    @Test
+    fun `visitor mode is excluded from leaderboard entries and rank`() {
+        val visitor = UserProfile(
+            userId = "local_player",
+            displayName = "Visiteur",
+            totalPointsEarned = 5000L,
+            highestUnlockedLevel = 15L
+        )
+        val cloudPlayers = listOf(
+            LeaderboardEntry(
+                userId = "uid_amina",
+                displayName = "Amina",
+                totalPointsEarned = 2400L,
+                highestUnlockedLevel = 12L
+            )
+        )
+
+        val snap = WorldCatalog.buildLeaderboardSnapshot(visitor, cloudPlayers, isCloudMode = false)
+        assertEquals(1, snap.totalParticipantsCount)
+        assertEquals(listOf("Amina"), snap.topHundred.map { it.displayName })
+        assertEquals(0, snap.currentUserRow.rank)
+        assertFalse(snap.currentUserRow.isCurrentUser)
+    }
 }

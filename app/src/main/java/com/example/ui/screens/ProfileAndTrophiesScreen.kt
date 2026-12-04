@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -160,10 +162,11 @@ fun ProfileAndTrophiesScreen(
                                             color = Color.White
                                         )
                                         Text(
-                                            text = if (snapshot.isCloudSource) {
-                                                strings.cloudLeagueLive
-                                            } else {
-                                                strings.top100LeagueSubtitle
+                                            text = when {
+                                                !isCloudMode && snapshot.currentUserRow.rank == 0 ->
+                                                    "Mode Visiteur • Non inscrit au classement"
+                                                snapshot.isCloudSource -> strings.cloudLeagueLive
+                                                else -> strings.top100LeagueSubtitle
                                             },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color(0xFFB8C6DB)
@@ -176,7 +179,11 @@ fun ProfileAndTrophiesScreen(
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
                                     Text(
-                                        text = "#${snapshot.currentUserRow.rank} / ${snapshot.totalParticipantsCount}",
+                                        text = if (snapshot.currentUserRow.rank > 0) {
+                                            "#${snapshot.currentUserRow.rank} / ${snapshot.totalParticipantsCount}"
+                                        } else {
+                                            "Visiteur"
+                                        },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = SapphireDeep,
@@ -186,10 +193,36 @@ fun ProfileAndTrophiesScreen(
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = strings.architectPointsSummary(profile.displayName, profile.totalPointsEarned),
+                                text = if (snapshot.currentUserRow.rank > 0) {
+                                    strings.architectPointsSummary(profile.displayName, profile.totalPointsEarned)
+                                } else {
+                                    "Mode Visiteur : vous jouez librement sans apparaître dans le classement mondial (${profile.totalPointsEarned} pts locaux)."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = Color(0xFFE0E8F5)
                             )
+                            if (!isCloudMode) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = {
+                                        audio?.playClick()
+                                        onOpenNexusAuth()
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = GoldBright,
+                                        contentColor = SapphireDeep
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("leaderboard_connect_nexus_button")
+                                ) {
+                                    Icon(Icons.Filled.CloudUpload, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Rejoindre le classement (Compte Nexus)", fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -315,7 +348,11 @@ fun ProfileAndTrophiesScreen(
                                             style = MaterialTheme.typography.headlineSmall
                                         )
                                         Text(
-                                            text = "${rank.title} • ${strings.worldRankTag(snapshot.currentUserRow.rank)}",
+                                            text = if (snapshot.currentUserRow.rank > 0) {
+                                                "${rank.title} • ${strings.worldRankTag(snapshot.currentUserRow.rank)}"
+                                            } else {
+                                                "${rank.title} • Mode Visiteur (hors classement)"
+                                            },
                                             style = MaterialTheme.typography.titleMedium,
                                             color = GoldBurnished
                                         )
@@ -484,7 +521,7 @@ fun ProfileAndTrophiesScreen(
                                 text = when {
                                     isCloudMode && !cloudEmail.isNullOrBlank() -> "Compte Nexus Cloud actif ($cloudEmail)"
                                     nexusAccount != null -> "${strings.cloudSaveActive} (@${nexusAccount.username})"
-                                    else -> "Compte Nexus requis pour synchroniser"
+                                    else -> "Mode Visiteur (hors classement)"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
@@ -494,7 +531,7 @@ fun ProfileAndTrophiesScreen(
                                 text = if (isCloudMode) {
                                     "ID Joueur : ${profile.userId}\nVotre progression et vos points sont sauvegardés sur Nexus Cloud : connectez-vous avec le même compte sur un autre téléphone pour tout retrouver."
                                 } else {
-                                    "Connectez votre Compte Nexus pour sauvegarder et jouer sur plusieurs téléphones."
+                                    "Vous jouez en mode Visiteur sur cet appareil sans apparaître dans les classements. Connectez un Compte Nexus à tout moment pour sauvegarder dans le Cloud et rejoindre le classement."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

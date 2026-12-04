@@ -31,13 +31,26 @@ class LocalGameRepository(
         context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
     private val mutex = Mutex()
 
+    private val isVisitorMode: Boolean = accountId == NexusAccountManager.GUEST_SESSION_ID
     private val _profile = MutableStateFlow<UserProfile?>(loadProfile())
     private val _levels = MutableStateFlow<List<LevelProgress>>(loadLevels())
     private val _monuments = MutableStateFlow<List<BuiltMonument>>(loadMonuments())
 
     init {
-        _profile.value?.let { existing ->
-            realLeaderboardStore.upsertFromProfile(existing)
+        if (isVisitorMode) {
+            realLeaderboardStore.removeEntry(NexusAccountManager.GUEST_SESSION_ID)
+        } else {
+            _profile.value?.let { existing ->
+                realLeaderboardStore.upsertFromProfile(existing)
+            }
+        }
+    }
+
+    private fun syncLeaderboardIfEligible(profile: UserProfile) {
+        if (isVisitorMode) {
+            realLeaderboardStore.removeEntry(NexusAccountManager.GUEST_SESSION_ID)
+        } else {
+            realLeaderboardStore.upsertFromProfile(profile)
         }
     }
 
@@ -49,13 +62,13 @@ class LocalGameRepository(
     override suspend fun ensureProfileExists(displayNameHint: String?): Result<Unit> = mutex.withLock {
         val current = _profile.value
         if (current == null) {
-            val isNexus = accountId != NexusAccountManager.GUEST_SESSION_ID
-            val safeName = displayNameHint?.trim()?.takeIf { it.isNotBlank() } ?: "Architecte"
+            val safeName = displayNameHint?.trim()?.takeIf { it.isNotBlank() }
+                ?: if (isVisitorMode) "Visiteur" else "Architecte"
             val initial = UserProfile(
                 id = accountId,
                 userId = accountId,
                 displayName = safeName,
-                hasRegisteredPseudo = isNexus,
+                hasRegisteredPseudo = true,
                 points = 250L,
                 totalPointsEarned = 250L,
                 lives = UserProfile.MAX_LIVES,
@@ -67,9 +80,9 @@ class LocalGameRepository(
             )
             saveProfile(initial)
             _profile.value = initial
-            realLeaderboardStore.upsertFromProfile(initial)
+            syncLeaderboardIfEligible(initial)
         } else {
-            realLeaderboardStore.upsertFromProfile(current)
+            syncLeaderboardIfEligible(current)
         }
         Result.success(Unit)
     }
@@ -88,7 +101,7 @@ class LocalGameRepository(
         )
         saveProfile(updated)
         _profile.value = updated
-        realLeaderboardStore.upsertFromProfile(updated)
+        syncLeaderboardIfEligible(updated)
         Result.success(Unit)
     }
 
@@ -160,7 +173,7 @@ class LocalGameRepository(
         )
         saveProfile(updatedProfile)
         _profile.value = updatedProfile
-        realLeaderboardStore.upsertFromProfile(updatedProfile)
+        syncLeaderboardIfEligible(updatedProfile)
         Result.success(Unit)
     }
 
@@ -321,7 +334,7 @@ class LocalGameRepository(
         )
         saveProfile(updated)
         _profile.value = updated
-        realLeaderboardStore.upsertFromProfile(updated)
+        syncLeaderboardIfEligible(updated)
         Result.success(Unit)
     }
 
@@ -360,7 +373,7 @@ class LocalGameRepository(
         saveProfile(updated)
         _profile.value = updated
         if (reward.addPoints > 0L) {
-            realLeaderboardStore.upsertFromProfile(updated)
+            syncLeaderboardIfEligible(updated)
         }
         Result.success(Unit)
     }

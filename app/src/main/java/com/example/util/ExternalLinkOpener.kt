@@ -103,14 +103,41 @@ object ExternalLinkOpener {
     }
 
     fun openInBrowser(context: Context, url: String): Boolean {
+        val raw = url.trim()
+        if (raw.isEmpty()) return false
+        val normalized = if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+            raw
+        } else {
+            "https://$raw"
+        }
+        val uri = runCatching { Uri.parse(normalized) }.getOrNull() ?: return false
+
+        val browsableIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        if (runCatching { context.startActivity(browsableIntent) }.isSuccess) {
+            return true
+        }
+
+        val viewIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            if (context !is Activity) {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+        if (runCatching { context.startActivity(viewIntent) }.isSuccess) {
+            return true
+        }
+
         return runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())).apply {
-                addCategory(Intent.CATEGORY_BROWSABLE)
+            val chooser = Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), null).apply {
                 if (context !is Activity) {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             }
-            context.startActivity(intent)
+            context.startActivity(chooser)
             true
         }.getOrDefault(false)
     }

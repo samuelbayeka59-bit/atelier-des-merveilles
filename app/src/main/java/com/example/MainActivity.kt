@@ -234,6 +234,12 @@ fun AppContent(safeMode: Boolean = false) {
     val authFlow = remember(context) { safeAuthStateFlow(context) }
     val firebaseUser by authFlow.collectAsStateWithLifecycle(initialValue = initialFirebaseUser)
 
+    val visitorPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("atelier_visitor_mode_v1", Context.MODE_PRIVATE)
+    }
+    var visitorModeChosen by rememberSaveable {
+        mutableStateOf(visitorPrefs.getBoolean("visitor_mode_active", false))
+    }
     var pendingNexusDisplayName by rememberSaveable { mutableStateOf<String?>(null) }
     var showCloudAuthModal by rememberSaveable { mutableStateOf(false) }
 
@@ -243,6 +249,8 @@ fun AppContent(safeMode: Boolean = false) {
                 context = context,
                 credentialManager = credentialManager,
                 onAuthSuccess = {
+                    visitorModeChosen = false
+                    visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
                     showCloudAuthModal = false
                 },
                 onUnauthenticated = {},
@@ -272,7 +280,8 @@ fun AppContent(safeMode: Boolean = false) {
             }
         } else {
             val activeFirebaseUser = firebaseUser
-            val shouldShowAuth = activeFirebaseUser == null || showCloudAuthModal
+            val isVisitorActive = activeFirebaseUser == null && visitorModeChosen
+            val shouldShowAuth = (activeFirebaseUser == null && !isVisitorActive) || showCloudAuthModal
             if (shouldShowAuth) {
                 AtelierTheme {
                     AuthScreen(
@@ -280,9 +289,20 @@ fun AppContent(safeMode: Boolean = false) {
                             if (!nameHint.isNullOrBlank()) {
                                 pendingNexusDisplayName = nameHint
                             }
+                            visitorModeChosen = false
+                            visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
                             showCloudAuthModal = false
                         },
-                        onDismissModal = if (activeFirebaseUser != null) {
+                        onContinueAsVisitor = if (activeFirebaseUser == null && !isVisitorActive) {
+                            {
+                                visitorModeChosen = true
+                                visitorPrefs.edit().putBoolean("visitor_mode_active", true).apply()
+                                showCloudAuthModal = false
+                            }
+                        } else {
+                            null
+                        },
+                        onDismissModal = if (activeFirebaseUser != null || isVisitorActive) {
                             { showCloudAuthModal = false }
                         } else {
                             null
@@ -290,18 +310,23 @@ fun AppContent(safeMode: Boolean = false) {
                     )
                 }
             } else {
-                val sessionId = activeFirebaseUser.uid
-                val displayNameHint = pendingNexusDisplayName
-                    ?: activeFirebaseUser.displayName?.takeIf { it.isNotBlank() }
-                    ?: "Architecte"
-                val cloudEmail = activeFirebaseUser.email
+                val isCloudSession = activeFirebaseUser != null
+                val sessionId = activeFirebaseUser?.uid ?: NexusAccountManager.GUEST_SESSION_ID
+                val displayNameHint = if (isCloudSession) {
+                    pendingNexusDisplayName
+                        ?: activeFirebaseUser?.displayName?.takeIf { it.isNotBlank() }
+                        ?: "Architecte"
+                } else {
+                    "Visiteur"
+                }
+                val cloudEmail = activeFirebaseUser?.email
 
-                key(sessionId) {
+                key("${sessionId}_$isCloudSession") {
                     AtelierAppSession(
                         currentUserId = sessionId,
                         displayNameHint = displayNameHint,
                         cloudEmail = cloudEmail,
-                        isCloudMode = true,
+                        isCloudMode = isCloudSession,
                         nexusAccount = null,
                         languageState = languageState,
                         onSelectLanguage = { lang, confirmed ->
@@ -312,6 +337,8 @@ fun AppContent(safeMode: Boolean = false) {
                         },
                         onUpdateNexusDisplayName = {},
                         onSignOutNexus = {
+                            visitorModeChosen = false
+                            visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
                             signOut(
                                 credentialManager = credentialManager,
                                 scope = scope,

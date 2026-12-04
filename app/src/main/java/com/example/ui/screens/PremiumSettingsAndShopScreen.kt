@@ -183,18 +183,8 @@ fun PremiumSettingsAndShopScreen(
     var policyLinkIssue by remember { mutableStateOf<PolicyLinkIssueState?>(null) }
 
     val openPolicySafely: (PolicyDocumentSpec, String, String) -> Unit = { doc, externalUrl, _ ->
-        if (ExternalLinkOpener.hasInternetConnection(context)) {
-            if (!ExternalLinkOpener.openInBrowser(context, externalUrl)) {
-                activePolicyReader = doc
-            }
-        } else {
-            policyLinkIssue = PolicyLinkIssueState(
-                doc = doc,
-                url = externalUrl,
-                title = strings.linkOfflineTitle,
-                message = strings.linkOfflinePolicyMsg,
-                allowForceChrome = true
-            )
+        if (!ExternalLinkOpener.openInBrowser(context, externalUrl)) {
+            activePolicyReader = doc
         }
     }
 

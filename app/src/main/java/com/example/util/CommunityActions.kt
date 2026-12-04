@@ -71,10 +71,6 @@ object CommunityActions {
         }
 
         val webUrl = StoreDistributionHelper.FALLBACK_WEB_STORES_URL
-        if (!ExternalLinkOpener.hasInternetConnection(context)) {
-            onFeedback(strings.linkOfflineNoInternetMsg)
-            return
-        }
         if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
             onFeedback(strings.storeFallbackMsg)
         }

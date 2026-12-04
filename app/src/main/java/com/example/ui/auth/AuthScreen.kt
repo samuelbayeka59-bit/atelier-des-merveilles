@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.PersonAdd
@@ -76,6 +77,7 @@ import com.example.ui.theme.SapphireDeep
 @Composable
 fun AuthScreen(
     onNexusAuthSuccess: (displayNameHint: String?) -> Unit,
+    onContinueAsVisitor: (() -> Unit)? = null,
     onDismissModal: (() -> Unit)? = null
 ) {
     val strings = LocalAtelierStrings.current
@@ -447,6 +449,45 @@ fun AuthScreen(
                         }
                     }
                 }
+            }
+
+            if (onContinueAsVisitor != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = onContinueAsVisitor,
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Color.White,
+                        containerColor = Color(0xFF15243B).copy(alpha = 0.72f)
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .height(54.dp)
+                        .testTag("play_visitor_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Explore,
+                        contentDescription = null,
+                        tint = GoldBright
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Continuer en mode Visiteur (sans classement)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Joue librement sur ce téléphone sans créer de compte et sans apparaître dans les classements.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFB8C6DB),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 500.dp)
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))

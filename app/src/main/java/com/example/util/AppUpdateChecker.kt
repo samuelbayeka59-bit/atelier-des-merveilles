@@ -24,7 +24,6 @@ object AppUpdateChecker {
         context: Context,
         currentVersionCode: Int = BuildConfig.VERSION_CODE
     ): AvailableAppUpdate? {
-        if (!ExternalLinkOpener.hasInternetConnection(context)) return null
         return withTimeoutOrNull(4500L) {
             withContext(Dispatchers.IO) {
                 var conn: HttpURLConnection? = null
