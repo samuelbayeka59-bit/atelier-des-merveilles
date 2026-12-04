@@ -71,6 +71,8 @@ import com.example.ui.viewmodel.AtelierDashboardState
 @Composable
 fun ProfileAndTrophiesScreen(
     state: AtelierDashboardState,
+    cloudEmail: String?,
+    isCloudMode: Boolean,
     nexusAccount: NexusAccountSummary?,
     onRenamePseudo: (String) -> Unit,
     onSignOutNexus: () -> Unit,
@@ -467,7 +469,7 @@ fun ProfileAndTrophiesScreen(
                     }
                 }
 
-                // Compte Nexus Card
+                // Compte Cloud / Synchronisation Multi-appareils Card
                 item {
                     Spacer(modifier = Modifier.height(6.dp))
                     Card(
@@ -479,31 +481,36 @@ fun ProfileAndTrophiesScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = if (nexusAccount != null) {
-                                    "${strings.cloudSaveActive} (@${nexusAccount.username})"
-                                } else {
-                                    strings.localSaveActive
+                                text = when {
+                                    isCloudMode && !cloudEmail.isNullOrBlank() -> "Compte Nexus Cloud actif ($cloudEmail)"
+                                    nexusAccount != null -> "${strings.cloudSaveActive} (@${nexusAccount.username})"
+                                    else -> "Compte Nexus requis pour synchroniser"
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (nexusAccount != null) strings.cloudSaveDesc else strings.localSaveDesc,
+                                text = if (isCloudMode) {
+                                    "ID Joueur : ${profile.userId}\nVotre progression et vos points sont sauvegardés sur Nexus Cloud : connectez-vous avec le même compte sur un autre téléphone pour tout retrouver."
+                                } else {
+                                    "Connectez votre Compte Nexus pour sauvegarder et jouer sur plusieurs téléphones."
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (nexusAccount != null && nexusAccount.linkedGames.isNotEmpty()) {
+                            val gamesToShow = profile.linkedGames.ifEmpty { listOf(profile.currentGameName) }
+                            if (gamesToShow.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Jeux liés : ${nexusAccount.linkedGames.joinToString(", ")}",
+                                    text = "Jeu actif : ${profile.currentGameName} • Jeux liés : ${gamesToShow.joinToString(", ")}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = GoldBurnished,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            if (nexusAccount != null) {
+                            if (isCloudMode || nexusAccount != null) {
                                 OutlinedButton(
                                     onClick = {
                                         audio?.playClick()
@@ -517,7 +524,7 @@ fun ProfileAndTrophiesScreen(
                                 ) {
                                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(strings.signOutBtn, style = MaterialTheme.typography.labelLarge)
+                                    Text("Changer de compte / Déconnexion", style = MaterialTheme.typography.labelLarge)
                                 }
                             } else {
                                 OutlinedButton(
@@ -533,7 +540,7 @@ fun ProfileAndTrophiesScreen(
                                 ) {
                                     Icon(Icons.Filled.CloudUpload, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(strings.connectGoogleBtn, style = MaterialTheme.typography.labelLarge)
+                                    Text("Connecter un Compte Nexus", style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }

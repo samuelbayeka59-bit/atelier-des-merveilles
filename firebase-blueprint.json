@@ -2,17 +2,21 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Player progress, points, lives, auto-recharge timestamps, wheel spins, boosters, and accessibility preferences.",
+      "description": "Player identity, email, linked games, points, lives, boosters, and accessibility preferences.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Authenticated user UID." },
+        "email": { "type": "string", "description": "Verified account email address." },
         "displayName": { "type": "string", "description": "Player display name / pseudo." },
         "hasRegisteredPseudo": { "type": "boolean", "description": "Whether player confirmed their architect nickname." },
+        "currentGameId": { "type": "string", "description": "Identifier of the active game." },
+        "currentGameName": { "type": "string", "description": "Display name of the active game." },
+        "linkedGames": { "type": "array", "items": { "type": "string" }, "description": "List of games linked to this player account." },
         "points": { "type": "integer", "description": "Current spendable architectural points." },
         "totalPointsEarned": { "type": "integer", "description": "Lifetime points earned for rank calculation." },
         "lives": { "type": "integer", "description": "Remaining lives (0 to 5)." },
         "lastLifeUpdateMs": { "type": "integer", "description": "Epoch ms of last life loss or recharge." },
-        "unlimitedLivesUntilMs": { "type": "integer", "description": "Epoch ms when 24h unlimited lives pass expires." },
+        "unlimitedLivesUntilMs": { "type": "integer", "description": "Epoch ms when unlimited lives pass expires." },
         "hints": { "type": "integer", "description": "Available hint tokens." },
         "bonusMoves": { "type": "integer", "description": "Available extra-move tokens." },
         "highestUnlockedLevel": { "type": "integer", "description": "Highest unlocked puzzle level (1 to 5000)." },
@@ -21,7 +25,7 @@
         "gamesLostCount": { "type": "integer", "description": "Total games lost when running out of moves." },
         "totalStars": { "type": "integer", "description": "Total stars earned across levels (0 to 15000)." },
         "monumentsBuiltCount": { "type": "integer", "description": "Count of constructed monuments." },
-        "adsWatchedCount": { "type": "integer", "description": "Total simulated rewarded ads watched." },
+        "adsWatchedCount": { "type": "integer", "description": "Total rewarded video ads watched." },
         "dailyBonusCount": { "type": "integer", "description": "Count of daily bonus chests claimed." },
         "lastDailyClaimDay": { "type": "integer", "description": "Epoch day of last daily bonus claim." },
         "wheelLastDay": { "type": "integer", "description": "Epoch day of last wheel ad tracking." },
@@ -59,6 +63,40 @@
         "seniorLargeText",
         "hapticsEnabled",
         "themeMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameProgressSummary": {
+      "title": "GameProgressSummary",
+      "description": "Per-game progress summary for multi-game account isolation under /users/{userId}/games/{gameId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner user UID." },
+        "gameId": { "type": "string", "description": "Unique game identifier (e.g. atelier_des_merveilles)." },
+        "gameName": { "type": "string", "description": "Human-readable game name." },
+        "email": { "type": "string", "description": "Player email address." },
+        "displayName": { "type": "string", "description": "Player display name." },
+        "points": { "type": "integer", "description": "Current points in this game." },
+        "totalPointsEarned": { "type": "integer", "description": "Lifetime points earned in this game." },
+        "highestUnlockedLevel": { "type": "integer", "description": "Highest unlocked level in this game." },
+        "levelsCompletedCount": { "type": "integer", "description": "Completed levels in this game." },
+        "totalStars": { "type": "integer", "description": "Total stars earned in this game." },
+        "monumentsBuiltCount": { "type": "integer", "description": "Total monuments built in this game." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update server timestamp." }
+      },
+      "required": [
+        "userId",
+        "gameId",
+        "gameName",
+        "displayName",
+        "points",
+        "totalPointsEarned",
+        "highestUnlockedLevel",
+        "levelsCompletedCount",
+        "totalStars",
+        "monumentsBuiltCount",
         "createdAt",
         "updatedAt"
       ]
@@ -142,7 +180,11 @@
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Player profile and game economy state."
+      "description": "Player profile and game economy state (admin readable for developer table)."
+    },
+    "/users/{userId}/games/{gameId}": {
+      "schema": { "$ref": "#/entities/GameProgressSummary" },
+      "description": "Per-game progress isolated by gameId for multi-game accounts."
     },
     "/users/{userId}/level_progress/{levelDocId}": {
       "schema": { "$ref": "#/entities/LevelProgress" },

@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
@@ -22,14 +23,31 @@ sealed interface LinkPreflightResult {
 
 object ExternalLinkOpener {
 
-    fun hasValidatedInternet(context: Context): Boolean = runCatching {
+    fun hasInternetConnection(context: Context): Boolean = runCatching {
         val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
-        val network = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(network) ?: return false
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (activeCaps != null && isUsableInternet(activeCaps)) {
+            return true
+        }
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any { net ->
+            val caps = cm.getNetworkCapabilities(net)
+            caps != null && isUsableInternet(caps)
+        }
     }.getOrDefault(false)
+
+    // Kept for backwards compatibility with callers/tests; uses the real internet check
+    fun hasValidatedInternet(context: Context): Boolean = hasInternetConnection(context)
+
+    private fun isUsableInternet(capabilities: NetworkCapabilities): Boolean {
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 
     suspend fun checkUrlReachable(
         url: String,
@@ -58,7 +76,7 @@ object ExternalLinkOpener {
             connection.readTimeout = timeoutMs
             connection.requestMethod = method
             connection.useCaches = false
-            connection.setRequestProperty("User-Agent", "AtelierDesMerveilles-Android/1.0")
+            connection.setRequestProperty("User-Agent", "AtelierDesMerveilles-Android/1.4")
             connection.connect()
 
             val code = connection.responseCode
@@ -86,9 +104,11 @@ object ExternalLinkOpener {
 
     fun openInBrowser(context: Context, url: String): Boolean {
         return runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
             }
             context.startActivity(intent)
             true

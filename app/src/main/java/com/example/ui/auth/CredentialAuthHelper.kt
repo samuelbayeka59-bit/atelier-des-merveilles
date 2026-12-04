@@ -9,6 +9,8 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import com.example.R
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
@@ -27,18 +29,61 @@ private fun Context.findActivity(): Activity? =
         .filterIsInstance<Activity>()
         .firstOrNull()
 
-fun isGoogleCloudSignInAvailable(context: Context): Boolean = runCatching {
+fun isCloudSignInAvailable(context: Context): Boolean = runCatching {
     val appCtx = context.applicationContext
-    val resId = appCtx.resources.getIdentifier(
-        "default_web_client_id",
-        "string",
-        appCtx.packageName
-    )
-    if (resId == 0 || appCtx.getString(resId).isBlank()) return@runCatching false
+    val clientId = appCtx.getString(R.string.default_web_client_id)
+    if (clientId.isBlank()) return@runCatching false
     FirebaseApp.getApps(appCtx).isNotEmpty() || FirebaseApp.initializeApp(appCtx) != null
 }.getOrDefault(false)
 
-fun onGoogleSignInClicked(
+fun attemptAutoSignIn(
+    context: Context,
+    credentialManager: CredentialManager?,
+    onAuthSuccess: () -> Unit,
+    onUnauthenticated: () -> Unit,
+    scope: CoroutineScope
+) {
+    if (Firebase.auth.currentUser != null) {
+        onAuthSuccess()
+        return
+    }
+    if (credentialManager == null) {
+        onUnauthenticated()
+        return
+    }
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Exception) {
+        onUnauthenticated()
+        return
+    }
+    val googleIdOption = GetGoogleIdOption.Builder()
+        .setFilterByAuthorizedAccounts(true)
+        .setServerClientId(clientId)
+        .setAutoSelectEnabled(true)
+        .build()
+    val request = GetCredentialRequest.Builder()
+        .addCredentialOption(googleIdOption)
+        .build()
+
+    scope.launch {
+        try {
+            val hostContext = context.findActivity() ?: context
+            val cred = credentialManager.getCredential(hostContext, request).credential
+            if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                onAuthSuccess()
+            } else {
+                onUnauthenticated()
+            }
+        } catch (_: Exception) {
+            onUnauthenticated()
+        }
+    }
+}
+
+fun onNexusCloudSignInClicked(
     context: Context,
     credentialManager: CredentialManager?,
     onAuthSuccess: () -> Unit,
@@ -47,21 +92,16 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {}
 ) {
     if (credentialManager == null) {
-        onAuthError("Service Google Sign-In indisponible sur cet appareil")
+        onAuthError("Service d'authentification Cloud indisponible sur cet appareil.")
         return
     }
     val clientId = try {
-        val resId = context.resources.getIdentifier(
-            "default_web_client_id",
-            "string",
-            context.packageName
-        )
-        if (resId != 0) context.getString(resId) else ""
+        context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
         ""
     }
     if (clientId.isBlank()) {
-        onAuthError("Configuration Google Sign-In manquante : default_web_client_id introuvable")
+        onAuthError("Configuration Cloud manquante : default_web_client_id introuvable.")
         return
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
@@ -72,21 +112,31 @@ fun onGoogleSignInClicked(
     scope.launch {
         try {
             val activityContext = context.findActivity()
-                ?: throw IllegalStateException("Contexte Activity requis pour la connexion Google")
+                ?: throw IllegalStateException("Contexte Activity requis pour la connexion Nexus.")
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
-                onAuthError("Type d'identifiant inattendu")
+                onAuthError("Type d'identifiant Nexus inattendu.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
+            Log.w("Auth", "Nexus Cloud sign-in cancelled: ${e.message}", e)
             onAuthCancelled()
         } catch (e: Exception) {
-            Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "La connexion Google a échoué")
+            Log.e("Auth", "Nexus Cloud sign-in failed", e)
+            val detail = e.localizedMessage ?: "La connexion Nexus Cloud a échoué."
+            val hint = if (detail.contains("developer", ignoreCase = true) ||
+                detail.contains("10", ignoreCase = true) ||
+                detail.contains("SHA", ignoreCase = true) ||
+                detail.contains("NoCredentialException", ignoreCase = true)
+            ) {
+                "$detail — Vérifiez la connexion Internet ou l'empreinte SHA-1 Release dans la console Cloud."
+            } else {
+                detail
+            }
+            onAuthError(hint)
         }
     }
 }

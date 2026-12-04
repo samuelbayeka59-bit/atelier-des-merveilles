@@ -35,7 +35,7 @@ object GamePolicies {
             paragraphs = listOf(
                 "Dernière mise à jour : Novembre 2026 — Application : Atelier des Merveilles.",
                 "1. Données traitées : Le jeu enregistre votre pseudonyme d'Architecte, votre progression à travers les 100 mondes (5 000 niveaux), vos points, vos vies, vos monuments construits et vos préférences d'affichage (confort senior, thème, haptique).",
-                "2. Stockage local et Cloud optionnel : Sans connexion Google, toutes vos données restent strictement sur votre appareil (stockage privé Android). Si vous activez la connexion Google optionnelle, votre progression et votre score public de classement sont synchronisés via Google Firebase Firestore de manière sécurisée.",
+                "2. Stockage et synchronisation Nexus Cloud : Votre pseudonyme, votre adresse e-mail de Compte Nexus, votre progression et votre score public de classement sont synchronisés de manière sécurisée afin de retrouver votre partie sur plusieurs téléphones.",
                 "3. Absence de données sensibles : L'application ne demande ni accès aux photos, ni localisation GPS, ni carnet d'adresses, ni caméra, ni microphone.",
                 "4. Droits des utilisateurs : Vous pouvez modifier votre pseudonyme, désactiver la synchronisation Cloud ou demander la suppression définitive de vos données à tout moment via l'adresse : $CONTACT_EMAIL."
             )
@@ -70,7 +70,7 @@ object GamePolicies {
             fileName = "suppression-donnees.html",
             paragraphs = listOf(
                 "1. Suppression locale : La désinstallation de l'application ou l'effacement du stockage de l'application sur Android supprime immédiatement toute sauvegarde locale.",
-                "2. Suppression Cloud : Si vous avez lié votre compte Google, envoyez un e-mail à $CONTACT_EMAIL avec l'objet « Suppression Atelier des Merveilles » en précisant votre identifiant ou adresse Google pour effacer votre profil Firestore et votre ligne du classement mondial sous 7 jours.",
+                "2. Suppression du Compte Nexus Cloud : Envoyez un e-mail à $CONTACT_EMAIL avec l'objet « Suppression Atelier des Merveilles » en précisant votre identifiant joueur ou votre adresse e-mail pour effacer votre profil Cloud et votre ligne du classement mondial sous 7 jours.",
                 "3. Éditeur & Support : Contact direct disponible à $CONTACT_EMAIL."
             )
         )

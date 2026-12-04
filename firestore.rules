@@ -31,8 +31,12 @@ service cloud.firestore {
       return data.userId is string &&
              data.userId == userId &&
              data.userId == request.auth.uid &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
              data.hasRegisteredPseudo is bool &&
+             (!('currentGameId' in data) || (data.currentGameId is string && data.currentGameId.size() >= 1 && data.currentGameId.size() <= 64 && data.currentGameId.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+             (!('currentGameName' in data) || (data.currentGameName is string && data.currentGameName.size() >= 1 && data.currentGameName.size() <= 80)) &&
+             (!('linkedGames' in data) || (data.linkedGames is list && data.linkedGames.size() <= 20)) &&
              data.points is int && data.points >= 0 && data.points <= 1000000000 &&
              data.totalPointsEarned is int && data.totalPointsEarned >= 0 && data.totalPointsEarned <= 1000000000 &&
              data.lives is int && data.lives >= 0 && data.lives <= 5 &&
@@ -55,6 +59,27 @@ service cloud.firestore {
              data.seniorLargeText is bool &&
              data.hapticsEnabled is bool &&
              data.themeMode is string && data.themeMode in ['AUTO', 'LIGHT', 'DARK'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGameProgressSummary(data, userId, gameId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId == request.auth.uid &&
+             data.gameId is string &&
+             data.gameId == gameId &&
+             data.gameId.size() >= 1 && data.gameId.size() <= 64 &&
+             data.gameId.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.gameName is string && data.gameName.size() >= 1 && data.gameName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.points is int && data.points >= 0 && data.points <= 1000000000 &&
+             data.totalPointsEarned is int && data.totalPointsEarned >= 0 && data.totalPointsEarned <= 1000000000 &&
+             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 5000 &&
+             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 5000 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 15000 &&
+             data.monumentsBuiltCount is int && data.monumentsBuiltCount >= 0 && data.monumentsBuiltCount <= 500 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -115,7 +140,9 @@ service cloud.firestore {
                          'themeMode', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'userId', 'displayName', 'hasRegisteredPseudo', 'points', 'totalPointsEarned',
+                         'userId', 'email', 'displayName', 'hasRegisteredPseudo',
+                         'currentGameId', 'currentGameName', 'linkedGames',
+                         'points', 'totalPointsEarned',
                          'lives', 'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
                          'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
                          'totalStars', 'monumentsBuiltCount',
@@ -131,7 +158,9 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'displayName', 'hasRegisteredPseudo', 'points', 'totalPointsEarned', 'lives',
+                         'email', 'displayName', 'hasRegisteredPseudo',
+                         'currentGameId', 'currentGameName', 'linkedGames',
+                         'points', 'totalPointsEarned', 'lives',
                          'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
                          'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
                          'totalStars', 'monumentsBuiltCount',
@@ -141,6 +170,41 @@ service cloud.firestore {
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /games/{gameId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(gameId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(gameId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'gameId', 'gameName', 'displayName', 'points', 'totalPointsEarned',
+                           'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars', 'monumentsBuiltCount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'gameId', 'gameName', 'email', 'displayName', 'points', 'totalPointsEarned',
+                           'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars', 'monumentsBuiltCount',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGameProgressSummary(incoming(), userId, gameId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(gameId) &&
+                         isValidGameProgressSummary(incoming(), userId, gameId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().gameId == existing().gameId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'gameName', 'email', 'displayName', 'points', 'totalPointsEarned',
+                           'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars', 'monumentsBuiltCount',
+                           'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(gameId);
+      }
 
       match /level_progress/{levelDocId} {
         allow get: if isOwner(userId) && isValidId(userId) && isValidId(levelDocId);

@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.R
 import com.example.data.AtelierDataSource
 import com.example.data.model.BuiltMonument
+import com.example.data.model.GameProgressSummary
 import com.example.data.model.LeaderboardEntry
 import com.example.data.model.LevelProgress
 import com.example.data.model.MonumentSpec
@@ -40,8 +41,11 @@ class GameRepository(
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
-            ?: throw IllegalStateException("L'utilisateur doit être connecté avec Google.")
+            ?: throw IllegalStateException("L'utilisateur doit être connecté à Nexus Cloud.")
     }
+
+    private fun currentUserEmail(): String =
+        auth.currentUser?.email.orEmpty().trim().take(160)
 
     override fun observeProfile(): Flow<UserProfile?> = flow {
         val uid = requireUserId()
@@ -137,15 +141,23 @@ class GameRepository(
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
         return try {
             val uid = requireUserId()
+            val email = currentUserEmail()
             val docRef = db.collection("users").document(uid)
             docPath = docRef.path
             val snap = docRef.get().await()
-            val safeName = (displayNameHint?.trim()?.takeIf { it.isNotEmpty() } ?: "Architecte").take(60)
+            val safeName = (displayNameHint?.trim()?.takeIf { it.isNotEmpty() }
+                ?: auth.currentUser?.displayName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: "Architecte").take(60)
+
             if (!snap.exists()) {
                 val payload = mapOf(
                     "userId" to uid,
+                    "email" to email,
                     "displayName" to safeName,
-                    "hasRegisteredPseudo" to false,
+                    "hasRegisteredPseudo" to (safeName != "Architecte"),
+                    "currentGameId" to UserProfile.CURRENT_GAME_ID,
+                    "currentGameName" to UserProfile.CURRENT_GAME_NAME,
+                    "linkedGames" to listOf(UserProfile.CURRENT_GAME_NAME),
                     "points" to 250L,
                     "totalPointsEarned" to 250L,
                     "lives" to 5L,
@@ -173,6 +185,48 @@ class GameRepository(
                 )
                 docRef.set(payload).await()
                 upsertLeaderboard(uid, safeName, 250L, 1L, 0L, 0L)
+                syncCurrentGameSummary(
+                    uid = uid,
+                    email = email,
+                    displayName = safeName,
+                    points = 250L,
+                    totalPointsEarned = 250L,
+                    highestUnlockedLevel = 1L,
+                    levelsCompletedCount = 0L,
+                    totalStars = 0L,
+                    monumentsBuiltCount = 0L
+                )
+            } else {
+                val existing = snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                val existingLinked = existing?.linkedGames.orEmpty()
+                val updatedLinked = (existingLinked + UserProfile.CURRENT_GAME_NAME)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(20)
+                val resolvedEmail = email.ifBlank { existing?.email.orEmpty() }
+                val updateMap = mutableMapOf<String, Any>(
+                    "currentGameId" to UserProfile.CURRENT_GAME_ID,
+                    "currentGameName" to UserProfile.CURRENT_GAME_NAME,
+                    "linkedGames" to updatedLinked,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (resolvedEmail.isNotBlank()) {
+                    updateMap["email"] = resolvedEmail
+                }
+                docRef.update(updateMap).await()
+                if (existing != null) {
+                    syncCurrentGameSummary(
+                        uid = uid,
+                        email = resolvedEmail,
+                        displayName = existing.displayName.ifBlank { safeName },
+                        points = existing.points,
+                        totalPointsEarned = existing.totalPointsEarned,
+                        highestUnlockedLevel = existing.highestUnlockedLevel,
+                        levelsCompletedCount = existing.levelsCompletedCount,
+                        totalStars = existing.totalStars,
+                        monumentsBuiltCount = existing.monumentsBuiltCount
+                    )
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -191,14 +245,17 @@ class GameRepository(
             return Result.failure(IllegalArgumentException("Veuillez saisir au moins 2 caractères."))
         }
         val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail()
         return try {
-            userRef.update(
-                mapOf(
-                    "displayName" to clean,
-                    "hasRegisteredPseudo" to true,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val payload = mutableMapOf<String, Any>(
+                "displayName" to clean,
+                "hasRegisteredPseudo" to true,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (email.isNotBlank()) {
+                payload["email"] = email
+            }
+            userRef.update(payload).await()
             val lbRef = db.collection("leaderboard").document(uid)
             val lbSnap = lbRef.get().await()
             if (lbSnap.exists()) {
@@ -210,6 +267,21 @@ class GameRepository(
                 ).await()
             } else {
                 upsertLeaderboard(uid, clean, 250L, 1L, 0L, 0L)
+            }
+            val userSnap = userRef.get().await()
+                .toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            if (userSnap != null) {
+                syncCurrentGameSummary(
+                    uid = uid,
+                    email = email.ifBlank { userSnap.email },
+                    displayName = clean,
+                    points = userSnap.points,
+                    totalPointsEarned = userSnap.totalPointsEarned,
+                    highestUnlockedLevel = userSnap.highestUnlockedLevel,
+                    levelsCompletedCount = userSnap.levelsCompletedCount,
+                    totalStars = userSnap.totalStars,
+                    monumentsBuiltCount = userSnap.monumentsBuiltCount
+                )
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -257,6 +329,7 @@ class GameRepository(
         val levelDocId = "level_$levelNumber"
         val levelRef = db.collection("users").document(uid).collection("level_progress").document(levelDocId)
         val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail().ifBlank { currentProfile.email }
 
         return try {
             val clampedStars = starsEarned.coerceIn(1, 3).toLong()
@@ -296,6 +369,7 @@ class GameRepository(
                 currentProfile.highestUnlockedLevel,
                 (levelNumber + 1).coerceAtMost(WorldCatalog.TOTAL_LEVELS).toLong()
             )
+            val newPoints = (currentProfile.points + scoreEarned).coerceAtMost(1_000_000_000L)
             val newTotalPoints = (currentProfile.totalPointsEarned + scoreEarned).coerceAtMost(1_000_000_000L)
             val safeCompleted = allLevelsCompletedCount.coerceIn(0, WorldCatalog.TOTAL_LEVELS).toLong()
             val nextWonCount = (currentProfile.gamesWonCount + 1L).coerceAtMost(100_000_000L)
@@ -303,17 +377,30 @@ class GameRepository(
 
             userRef.update(
                 mapOf(
-                    "points" to (currentProfile.points + scoreEarned).coerceAtMost(1_000_000_000L),
+                    "points" to newPoints,
                     "totalPointsEarned" to newTotalPoints,
                     "highestUnlockedLevel" to nextUnlocked,
                     "levelsCompletedCount" to safeCompleted,
                     "gamesWonCount" to nextWonCount,
                     "totalStars" to safeStarsTotal,
+                    "currentGameId" to UserProfile.CURRENT_GAME_ID,
+                    "currentGameName" to UserProfile.CURRENT_GAME_NAME,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
 
             upsertLeaderboard(uid, currentProfile.displayName, newTotalPoints, nextUnlocked, safeCompleted, safeStarsTotal)
+            syncCurrentGameSummary(
+                uid = uid,
+                email = email,
+                displayName = currentProfile.displayName,
+                points = newPoints,
+                totalPointsEarned = newTotalPoints,
+                highestUnlockedLevel = nextUnlocked,
+                levelsCompletedCount = safeCompleted,
+                totalStars = safeStarsTotal,
+                monumentsBuiltCount = currentProfile.monumentsBuiltCount
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -514,6 +601,7 @@ class GameRepository(
         val monumentRef = db.collection("users").document(uid)
             .collection("built_monuments").document(spec.id)
         val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail().ifBlank { currentProfile.email }
 
         return try {
             val nextTier = (currentTier + 1).coerceIn(1, 3).toLong()
@@ -538,13 +626,27 @@ class GameRepository(
                 ).await()
             }
 
+            val newPoints = (currentProfile.points - cost).coerceAtLeast(0L)
+            val safeMonuments = newTotalMonumentsCount.coerceIn(0, 500).toLong()
             userRef.update(
                 mapOf(
-                    "points" to (currentProfile.points - cost).coerceAtLeast(0L),
-                    "monumentsBuiltCount" to newTotalMonumentsCount.coerceIn(0, 500).toLong(),
+                    "points" to newPoints,
+                    "monumentsBuiltCount" to safeMonuments,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+
+            syncCurrentGameSummary(
+                uid = uid,
+                email = email,
+                displayName = currentProfile.displayName,
+                points = newPoints,
+                totalPointsEarned = currentProfile.totalPointsEarned,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                monumentsBuiltCount = safeMonuments
+            )
 
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -559,14 +661,16 @@ class GameRepository(
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
         val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
             if (currentProfile.lastDailyClaimDay >= todayEpochDay) {
                 return Result.failure(IllegalStateException("Coffre quotidien déjà récupéré aujourd'hui."))
             }
+            val newPoints = (currentProfile.points + 250L).coerceAtMost(1_000_000_000L)
             val newTotalPoints = (currentProfile.totalPointsEarned + 250L).coerceAtMost(1_000_000_000L)
             userRef.update(
                 mapOf(
-                    "points" to (currentProfile.points + 250L).coerceAtMost(1_000_000_000L),
+                    "points" to newPoints,
                     "totalPointsEarned" to newTotalPoints,
                     "hints" to (currentProfile.hints + 1L).coerceAtMost(99999L),
                     "dailyBonusCount" to (currentProfile.dailyBonusCount + 1L).coerceAtMost(1_000_000L),
@@ -577,6 +681,17 @@ class GameRepository(
             upsertLeaderboard(
                 uid, currentProfile.displayName, newTotalPoints,
                 currentProfile.highestUnlockedLevel, currentProfile.levelsCompletedCount, currentProfile.totalStars
+            )
+            syncCurrentGameSummary(
+                uid = uid,
+                email = email,
+                displayName = currentProfile.displayName,
+                points = newPoints,
+                totalPointsEarned = newTotalPoints,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                monumentsBuiltCount = currentProfile.monumentsBuiltCount
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -604,13 +719,15 @@ class GameRepository(
             return Result.failure(IllegalStateException("Limite de 5 tours publicitaires atteinte pour aujourd'hui."))
         }
         val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
             val effectiveLives = currentProfile.effectiveLives(nowMs)
             val nextLives = (effectiveLives + reward.addLives).coerceIn(0L, UserProfile.MAX_LIVES)
+            val newPoints = (currentProfile.points + reward.addPoints).coerceAtMost(1_000_000_000L)
             val newTotalPoints = (currentProfile.totalPointsEarned + reward.addPoints).coerceAtMost(1_000_000_000L)
             userRef.update(
                 mapOf(
-                    "points" to (currentProfile.points + reward.addPoints).coerceAtMost(1_000_000_000L),
+                    "points" to newPoints,
                     "totalPointsEarned" to newTotalPoints,
                     "lives" to nextLives,
                     "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
@@ -627,6 +744,17 @@ class GameRepository(
                 upsertLeaderboard(
                     uid, currentProfile.displayName, newTotalPoints,
                     currentProfile.highestUnlockedLevel, currentProfile.levelsCompletedCount, currentProfile.totalStars
+                )
+                syncCurrentGameSummary(
+                    uid = uid,
+                    email = email,
+                    displayName = currentProfile.displayName,
+                    points = newPoints,
+                    totalPointsEarned = newTotalPoints,
+                    highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                    levelsCompletedCount = currentProfile.levelsCompletedCount,
+                    totalStars = currentProfile.totalStars,
+                    monumentsBuiltCount = currentProfile.monumentsBuiltCount
                 )
             }
             Result.success(Unit)
@@ -652,12 +780,14 @@ class GameRepository(
             return Result.failure(IllegalStateException("Points insuffisants."))
         }
         val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
             val effectiveLives = currentProfile.effectiveLives(nowMs)
             val nextLives = (effectiveLives + addLives).coerceIn(0L, UserProfile.MAX_LIVES)
+            val newPoints = (currentProfile.points - costPoints).coerceAtLeast(0L)
             userRef.update(
                 mapOf(
-                    "points" to (currentProfile.points - costPoints).coerceAtLeast(0L),
+                    "points" to newPoints,
                     "lives" to nextLives,
                     "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
                     "hints" to (currentProfile.hints + addHints).coerceIn(0L, 99999L),
@@ -665,6 +795,17 @@ class GameRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            syncCurrentGameSummary(
+                uid = uid,
+                email = email,
+                displayName = currentProfile.displayName,
+                points = newPoints,
+                totalPointsEarned = currentProfile.totalPointsEarned,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                monumentsBuiltCount = currentProfile.monumentsBuiltCount
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -697,6 +838,64 @@ class GameRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, userRef.path)
             Result.failure(e)
+        }
+    }
+
+    private suspend fun syncCurrentGameSummary(
+        uid: String,
+        email: String,
+        displayName: String,
+        points: Long,
+        totalPointsEarned: Long,
+        highestUnlockedLevel: Long,
+        levelsCompletedCount: Long,
+        totalStars: Long,
+        monumentsBuiltCount: Long
+    ) {
+        try {
+            val gameRef = db.collection("users").document(uid)
+                .collection("games").document(UserProfile.CURRENT_GAME_ID)
+            val snap = gameRef.get().await()
+            val cleanName = displayName.trim().ifBlank { "Architecte" }.take(60)
+            val cleanEmail = email.trim().take(160)
+            if (!snap.exists()) {
+                val payload = mutableMapOf<String, Any>(
+                    "userId" to uid,
+                    "gameId" to UserProfile.CURRENT_GAME_ID,
+                    "gameName" to UserProfile.CURRENT_GAME_NAME,
+                    "displayName" to cleanName,
+                    "points" to points.coerceAtLeast(0L),
+                    "totalPointsEarned" to totalPointsEarned.coerceAtLeast(0L),
+                    "highestUnlockedLevel" to highestUnlockedLevel.coerceIn(1L, 5000L),
+                    "levelsCompletedCount" to levelsCompletedCount.coerceIn(0L, 5000L),
+                    "totalStars" to totalStars.coerceIn(0L, 15000L),
+                    "monumentsBuiltCount" to monumentsBuiltCount.coerceIn(0L, 500L),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (cleanEmail.isNotBlank()) {
+                    payload["email"] = cleanEmail
+                }
+                gameRef.set(payload).await()
+            } else {
+                val updates = mutableMapOf<String, Any>(
+                    "gameName" to UserProfile.CURRENT_GAME_NAME,
+                    "displayName" to cleanName,
+                    "points" to points.coerceAtLeast(0L),
+                    "totalPointsEarned" to totalPointsEarned.coerceAtLeast(0L),
+                    "highestUnlockedLevel" to highestUnlockedLevel.coerceIn(1L, 5000L),
+                    "levelsCompletedCount" to levelsCompletedCount.coerceIn(0L, 5000L),
+                    "totalStars" to totalStars.coerceIn(0L, 15000L),
+                    "monumentsBuiltCount" to monumentsBuiltCount.coerceIn(0L, 500L),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (cleanEmail.isNotBlank()) {
+                    updates["email"] = cleanEmail
+                }
+                gameRef.update(updates).await()
+            }
+        } catch (_: Exception) {
+            // Non-fatal if subcollection summary lags
         }
     }
 

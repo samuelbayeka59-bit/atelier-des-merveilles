@@ -70,25 +70,13 @@ object CommunityActions {
             }
         }
 
-        if (!ExternalLinkOpener.hasValidatedInternet(context)) {
+        val webUrl = StoreDistributionHelper.FALLBACK_WEB_STORES_URL
+        if (!ExternalLinkOpener.hasInternetConnection(context)) {
             onFeedback(strings.linkOfflineNoInternetMsg)
             return
         }
-
-        val webUrl = StoreDistributionHelper.FALLBACK_WEB_STORES_URL
-        onFeedback(strings.checkingLinkMsg)
-        scope.launch {
-            when (ExternalLinkOpener.checkUrlReachable(webUrl)) {
-                LinkPreflightResult.Reachable -> {
-                    if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
-                        onFeedback(strings.storeFallbackMsg)
-                    }
-                }
-                LinkPreflightResult.NoInternet -> onFeedback(strings.linkOfflineNoInternetMsg)
-                LinkPreflightResult.NetworkSlowOrBlocked -> onFeedback(strings.linkSlowOrBlockedMsg)
-                is LinkPreflightResult.PageUnavailable,
-                LinkPreflightResult.InvalidUrl -> onFeedback(strings.storeFallbackMsg)
-            }
+        if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
+            onFeedback(strings.storeFallbackMsg)
         }
     }
 

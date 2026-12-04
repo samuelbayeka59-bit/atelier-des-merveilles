@@ -43,6 +43,7 @@ jobs:
         run: |
           if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            keytool -list -v -keystore my-upload-key.jks -alias upload -storepass "$STORE_PASSWORD" | grep -E "SHA1:|SHA256:" || true
             echo "mode=release" >> "$GITHUB_OUTPUT"
           else
             if [ -f debug.keystore.base64 ] && [ ! -f debug.keystore ]; then

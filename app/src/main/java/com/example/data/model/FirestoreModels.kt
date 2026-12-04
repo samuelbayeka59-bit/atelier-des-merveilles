@@ -5,6 +5,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
 
 enum class ThemeMode {
     AUTO,
@@ -22,8 +23,12 @@ enum class ThemeMode {
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val email: String = "",
     val displayName: String = "Architecte",
     val hasRegisteredPseudo: Boolean = false,
+    val currentGameId: String = CURRENT_GAME_ID,
+    val currentGameName: String = CURRENT_GAME_NAME,
+    val linkedGames: List<String> = emptyList(),
     val points: Long = 250L,
     val totalPointsEarned: Long = 250L,
     val lives: Long = 5L,
@@ -46,8 +51,8 @@ data class UserProfile(
     val seniorLargeText: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val themeMode: String = ThemeMode.DARK.name,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     @get:Exclude
     val resolvedThemeMode: ThemeMode
@@ -89,6 +94,8 @@ data class UserProfile(
     fun canWatchWheelAd(todayDay: Long): Boolean = wheelAdsUsedToday(todayDay) < MAX_WHEEL_ADS_PER_DAY
 
     companion object {
+        const val CURRENT_GAME_ID = "atelier_des_merveilles"
+        const val CURRENT_GAME_NAME = "Atelier des Merveilles"
         const val MAX_LIVES = 5L
         const val LIFE_RECHARGE_INTERVAL_MS = 60L * 60L * 1000L // 1 heure
         const val UNLIMITED_PASS_48H_DURATION_MS = 48L * 60L * 60L * 1000L // 48 heures
@@ -96,6 +103,25 @@ data class UserProfile(
         const val MAX_WHEEL_ADS_PER_DAY = 5
     }
 }
+
+@Keep
+@IgnoreExtraProperties
+data class GameProgressSummary(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val gameId: String = UserProfile.CURRENT_GAME_ID,
+    val gameName: String = UserProfile.CURRENT_GAME_NAME,
+    val email: String = "",
+    val displayName: String = "Architecte",
+    val points: Long = 0L,
+    val totalPointsEarned: Long = 0L,
+    val highestUnlockedLevel: Long = 1L,
+    val levelsCompletedCount: Long = 0L,
+    val totalStars: Long = 0L,
+    val monumentsBuiltCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
 
 @Keep
 @IgnoreExtraProperties
@@ -108,8 +134,8 @@ data class LevelProgress(
     val bestScore: Long = 0L,
     val bestMovesUsed: Long = 0L,
     val completed: Boolean = false,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 @Keep
@@ -121,8 +147,8 @@ data class BuiltMonument(
     val worldNumber: Long = 1L,
     val tier: Long = 1L,
     val pointsInvested: Long = 0L,
-    val createdAt: Timestamp? = null,
-    val updatedAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
 @Keep
@@ -135,5 +161,6 @@ data class LeaderboardEntry(
     val highestUnlockedLevel: Long = 1L,
     val levelsCompletedCount: Long = 0L,
     val totalStars: Long = 0L,
-    val updatedAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
 )

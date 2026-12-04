@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -43,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -85,6 +88,7 @@ import com.example.audio.AtelierVoiceCoach
 import com.example.audio.LocalAtelierAudio
 import com.example.audio.LocalAtelierVoice
 import com.example.data.AtelierDataSource
+import com.example.data.firebase.GameRepository
 import com.example.data.local.LocalGameRepository
 import com.example.data.local.RealLeaderboardStore
 import com.example.data.model.ThemeMode
@@ -99,6 +103,8 @@ import com.example.nexus.NexusAccountManager
 import com.example.nexus.NexusAccountSummary
 import com.example.notifications.AtelierNotificationManager
 import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.attemptAutoSignIn
+import com.example.ui.auth.signOut
 import com.example.ui.components.AdMobBannerBar
 import com.example.ui.components.AdUnavailableAlertDialog
 import com.example.ui.components.AtelierTopHudBar
@@ -122,9 +128,21 @@ import com.example.ui.theme.AtelierTheme
 import com.example.ui.viewmodel.AtelierDashboardState
 import com.example.ui.viewmodel.AtelierViewModel
 import com.example.ui.viewmodel.UiState
+import com.example.util.AppUpdateChecker
+import com.example.util.AvailableAppUpdate
 import com.example.util.CommunityActions
+import com.example.util.ExternalLinkOpener
 import com.example.util.StoreDistributionHelper
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private fun safeNavigate(
@@ -168,9 +186,26 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun safeAuthStateFlow(context: Context): Flow<FirebaseUser?> {
+    val firebaseAvailable = runCatching {
+        FirebaseApp.getApps(context.applicationContext).isNotEmpty() ||
+            FirebaseApp.initializeApp(context.applicationContext) != null
+    }.getOrDefault(false)
+    if (!firebaseAvailable) return flowOf(null)
+    val auth = runCatching { Firebase.auth }.getOrNull() ?: return flowOf(null)
+    return callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            trySend(firebaseAuth.currentUser)
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
+}
+
 @Composable
 fun AppContent(safeMode: Boolean = false) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val languageManager = remember(context) { LanguageManager(context) }
     val languageState by languageManager.state.collectAsStateWithLifecycle()
     val atelierStrings = remember(languageState.currentLanguage) {
@@ -182,9 +217,39 @@ fun AppContent(safeMode: Boolean = false) {
         LayoutDirection.Ltr
     }
 
-    val nexusManager = remember(context) { NexusAccountManager(context) }
-    val nexusSession by nexusManager.session.collectAsStateWithLifecycle()
-    var showNexusAuthModal by rememberSaveable { mutableStateOf(false) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
+    val initialFirebaseUser = remember(context) {
+        runCatching {
+            if (FirebaseApp.getApps(context.applicationContext).isNotEmpty() ||
+                FirebaseApp.initializeApp(context.applicationContext) != null
+            ) {
+                Firebase.auth.currentUser
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+    val authFlow = remember(context) { safeAuthStateFlow(context) }
+    val firebaseUser by authFlow.collectAsStateWithLifecycle(initialValue = initialFirebaseUser)
+
+    var pendingNexusDisplayName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCloudAuthModal by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (firebaseUser == null) {
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    showCloudAuthModal = false
+                },
+                onUnauthenticated = {},
+                scope = scope
+            )
+        }
+    }
 
     val blockedForOfficialStore = remember(context) {
         StoreDistributionHelper.shouldBlockForOfficialStore(context)
@@ -206,29 +271,38 @@ fun AppContent(safeMode: Boolean = false) {
                 )
             }
         } else {
-            val shouldShowAuth = !nexusSession.hasCompletedAuthChoice || showNexusAuthModal
+            val activeFirebaseUser = firebaseUser
+            val shouldShowAuth = activeFirebaseUser == null || showCloudAuthModal
             if (shouldShowAuth) {
                 AtelierTheme {
                     AuthScreen(
-                        nexusManager = nexusManager,
-                        onPlayGuest = {
-                            nexusManager.continueAsGuest()
-                            showNexusAuthModal = false
+                        onNexusAuthSuccess = { nameHint ->
+                            if (!nameHint.isNullOrBlank()) {
+                                pendingNexusDisplayName = nameHint
+                            }
+                            showCloudAuthModal = false
                         },
-                        onAuthSuccess = {
-                            showNexusAuthModal = false
+                        onDismissModal = if (activeFirebaseUser != null) {
+                            { showCloudAuthModal = false }
+                        } else {
+                            null
                         }
                     )
                 }
             } else {
-                val activeAccount = nexusSession.activeAccount
-                val sessionId = nexusSession.sessionId
-                val displayName = activeAccount?.displayName ?: "Architecte"
+                val sessionId = activeFirebaseUser.uid
+                val displayNameHint = pendingNexusDisplayName
+                    ?: activeFirebaseUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: "Architecte"
+                val cloudEmail = activeFirebaseUser.email
+
                 key(sessionId) {
                     AtelierAppSession(
                         currentUserId = sessionId,
-                        displayNameHint = displayName,
-                        nexusAccount = activeAccount,
+                        displayNameHint = displayNameHint,
+                        cloudEmail = cloudEmail,
+                        isCloudMode = true,
+                        nexusAccount = null,
                         languageState = languageState,
                         onSelectLanguage = { lang, confirmed ->
                             languageManager.selectLanguage(lang, markConfirmed = confirmed)
@@ -236,14 +310,18 @@ fun AppContent(safeMode: Boolean = false) {
                         onConfirmLanguage = {
                             languageManager.confirmCurrentLanguage()
                         },
-                        onUpdateNexusDisplayName = { newName ->
-                            activeAccount?.let { nexusManager.updateDisplayName(it.nexusId, newName) }
-                        },
+                        onUpdateNexusDisplayName = {},
                         onSignOutNexus = {
-                            nexusManager.signOut()
-                            showNexusAuthModal = true
+                            signOut(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onSignOutComplete = {
+                                    pendingNexusDisplayName = null
+                                    showCloudAuthModal = false
+                                }
+                            )
                         },
-                        onOpenAuthScreen = { showNexusAuthModal = true },
+                        onOpenAuthScreen = { showCloudAuthModal = true },
                         safeMode = safeMode
                     )
                 }
@@ -256,6 +334,8 @@ fun AppContent(safeMode: Boolean = false) {
 private fun AtelierAppSession(
     currentUserId: String,
     displayNameHint: String?,
+    cloudEmail: String?,
+    isCloudMode: Boolean,
     nexusAccount: NexusAccountSummary?,
     languageState: LanguageState,
     onSelectLanguage: (AppLanguage, Boolean) -> Unit,
@@ -266,23 +346,27 @@ private fun AtelierAppSession(
     safeMode: Boolean = false
 ) {
     val viewModel: AtelierViewModel = viewModel(
-        key = currentUserId,
+        key = "${currentUserId}_$isCloudMode",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY manquant"
                 }
-                val dataSource: AtelierDataSource = LocalGameRepository(
-                    context = app,
-                    accountId = currentUserId,
-                    realLeaderboardStore = RealLeaderboardStore(app)
-                )
+                val dataSource: AtelierDataSource = if (isCloudMode) {
+                    GameRepository(app)
+                } else {
+                    LocalGameRepository(
+                        context = app,
+                        accountId = currentUserId,
+                        realLeaderboardStore = RealLeaderboardStore(app)
+                    )
+                }
                 AtelierViewModel(
                     dataSource = dataSource,
                     connectivityObserver = ConnectivityObserver(app),
                     currentUserId = currentUserId,
                     displayNameHint = displayNameHint,
-                    isCloudMode = false
+                    isCloudMode = isCloudMode
                 )
             }
         }
@@ -317,6 +401,7 @@ private fun AtelierAppSession(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     var showLanguagePickerDialog by rememberSaveable { mutableStateOf(false) }
+    var availableAppUpdate by remember { mutableStateOf<AvailableAppUpdate?>(null) }
 
     val appTabs = remember(strings) {
         listOf(
@@ -344,17 +429,28 @@ private fun AtelierAppSession(
 
     LaunchedEffect(Unit) {
         if (!safeMode) {
-            delay(150L)
+            delay(120L)
             StartIoAdController.initialize(context)
         }
         AtelierNotificationManager.ensureChannels(context)
         AtelierNotificationManager.loadState(context)
     }
 
+    LaunchedEffect(isOnline, safeMode) {
+        if (isOnline && !safeMode) {
+            StartIoAdController.onNetworkBecameOnline(context)
+            val update = AppUpdateChecker.checkForUpdate(context)
+            if (update != null) {
+                availableAppUpdate = update
+            }
+        }
+    }
+
     LaunchedEffect(rewardedAdState.isLoading) {
         if (rewardedAdState.isLoading) {
             val activity = context.findActivity()
-            if (activity == null || !viewModel.isCurrentlyOnlineNow()) {
+            val hasNet = ExternalLinkOpener.hasInternetConnection(context) || viewModel.isCurrentlyOnlineNow()
+            if (activity == null || !hasNet) {
                 viewModel.onRealRewardedAdUnavailable(strings.adUnavailableMsg)
             } else {
                 StartIoAdController.showRewardedAd(
@@ -669,6 +765,8 @@ private fun AtelierAppSession(
                                         composable("profile") {
                                             ProfileAndTrophiesScreen(
                                                 state = dash,
+                                                cloudEmail = cloudEmail,
+                                                isCloudMode = isCloudMode,
                                                 nexusAccount = nexusAccount,
                                                 onRenamePseudo = { newName ->
                                                     viewModel.registerPseudo(newName)
@@ -699,6 +797,18 @@ private fun AtelierAppSession(
                                                 },
                                                 onSendEmailFeedback = {
                                                     CommunityActions.sendFeedbackEmail(context, strings, showToastFeedback)
+                                                },
+                                                onCheckUpdates = {
+                                                    scope.launch {
+                                                        val update = AppUpdateChecker.checkForUpdate(context)
+                                                        if (update != null) {
+                                                            availableAppUpdate = update
+                                                        } else if (!ExternalLinkOpener.hasInternetConnection(context)) {
+                                                            showToastFeedback("Activez le Wi-Fi ou les données mobiles pour vérifier les mises à jour.")
+                                                        } else {
+                                                            showToastFeedback("Votre jeu est déjà à jour (v${BuildConfig.VERSION_NAME}).")
+                                                        }
+                                                    }
                                                 }
                                             )
                                         }
@@ -802,6 +912,37 @@ private fun AtelierAppSession(
                     message = adErrMsg,
                     okLabel = strings.okReady,
                     onDismiss = { viewModel.dismissAdErrorDialog() }
+                )
+            }
+
+            val pendingUpdate = availableAppUpdate
+            if (pendingUpdate != null) {
+                AlertDialog(
+                    onDismissRequest = { availableAppUpdate = null },
+                    title = { Text("Mise à jour v${pendingUpdate.latestVersionName} disponible") },
+                    text = {
+                        Text(
+                            pendingUpdate.releaseNotes.ifBlank {
+                                "Une nouvelle version d'Atelier des Merveilles est prête sur Uptodown."
+                            }
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                val target = pendingUpdate.downloadUrl
+                                availableAppUpdate = null
+                                ExternalLinkOpener.openInBrowser(context, target)
+                            }
+                        ) {
+                            Text("Mettre à jour")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { availableAppUpdate = null }) {
+                            Text("Plus tard")
+                        }
+                    }
                 )
             }
         }

@@ -3,12 +3,9 @@ package com.example.ui.auth
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,27 +19,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Badge
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Login
+import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,12 +41,15 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,75 +59,67 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.i18n.LocalAtelierStrings
-import com.example.nexus.NexusAccountManager
-import com.example.nexus.NexusAccountSummary
-import com.example.nexus.NexusAuthResult
+import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldBurnished
 import com.example.ui.theme.SapphireDeep
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
-    nexusManager: NexusAccountManager,
-    onPlayGuest: () -> Unit,
-    onAuthSuccess: (NexusAccountSummary) -> Unit
+    onNexusAuthSuccess: (displayNameHint: String?) -> Unit,
+    onDismissModal: (() -> Unit)? = null
 ) {
     val strings = LocalAtelierStrings.current
-    val savedAccounts by nexusManager.savedAccounts.collectAsStateWithLifecycle()
-    val legacySaveInfo = remember(nexusManager) { nexusManager.getLegacySaveInfo() }
-
-    var selectedTab by rememberSaveable(savedAccounts.isNotEmpty()) {
-        mutableIntStateOf(if (savedAccounts.isNotEmpty()) 1 else 0)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
     }
+    val cloudAvailable = remember(context) { isCloudSignInAvailable(context) }
 
-    var createUsername by rememberSaveable { mutableStateOf("") }
-    var createDisplayName by rememberSaveable {
-        mutableStateOf(
-            if (legacySaveInfo.exists && legacySaveInfo.displayName != "Architecte") {
-                legacySaveInfo.displayName
-            } else {
-                ""
-            }
-        )
-    }
-    var createPassword by rememberSaveable { mutableStateOf("") }
-    var createConfirmPassword by rememberSaveable { mutableStateOf("") }
-    var keepLegacyProgress by rememberSaveable { mutableStateOf(legacySaveInfo.exists) }
-
-    var loginUsername by rememberSaveable {
-        mutableStateOf(savedAccounts.firstOrNull()?.username.orEmpty())
-    }
-    var loginPassword by rememberSaveable { mutableStateOf("") }
-
-    var showPassword by rememberSaveable { mutableStateOf(false) }
+    // 0 = Créer un compte Nexus, 1 = Se connecter à un Compte Nexus
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var nexusPseudoInput by rememberSaveable { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    BackHandler {
-        onPlayGuest()
+    BackHandler(enabled = onDismissModal != null) {
+        onDismissModal?.invoke()
     }
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = GoldBright,
-        unfocusedBorderColor = Color(0xFF475B7A),
-        focusedLabelColor = GoldBright,
-        unfocusedLabelColor = Color(0xFFBAC8DF),
-        focusedTextColor = Color.White,
-        unfocusedTextColor = Color.White,
-        cursorColor = GoldBright
-    )
+    val launchNexusCloudFlow: (String?) -> Unit = { nameHint ->
+        if (!cloudAvailable) {
+            errorMessage = "Service Nexus Cloud indisponible sur cet appareil."
+        } else {
+            errorMessage = null
+            isLoading = true
+            onNexusCloudSignInClicked(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isLoading = false
+                    onNexusAuthSuccess(nameHint)
+                },
+                onAuthError = { msg ->
+                    isLoading = false
+                    errorMessage = msg
+                },
+                scope = scope,
+                onAuthCancelled = {
+                    isLoading = false
+                }
+            )
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -152,7 +138,6 @@ fun AuthScreen(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Hero Artwork Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -200,7 +185,7 @@ fun AuthScreen(
                             shape = RoundedCornerShape(8.dp)
                         ) {
                             Text(
-                                text = strings.nexusAccountBadge,
+                                text = "COMPTE NEXUS CLOUD • MULTI-JEUX",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = GoldBright,
                                 fontWeight = FontWeight.Bold,
@@ -209,7 +194,7 @@ fun AuthScreen(
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Compte Nexus",
+                            text = strings.appTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -218,17 +203,17 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Text(
-                text = "Un seul Compte Nexus pour tous vos jeux",
+                text = "Votre Compte Nexus Universel",
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Créez votre propre identifiant ou connectez-vous à votre Compte Nexus existant. Votre progression et votre classement réel sont enregistrés même sans Internet.",
+                text = "Créez votre Compte Nexus ou connectez-vous pour retrouver vos points, niveaux et monuments sur n'importe quel téléphone et dans chaque jeu.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFD2DCEB),
                 textAlign = TextAlign.Center,
@@ -237,7 +222,6 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Main Compte Nexus Auth Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF15243B)),
                 shape = RoundedCornerShape(24.dp),
@@ -248,39 +232,47 @@ fun AuthScreen(
                 Column(modifier = Modifier.padding(18.dp)) {
                     TabRow(
                         selectedTabIndex = selectedTab,
-                        containerColor = Color(0xFF0F1B2E),
+                        containerColor = Color(0xFF0E1A2C),
                         contentColor = GoldBright,
-                        modifier = Modifier.clip(RoundedCornerShape(14.dp))
+                        indicator = { tabPositions ->
+                            TabRowDefaults.SecondaryIndicator(
+                                modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTab]),
+                                color = GoldBright
+                            )
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
                     ) {
                         Tab(
                             selected = selectedTab == 0,
                             onClick = {
-                                selectedTab = 0
                                 errorMessage = null
+                                selectedTab = 0
                             },
                             text = {
                                 Text(
-                                    text = strings.nexusCreateTab,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    text = "Créer un compte",
+                                    fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selectedTab == 0) GoldBright else Color(0xFFB8C6DB)
                                 )
                             },
-                            modifier = Modifier.testTag("nexus_tab_create")
+                            modifier = Modifier.testTag("nexus_tab_signup")
                         )
                         Tab(
                             selected = selectedTab == 1,
                             onClick = {
-                                selectedTab = 1
                                 errorMessage = null
+                                selectedTab = 1
                             },
                             text = {
                                 Text(
-                                    text = strings.nexusLoginTab,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
+                                    text = "Se connecter",
+                                    fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selectedTab == 1) GoldBright else Color(0xFFB8C6DB)
                                 )
                             },
-                            modifier = Modifier.testTag("nexus_tab_login")
+                            modifier = Modifier.testTag("nexus_tab_signin")
                         )
                     }
 
@@ -288,7 +280,7 @@ fun AuthScreen(
 
                     if (errorMessage != null) {
                         Surface(
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.2f),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.22f),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -304,161 +296,55 @@ fun AuthScreen(
                     }
 
                     if (selectedTab == 0) {
+                        Text(
+                            text = "Nouvel Architecte Nexus",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GoldBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Choisissez votre nom d'Architecte puis associez votre adresse e-mail vérifiée pour créer votre Compte Nexus Cloud.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFD2DCEB)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+
                         OutlinedTextField(
-                            value = createUsername,
-                            onValueChange = {
-                                createUsername = it
-                                errorMessage = null
-                            },
-                            label = { Text(strings.nexusUsernameLabel) },
+                            value = nexusPseudoInput,
+                            onValueChange = { nexusPseudoInput = it.take(40) },
+                            label = { Text("Nom ou Pseudo Nexus") },
+                            placeholder = { Text("Ex : Samuel") },
                             leadingIcon = {
                                 Icon(Icons.Filled.Badge, contentDescription = null, tint = GoldBright)
                             },
                             singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Ascii,
-                                imeAction = ImeAction.Next
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = GoldBright,
+                                unfocusedBorderColor = Color(0xFF42597A),
+                                focusedLabelColor = GoldBright,
+                                unfocusedLabelColor = Color(0xFFB8C6DB)
                             ),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("nexus_create_username")
+                                .testTag("nexus_signup_pseudo_input")
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = createDisplayName,
-                            onValueChange = {
-                                createDisplayName = it
-                                errorMessage = null
-                            },
-                            label = { Text(strings.nexusPseudoLabel) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.AccountCircle, contentDescription = null, tint = GoldBright)
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("nexus_create_displayname")
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = createPassword,
-                            onValueChange = {
-                                createPassword = it
-                                errorMessage = null
-                            },
-                            label = { Text(strings.nexusPasswordLabel) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = GoldBright)
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
-                                    Icon(
-                                        imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = null,
-                                        tint = Color(0xFFBAC8DF)
-                                    )
-                                }
-                            },
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Next
-                            ),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("nexus_create_password")
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = createConfirmPassword,
-                            onValueChange = {
-                                createConfirmPassword = it
-                                errorMessage = null
-                            },
-                            label = { Text(strings.nexusConfirmPasswordLabel) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = GoldBright)
-                            },
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("nexus_create_confirm_password")
-                        )
-
-                        if (legacySaveInfo.exists) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Surface(
-                                color = GoldBright.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { keepLegacyProgress = !keepLegacyProgress }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(
-                                        checked = keepLegacyProgress,
-                                        onCheckedChange = { keepLegacyProgress = it },
-                                        colors = CheckboxDefaults.colors(
-                                            checkedColor = GoldBright,
-                                            checkmarkColor = SapphireDeep
-                                        )
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = strings.nexusKeepProgressLabel(
-                                            legacySaveInfo.totalPointsEarned,
-                                            legacySaveInfo.highestLevel
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color(0xFFEAF1FF)
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         Button(
                             onClick = {
-                                errorMessage = null
-                                when (
-                                    val result = nexusManager.createAccount(
-                                        usernameInput = createUsername,
-                                        displayNameInput = createDisplayName,
-                                        password = createPassword,
-                                        confirmPassword = createConfirmPassword,
-                                        migrateLegacySave = keepLegacyProgress
-                                    )
-                                ) {
-                                    is NexusAuthResult.Success -> onAuthSuccess(result.account)
-                                    is NexusAuthResult.Error -> errorMessage = result.message
+                                val cleanName = nexusPseudoInput.trim()
+                                if (cleanName.length < 2) {
+                                    errorMessage = "Veuillez saisir votre nom ou pseudo Nexus (2 caractères minimum)."
+                                    return@Button
                                 }
+                                launchNexusCloudFlow(cleanName)
                             },
+                            enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GoldBright,
                                 contentColor = SapphireDeep
@@ -466,120 +352,45 @@ fun AuthScreen(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("nexus_create_button")
+                                .height(56.dp)
+                                .testTag("nexus_sign_up_button")
                         ) {
-                            Icon(Icons.Filled.PersonAdd, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.nexusCreateBtn,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
-                            )
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    color = SapphireDeep,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Création Nexus Cloud...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(Icons.Filled.PersonAdd, contentDescription = null)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Créer mon Compte Nexus",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     } else {
-                        if (savedAccounts.isNotEmpty()) {
-                            Text(
-                                text = strings.nexusQuickSelectTitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFBAC8DF)
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                savedAccounts.forEach { acc ->
-                                    val selected = loginUsername.trim().equals(acc.username, ignoreCase = true)
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (selected) GoldBright else Color(0xFF213554),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable {
-                                                loginUsername = acc.username
-                                                errorMessage = null
-                                            }
-                                    ) {
-                                        Text(
-                                            text = "${acc.displayName} (@${acc.username})",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (selected) SapphireDeep else Color.White,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                        }
-
-                        OutlinedTextField(
-                            value = loginUsername,
-                            onValueChange = {
-                                loginUsername = it
-                                errorMessage = null
-                            },
-                            label = { Text(strings.nexusUsernameLabel) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Badge, contentDescription = null, tint = GoldBright)
-                            },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Ascii,
-                                imeAction = ImeAction.Next
-                            ),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("nexus_login_username")
+                        Text(
+                            text = "Connexion à votre Compte Nexus",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = GoldBright,
+                            fontWeight = FontWeight.Bold
                         )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        OutlinedTextField(
-                            value = loginPassword,
-                            onValueChange = {
-                                loginPassword = it
-                                errorMessage = null
-                            },
-                            label = { Text(strings.nexusPasswordLabel) },
-                            leadingIcon = {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = GoldBright)
-                            },
-                            trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
-                                    Icon(
-                                        imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = null,
-                                        tint = Color(0xFFBAC8DF)
-                                    )
-                                }
-                            },
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Password,
-                                imeAction = ImeAction.Done
-                            ),
-                            colors = fieldColors,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("nexus_login_password")
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Sélectionnez votre compte vérifié (ou ajoutez une autre adresse e-mail via le sélecteur sécurisé) pour récupérer instantanément toute votre progression.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFD2DCEB)
                         )
-
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
                         Button(
-                            onClick = {
-                                errorMessage = null
-                                when (val result = nexusManager.signIn(loginUsername, loginPassword)) {
-                                    is NexusAuthResult.Success -> onAuthSuccess(result.account)
-                                    is NexusAuthResult.Error -> errorMessage = result.message
-                                }
-                            },
+                            onClick = { launchNexusCloudFlow(null) },
+                            enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GoldBright,
                                 contentColor = SapphireDeep
@@ -587,15 +398,51 @@ fun AuthScreen(
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(54.dp)
-                                .testTag("nexus_login_button")
+                                .height(56.dp)
+                                .testTag("nexus_sign_in_button")
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    color = SapphireDeep,
+                                    strokeWidth = 2.5.dp,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text("Connexion Nexus en cours...", fontWeight = FontWeight.Bold)
+                            } else {
+                                Icon(Icons.Filled.Login, contentDescription = null)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Se connecter à mon Compte Nexus",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Surface(
+                        color = EmeraldBuilt.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MarkEmailRead,
+                                contentDescription = null,
+                                tint = GoldBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = strings.nexusLoginBtn,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold
+                                text = "Synchronisation Cloud Nexus en temps réel : vous pouvez aussi ajouter une autre adresse dans le sélecteur sécurisé si besoin.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFDCE7F7)
                             )
                         }
                     }
@@ -604,7 +451,6 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Highlight Features Card
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF172740)),
                 shape = RoundedCornerShape(20.dp),
@@ -617,41 +463,31 @@ fun AuthScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     FeatureRow(
-                        icon = Icons.Filled.AutoAwesome,
-                        title = "Un Compte Nexus Unique",
-                        subtitle = "Utilisez le même compte dans Atelier des Merveilles et tous nos prochains jeux."
+                        icon = Icons.Filled.Devices,
+                        title = "Même Compte Nexus sur plusieurs téléphones",
+                        subtitle = "Reconnectez le même compte sur un autre appareil : vos points, niveaux et monuments reviennent immédiatement."
                     )
                     FeatureRow(
-                        icon = Icons.Filled.Explore,
-                        title = "Classement Réel Hors-Ligne & En Ligne",
-                        subtitle = "Aucun faux nom : chaque vrai joueur est enregistré et classé automatiquement."
+                        icon = Icons.Filled.CloudDone,
+                        title = "Progression séparée pour chaque jeu",
+                        subtitle = "Un seul Compte Nexus reconnu sur tous nos jeux, tout en gardant la progression propre à chaque jeu."
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            OutlinedButton(
-                onClick = onPlayGuest,
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .height(50.dp)
-                    .testTag("play_local_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = GoldBright,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = strings.nexusGuestBtn,
-                    style = MaterialTheme.typography.labelLarge
-                )
+            if (onDismissModal != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = onDismissModal,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .height(48.dp)
+                ) {
+                    Text("Retour au jeu")
+                }
             }
 
             Spacer(modifier = Modifier.height(16.dp))

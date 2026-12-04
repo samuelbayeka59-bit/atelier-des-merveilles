@@ -67,7 +67,7 @@ object StartIoAdController {
     private val _isSdkReady = MutableStateFlow(false)
     val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
 
-    private val _bannerStatus = MutableStateFlow("Initialisation pub...")
+    private val _bannerStatus = MutableStateFlow("Initialisation pub Start.io...")
     val bannerStatus: StateFlow<String> = _bannerStatus.asStateFlow()
 
     private val _bannerRetryTrigger = MutableStateFlow(0)
@@ -86,12 +86,23 @@ object StartIoAdController {
         _bannerRetryTrigger.value += 1
     }
 
+    fun onNetworkBecameOnline(context: Context) {
+        val appCtx = context.applicationContext
+        if (!isInitialized) {
+            initialize(appCtx)
+        }
+        requestBannerRetry()
+        adScope.launch(Dispatchers.Main) {
+            preloadRewardedAd(appCtx)
+        }
+    }
+
     fun initialize(context: Context) {
         val appCtx = context.applicationContext
         if (isInitialized) return
         isInitialized = true
         adScope.launch(Dispatchers.Main) {
-            delay(180L)
+            delay(120L)
             runCatching {
                 StartAppAd.disableSplash()
                 StartAppSDK.initParams(appCtx, BuildConfig.STARTIO_APP_ID)
@@ -103,8 +114,8 @@ object StartIoAdController {
                         }
                     }
                     .init()
-                // Mark ready immediately as well in case SDK fires callback synchronously or skips in test environments
                 _isSdkReady.value = true
+                preloadRewardedAd(appCtx)
             }.onFailure { err ->
                 isInitialized = false
                 Log.w(TAG, "Start.io initialization unavailable", err)
@@ -219,7 +230,7 @@ object StartIoAdController {
         )
 
         pendingWaitJob = scope.launch(Dispatchers.Main) {
-            delay(10_000L)
+            delay(12_000L)
             if (!settled) {
                 val loadedNow = rewardedAd
                 settled = true
@@ -322,6 +333,9 @@ fun AtelierBannerAd(
         if (visible && !adLoaded) {
             awaitingRetry = false
             retryAttempt = 0
+        } else if (!visible) {
+            adLoaded = false
+            StartIoAdController.updateBannerStatus("En attente de réseau")
         }
     }
 
@@ -333,8 +347,14 @@ fun AtelierBannerAd(
     }
 
     LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
-        if (visible && sdkReady && awaitingRetry && retryAttempt < 5) {
-            delay(12_000L)
+        if (visible && sdkReady && awaitingRetry) {
+            val backoffMs = when {
+                retryAttempt <= 1 -> 4_000L
+                retryAttempt == 2 -> 8_000L
+                retryAttempt == 3 -> 15_000L
+                else -> 25_000L
+            }
+            delay(backoffMs)
             retryAttempt += 1
             awaitingRetry = false
         }
@@ -359,12 +379,12 @@ fun AtelierBannerAd(
                                 override fun onReceiveAd(banner: View?) {
                                     adLoaded = true
                                     awaitingRetry = false
-                                    StartIoAdController.updateBannerStatus("Bannière active")
+                                    StartIoAdController.updateBannerStatus("Bannière Start.io active")
                                 }
 
                                 override fun onFailedToReceiveAd(banner: View?) {
-                                    Log.w("AtelierStartIo", "Start.io banner failed to receive ad")
-                                    StartIoAdController.updateBannerStatus("Bannière indisponible")
+                                    Log.w("AtelierStartIo", "Start.io banner failed to receive ad (attempt $retryAttempt)")
+                                    StartIoAdController.updateBannerStatus("Recherche de bannière Start.io...")
                                     adLoaded = false
                                     awaitingRetry = true
                                 }
@@ -380,7 +400,7 @@ fun AtelierBannerAd(
 
             LaunchedEffect(bannerView, visible, sdkReady, awaitingRetry) {
                 if (bannerView != null && visible && sdkReady && !awaitingRetry && !adLoaded) {
-                    StartIoAdController.updateBannerStatus("Chargement bannière...")
+                    StartIoAdController.updateBannerStatus("Chargement bannière Start.io...")
                     bannerView.post {
                         runCatching {
                             bannerView.showBanner()

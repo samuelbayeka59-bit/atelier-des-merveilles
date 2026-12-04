@@ -128,6 +128,7 @@ fun PremiumSettingsAndShopScreen(
     onShareGame: () -> Unit,
     onRateStore: () -> Unit,
     onSendEmailFeedback: () -> Unit,
+    onCheckUpdates: () -> Unit = {},
     modifier: Modifier = Modifier,
     nowMsFlow: StateFlow<Long>? = null
 ) {
@@ -181,60 +182,19 @@ fun PremiumSettingsAndShopScreen(
     var checkingPolicyId by remember { mutableStateOf<String?>(null) }
     var policyLinkIssue by remember { mutableStateOf<PolicyLinkIssueState?>(null) }
 
-    val openPolicySafely: (PolicyDocumentSpec, String, String) -> Unit = { doc, externalUrl, checkKey ->
-        if (checkingPolicyId == null) {
-            if (!ExternalLinkOpener.hasValidatedInternet(context)) {
-                policyLinkIssue = PolicyLinkIssueState(
-                    doc = doc,
-                    url = externalUrl,
-                    title = strings.linkOfflineTitle,
-                    message = strings.linkOfflinePolicyMsg,
-                    allowForceChrome = false
-                )
-            } else {
-                checkingPolicyId = checkKey
-                scope.launch {
-                    val result = ExternalLinkOpener.checkUrlReachable(externalUrl)
-                    checkingPolicyId = null
-                    when (result) {
-                        LinkPreflightResult.Reachable -> {
-                            if (!ExternalLinkOpener.openInBrowser(context, externalUrl)) {
-                                activePolicyReader = doc
-                            }
-                        }
-                        LinkPreflightResult.NoInternet -> {
-                            policyLinkIssue = PolicyLinkIssueState(
-                                doc = doc,
-                                url = externalUrl,
-                                title = strings.linkOfflineTitle,
-                                message = strings.linkOfflinePolicyMsg,
-                                allowForceChrome = false
-                            )
-                        }
-                        LinkPreflightResult.NetworkSlowOrBlocked -> {
-                            policyLinkIssue = PolicyLinkIssueState(
-                                doc = doc,
-                                url = externalUrl,
-                                title = strings.linkSlowTitle,
-                                message = strings.linkSlowPolicyMsg,
-                                allowForceChrome = true
-                            )
-                        }
-                        is LinkPreflightResult.PageUnavailable -> {
-                            policyLinkIssue = PolicyLinkIssueState(
-                                doc = doc,
-                                url = externalUrl,
-                                title = strings.linkSlowTitle,
-                                message = strings.linkUnavailablePolicyMsg(result.httpCode),
-                                allowForceChrome = true
-                            )
-                        }
-                        LinkPreflightResult.InvalidUrl -> {
-                            activePolicyReader = doc
-                        }
-                    }
-                }
+    val openPolicySafely: (PolicyDocumentSpec, String, String) -> Unit = { doc, externalUrl, _ ->
+        if (ExternalLinkOpener.hasInternetConnection(context)) {
+            if (!ExternalLinkOpener.openInBrowser(context, externalUrl)) {
+                activePolicyReader = doc
             }
+        } else {
+            policyLinkIssue = PolicyLinkIssueState(
+                doc = doc,
+                url = externalUrl,
+                title = strings.linkOfflineTitle,
+                message = strings.linkOfflinePolicyMsg,
+                allowForceChrome = true
+            )
         }
     }
 
@@ -399,6 +359,20 @@ fun PremiumSettingsAndShopScreen(
                             .testTag("settings_copy_share_url_button")
                     ) {
                         Text(strings.copyLinkBtn)
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            audio?.playClick()
+                            onCheckUpdates()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_check_updates_button")
+                    ) {
+                        Text("Vérifier les mises à jour (v${com.example.BuildConfig.VERSION_NAME})")
                     }
                 }
             }

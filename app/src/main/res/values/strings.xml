@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Atelier des Merveilles</string>
     <string name="tagline">Réflexion &amp; Architecture</string>
-    <string name="sign_in_google">Continuer avec Google</string>
+    <string name="sign_in_google">Continuer avec Nexus</string>
     <string name="sign_out">Se déconnecter</string>
     <string name="nav_home">Accueil</string>
     <string name="nav_worlds">Lieux</string>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,7 +40,7 @@ class ConnectivityObserver(context: Context) {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                trySend(isCurrentlyOnline())
+                trySend(true)
             }
 
             override fun onLost(network: Network) {
@@ -47,21 +48,40 @@ class ConnectivityObserver(context: Context) {
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                val validated = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                trySend(validated && isCurrentlyOnline())
+                val hasInternet = hasUsableInternet(networkCapabilities)
+                trySend(hasInternet || isCurrentlyOnline())
             }
         }
 
-        val registered = runCatching {
+        val defaultRegistered = runCatching {
             cm.registerDefaultNetworkCallback(callback)
+            true
+        }.getOrDefault(false)
+
+        val requestCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(true)
+            }
+
+            override fun onLost(network: Network) {
+                trySend(isCurrentlyOnline())
+            }
+        }
+        val requestRegistered = runCatching {
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, requestCallback)
             true
         }.getOrDefault(false)
 
         awaitClose {
             refreshJob.cancel()
-            if (registered) {
+            if (defaultRegistered) {
                 runCatching { cm.unregisterNetworkCallback(callback) }
+            }
+            if (requestRegistered) {
+                runCatching { cm.unregisterNetworkCallback(requestCallback) }
             }
         }
     }
@@ -70,9 +90,26 @@ class ConnectivityObserver(context: Context) {
 
     fun isCurrentlyOnline(): Boolean = runCatching {
         val cm = connectivityManager ?: return false
-        val network = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(network) ?: return false
-        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        if (activeCaps != null && hasUsableInternet(activeCaps)) {
+            return true
+        }
+        @Suppress("DEPRECATION")
+        cm.allNetworks.any { network ->
+            val caps = cm.getNetworkCapabilities(network)
+            caps != null && hasUsableInternet(caps)
+        }
     }.getOrDefault(false)
+
+    private fun hasUsableInternet(capabilities: NetworkCapabilities): Boolean {
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED).not()) {
+            // If network is suspended, check transport
+        }
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
 }
