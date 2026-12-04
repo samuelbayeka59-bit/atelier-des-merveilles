@@ -48,7 +48,7 @@ object GamePolicies {
             paragraphs = listOf(
                 "1. Objet : Atelier des Merveilles est un jeu mobile de réflexion architecturale composé de 100 mondes et 5 000 niveaux progressifs avec niveaux Boss.",
                 "2. Monnaie et objets virtuels : Les points architecturaux, vies, indices et jetons de coups n'ont aucune valeur monétaire réelle et sont utilisables exclusivement dans l'application.",
-                "3. Boutique de l'Atelier & Récompenses : Les objets de progression (vies, indices, jetons de coups et bonus) s'obtiennent gratuitement via vos points architecturaux, la Roue Quotidienne ou le visionnage volontaire de vidéos publicitaires Start.io. Téléchargez toujours l'application depuis nos boutiques Android officielles partenaires (Palm Store, AHA Games, Samsung Galaxy Store, Huawei AppGallery ou Xiaomi GetApps) pour bénéficier des mises à jour sécurisées.",
+                "3. Boutique de l'Atelier & Récompenses : Les objets de progression (vies, indices, jetons de coups et bonus) s'obtiennent gratuitement via vos points architecturaux, la Roue Quotidienne ou le visionnage volontaire de vidéos publicitaires Start.io. Téléchargez toujours l'application depuis notre boutique Android officielle (Uptodown) pour bénéficier des mises à jour sécurisées.",
                 "4. Classement mondial : Les pseudonymes choisis doivent rester respectueux. Tout comportement frauduleux ou altération artificielle des scores peut entraîner le retrait du classement."
             )
         ),
@@ -60,7 +60,7 @@ object GamePolicies {
             paragraphs = listOf(
                 "1. Publicités bannières : Lorsque votre appareil dispose d'une connexion Internet active, une bannière publicitaire discrète est affichée afin de financer gratuitement le développement du jeu.",
                 "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire via Start.io pour recevoir +1 Vie, +1 Indice, +1 Jeton (+4 coups) ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
-                "3. Partenaires & consentement : Le SDK officiel Start.io diffuse les annonces sur les boutiques Android officielles partenaires (Palm Store, AHA Games, Samsung Galaxy Store, Huawei AppGallery, Xiaomi GetApps) et respecte les paramètres de confidentialité et de consentement applicables."
+                "3. Partenaires & consentement : Le SDK officiel Start.io diffuse les annonces dans l'application distribuée sur notre boutique Android officielle (Uptodown) et respecte les paramètres de confidentialité et de consentement applicables."
             )
         ),
         PolicyDocumentSpec(

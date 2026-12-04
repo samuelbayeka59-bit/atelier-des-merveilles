@@ -20,65 +20,17 @@ object StoreDistributionHelper {
     const val FALLBACK_WEB_STORES_URL = "https://atelier-des-merveilles.netlify.app/#stores"
 
     /**
-     * Ordre de priorité des boutiques officielles autorisées (hors Google Play Store).
+     * Boutique officielle autorisée (hors Google Play Store).
      */
     val priorityStores: List<OfficialStoreSpec> = listOf(
         OfficialStoreSpec(
-            id = "palm_store",
-            displayName = "Palm Store",
-            packageName = "com.transsnet.store",
-            webUrl = "https://www.palmstore.net/",
+            id = "uptodown",
+            displayName = "Uptodown",
+            packageName = "com.uptodown",
+            webUrl = "https://en.uptodown.com/",
             deepLinkSchemes = { pkg ->
                 listOf(
-                    "palmstore://details?id=$pkg",
-                    "market://details?id=$pkg"
-                )
-            }
-        ),
-        OfficialStoreSpec(
-            id = "aha_games",
-            displayName = "AHA Games",
-            packageName = "net.bat.store",
-            webUrl = "https://www.ahagamecenter.com/",
-            deepLinkSchemes = { pkg ->
-                listOf(
-                    "ahagames://details?id=$pkg",
-                    "market://details?id=$pkg"
-                )
-            }
-        ),
-        OfficialStoreSpec(
-            id = "galaxy_store",
-            displayName = "Samsung Galaxy Store",
-            packageName = "com.sec.android.app.samsungapps",
-            webUrl = "https://galaxystore.samsung.com/detail/",
-            deepLinkSchemes = { pkg ->
-                listOf(
-                    "samsungapps://ProductDetail/$pkg",
-                    "market://details?id=$pkg"
-                )
-            }
-        ),
-        OfficialStoreSpec(
-            id = "huawei_appgallery",
-            displayName = "Huawei AppGallery",
-            packageName = "com.huawei.appmarket",
-            webUrl = "https://appgallery.huawei.com/",
-            deepLinkSchemes = { pkg ->
-                listOf(
-                    "appmarket://details?id=$pkg",
-                    "market://details?id=$pkg"
-                )
-            }
-        ),
-        OfficialStoreSpec(
-            id = "xiaomi_getapps",
-            displayName = "Xiaomi GetApps",
-            packageName = "com.xiaomi.mipicks",
-            webUrl = "https://global.app.mi.com/",
-            deepLinkSchemes = { pkg ->
-                listOf(
-                    "mimarket://details?id=$pkg",
+                    "uptodown://app/$pkg",
                     "market://details?id=$pkg"
                 )
             }
@@ -108,7 +60,7 @@ object StoreDistributionHelper {
     }
 
     fun resolvePriorityStoreLabel(context: Context): String {
-        return findBestInstalledStore(context)?.displayName ?: "Palm Store / Boutique Officielle"
+        return findBestInstalledStore(context)?.displayName ?: "Uptodown"
     }
 
     fun getInstallerPackageNameCompat(context: Context): String? {
@@ -140,8 +92,8 @@ object StoreDistributionHelper {
     }
 
     /**
-     * Ouvre la boutique prioritaire installée (Palm Store > AHA Games > Galaxy Store > AppGallery > GetApps),
-     * ou à défaut le lien web officiel vers ces boutiques (jamais Google Play Store).
+     * Ouvre la boutique officielle Uptodown si installée,
+     * ou à défaut le lien web officiel (jamais Google Play Store).
      */
     fun openPriorityStore(context: Context): Boolean {
         val appPkg = context.packageName

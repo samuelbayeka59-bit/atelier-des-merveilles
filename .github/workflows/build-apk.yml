@@ -96,7 +96,7 @@ jobs:
           if [ "$BUILD_MODE" = "release" ]; then
             APK_FILE="AtelierDesMerveilles-release.apk"
             TITLE="Atelier des Merveilles — Release APK (Boutiques)"
-            NOTES="APK Release signé prêt pour Palm Store, AHA Games, Samsung Galaxy Store, Huawei AppGallery et Xiaomi GetApps."
+            NOTES="APK Release signé prêt pour Uptodown."
           else
             APK_FILE="AtelierDesMerveilles.apk"
             TITLE="Atelier des Merveilles — APK Test"

@@ -48,18 +48,9 @@ class AppStabilityTest {
     }
 
     @Test
-    fun `store priority list includes five official stores and excludes play store`() {
+    fun `store priority list includes uptodown and excludes play store`() {
         val pkgs = StoreDistributionHelper.priorityStores.map { it.packageName }
-        assertEquals(
-            listOf(
-                "com.transsnet.store",
-                "net.bat.store",
-                "com.sec.android.app.samsungapps",
-                "com.huawei.appmarket",
-                "com.xiaomi.mipicks"
-            ),
-            pkgs
-        )
+        assertEquals(listOf("com.uptodown"), pkgs)
         assertTrue("Play Store must be excluded", "com.android.vending" !in pkgs)
     }
 
