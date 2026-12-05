@@ -84,6 +84,11 @@ data class RewardedAdState(
     val purpose: RewardedAdPurpose = RewardedAdPurpose.EXTRA_LIFE
 )
 
+data class AdErrorDialogState(
+    val message: String,
+    val isOffline: Boolean
+)
+
 data class WheelUiState(
     val isDialogVisible: Boolean = false,
     val isSpinning: Boolean = false,
@@ -129,8 +134,8 @@ class AtelierViewModel(
 
     val shouldShowBannerAd: StateFlow<Boolean> = isDeviceOnline
 
-    private val _adErrorDialogMessage = MutableStateFlow<String?>(null)
-    val adErrorDialogMessage: StateFlow<String?> = _adErrorDialogMessage.asStateFlow()
+    private val _adErrorDialogState = MutableStateFlow<AdErrorDialogState?>(null)
+    val adErrorDialogState: StateFlow<AdErrorDialogState?> = _adErrorDialogState.asStateFlow()
 
     fun refreshConnectivity() {
         connectivityObserver.refresh()
@@ -143,7 +148,7 @@ class AtelierViewModel(
     }
 
     fun dismissAdErrorDialog() {
-        _adErrorDialogMessage.value = null
+        _adErrorDialogState.value = null
     }
 
     private val _nowMs = MutableStateFlow(System.currentTimeMillis())
@@ -611,10 +616,10 @@ class AtelierViewModel(
         _feedbackMessage.value = message
     }
 
-    fun onRealRewardedAdUnavailable(message: String) {
+    fun onRealRewardedAdUnavailable(message: String, isOffline: Boolean) {
         _rewardedAdState.value = RewardedAdState()
         connectivityObserver.refresh()
-        _adErrorDialogMessage.value = message
+        _adErrorDialogState.value = AdErrorDialogState(message = message, isOffline = isOffline)
     }
 
     fun cancelRewardedAd() {

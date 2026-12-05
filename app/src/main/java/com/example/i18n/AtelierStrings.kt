@@ -296,7 +296,8 @@ open class AtelierStrings {
     open val cloudOfflineNoticeText: String = "Offline • Progress & ranking visible (auto Cloud sync when online)"
     open val leaderboardWinRateShort: (String) -> String = { pct -> "Win: $pct" }
     open val visitorBadgeLabel: String = "Visitor"
-    open val adNoFillMsg: String = "Video ad is not ready yet. Please try again in a few seconds."
+    open val adNoFillTitle: String = "Ad Temporarily Unavailable"
+    open val adNoFillMsg: String = "No video ad is ready right now. Please try again in a few seconds."
 }
 
 fun stringsForLanguage(language: AppLanguage): AtelierStrings = when (language) {
@@ -602,7 +603,8 @@ private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
     override val cloudOfflineNoticeText = "Hors-ligne • Progression & classement visibles (synchro Cloud auto au retour d'Internet)"
     override val leaderboardWinRateShort: (String) -> String = { pct -> "Victoire : $pct" }
     override val visitorBadgeLabel = "Visiteur"
-    override val adNoFillMsg = "Aucune vidéo publicitaire disponible pour le moment. Réessayez dans quelques secondes."
+    override val adNoFillTitle = "Publicité momentanément indisponible"
+    override val adNoFillMsg = "Aucune annonce vidéo n'est disponible pour le moment. Réessayez dans quelques secondes."
 }
 
 private val SPANISH_STRINGS: AtelierStrings = object : AtelierStrings() {

@@ -864,9 +864,11 @@ fun AdUnavailableAlertDialog(
     title: String,
     message: String,
     okLabel: String,
+    isOffline: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val audio = LocalAtelierAudio.current
+    val accentTint = if (isOffline) RubyHeart else GoldBurnished
     AlertDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -876,13 +878,13 @@ fun AdUnavailableAlertDialog(
         icon = {
             Surface(
                 shape = CircleShape,
-                color = RubyHeart.copy(alpha = 0.16f),
+                color = accentTint.copy(alpha = 0.16f),
                 modifier = Modifier.size(56.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Filled.WifiOff,
+                    imageVector = if (isOffline) Icons.Filled.WifiOff else Icons.Filled.PlayCircle,
                     contentDescription = null,
-                    tint = RubyHeart,
+                    tint = accentTint,
                     modifier = Modifier.padding(14.dp)
                 )
             }

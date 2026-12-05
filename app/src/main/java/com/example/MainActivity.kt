@@ -405,7 +405,7 @@ private fun AtelierAppSession(
     val shouldShowBannerAd by viewModel.shouldShowBannerAd.collectAsStateWithLifecycle()
     val puzzleSession by viewModel.puzzleSession.collectAsStateWithLifecycle()
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
-    val adErrorDialogMessage by viewModel.adErrorDialogMessage.collectAsStateWithLifecycle()
+    val adErrorDialogState by viewModel.adErrorDialogState.collectAsStateWithLifecycle()
     val wheelState by viewModel.wheelState.collectAsStateWithLifecycle()
     val outOfLivesLevel by viewModel.outOfLivesPromptLevel.collectAsStateWithLifecycle()
     val showOutOfHintsPrompt by viewModel.outOfHintsPrompt.collectAsStateWithLifecycle()
@@ -479,7 +479,10 @@ private fun AtelierAppSession(
             val activity = context.findActivity()
             val hasNet = ExternalLinkOpener.hasInternetConnection(context) || viewModel.isCurrentlyOnlineNow()
             if (activity == null || !hasNet) {
-                viewModel.onRealRewardedAdUnavailable(strings.adUnavailableMsg)
+                viewModel.onRealRewardedAdUnavailable(
+                    message = strings.adUnavailableMsg,
+                    isOffline = !hasNet
+                )
             } else {
                 StartIoAdController.showRewardedAd(
                     activity = activity,
@@ -490,7 +493,8 @@ private fun AtelierAppSession(
                     onUnavailable = {
                         val stillOnline = ExternalLinkOpener.hasInternetConnection(context) || viewModel.isCurrentlyOnlineNow()
                         viewModel.onRealRewardedAdUnavailable(
-                            if (stillOnline) strings.adNoFillMsg else strings.adUnavailableMsg
+                            message = if (stillOnline) strings.adNoFillMsg else strings.adUnavailableMsg,
+                            isOffline = !stillOnline
                         )
                     }
                 )
@@ -943,12 +947,13 @@ private fun AtelierAppSession(
                 }
             )
 
-            val adErrMsg = adErrorDialogMessage
-            if (adErrMsg != null) {
+            val adErrState = adErrorDialogState
+            if (adErrState != null) {
                 AdUnavailableAlertDialog(
-                    title = strings.adErrorDialogTitle,
-                    message = adErrMsg,
+                    title = if (adErrState.isOffline) strings.adErrorDialogTitle else strings.adNoFillTitle,
+                    message = adErrState.message,
                     okLabel = strings.okReady,
+                    isOffline = adErrState.isOffline,
                     onDismiss = { viewModel.dismissAdErrorDialog() }
                 )
             }
@@ -961,7 +966,7 @@ private fun AtelierAppSession(
                     text = {
                         Text(
                             pendingUpdate.releaseNotes.ifBlank {
-                                "Une nouvelle version d'Atelier des Merveilles est prête sur Uptodown."
+                                "Une nouvelle version d'Atelier des Merveilles est prête."
                             }
                         )
                     },

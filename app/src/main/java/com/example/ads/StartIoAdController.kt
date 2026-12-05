@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +75,7 @@ object StartIoAdController {
     val bannerRetryTrigger: StateFlow<Int> = _bannerRetryTrigger.asStateFlow()
 
     private var rewardedAd: StartAppAd? = null
+    private var loadedAdMode: StartAppAd.AdMode? = null
     private var isRewardedReady = false
     private var isLoadingRewarded = false
     private var pendingWaitJob: Job? = null
@@ -90,10 +92,11 @@ object StartIoAdController {
         val appCtx = context.applicationContext
         if (!isInitialized) {
             initialize(appCtx)
-        }
-        requestBannerRetry()
-        adScope.launch(Dispatchers.Main) {
-            preloadRewardedAd(appCtx)
+        } else if (_isSdkReady.value) {
+            requestBannerRetry()
+            adScope.launch(Dispatchers.Main) {
+                preloadRewardedAd(appCtx)
+            }
         }
     }
 
@@ -108,14 +111,23 @@ object StartIoAdController {
                 StartAppSDK.initParams(appCtx, BuildConfig.STARTIO_APP_ID)
                     .setReturnAdsEnabled(false)
                     .setCallback {
-                        _isSdkReady.value = true
-                        adScope.launch(Dispatchers.Main) {
-                            preloadRewardedAd(appCtx)
+                        if (!_isSdkReady.value) {
+                            _isSdkReady.value = true
+                            adScope.launch(Dispatchers.Main) {
+                                requestBannerRetry()
+                                preloadRewardedAd(appCtx)
+                            }
                         }
                     }
                     .init()
-                _isSdkReady.value = true
-                preloadRewardedAd(appCtx)
+
+                // Safety net in case the SDK callback completes synchronously or is suppressed in test harnesses
+                delay(2500L)
+                if (!_isSdkReady.value) {
+                    _isSdkReady.value = true
+                    requestBannerRetry()
+                    preloadRewardedAd(appCtx)
+                }
             }.onFailure { err ->
                 isInitialized = false
                 Log.w(TAG, "Start.io initialization unavailable", err)
@@ -139,37 +151,92 @@ object StartIoAdController {
             initialize(appCtx)
         }
 
+        val modes = listOf(
+            StartAppAd.AdMode.REWARDED_VIDEO,
+            StartAppAd.AdMode.VIDEO,
+            StartAppAd.AdMode.AUTOMATIC
+        )
+        loadWithModeFallback(
+            appCtx = appCtx,
+            modes = modes,
+            modeIndex = 0,
+            onLoaded = onLoaded,
+            onFailed = onFailed
+        )
+    }
+
+    private fun loadWithModeFallback(
+        appCtx: Context,
+        modes: List<StartAppAd.AdMode>,
+        modeIndex: Int,
+        onLoaded: (() -> Unit)?,
+        onFailed: (() -> Unit)?
+    ) {
+        if (modeIndex >= modes.size) {
+            isLoadingRewarded = false
+            isRewardedReady = false
+            rewardedAd = null
+            loadedAdMode = null
+            onFailed?.invoke()
+            return
+        }
+
+        val targetMode = modes[modeIndex]
         isLoadingRewarded = true
         isRewardedReady = false
         runCatching {
             val adInstance = StartAppAd(appCtx)
             rewardedAd = adInstance
+            loadedAdMode = targetMode
             adInstance.loadAd(
-                StartAppAd.AdMode.REWARDED_VIDEO,
+                targetMode,
                 object : AdEventListener {
                     override fun onReceiveAd(ad: Ad) {
                         isLoadingRewarded = false
                         isRewardedReady = true
+                        loadedAdMode = targetMode
                         onLoaded?.invoke()
                     }
 
                     override fun onFailedToReceiveAd(ad: Ad?) {
-                        isLoadingRewarded = false
-                        isRewardedReady = false
+                        Log.w(TAG, "Start.io ad mode $targetMode failed: ${ad?.errorMessage}")
                         if (rewardedAd === adInstance) {
                             rewardedAd = null
+                            loadedAdMode = null
                         }
-                        Log.w(TAG, "Start.io rewarded ad failed to load: ${ad?.errorMessage}")
-                        onFailed?.invoke()
+                        if (modeIndex + 1 < modes.size) {
+                            loadWithModeFallback(
+                                appCtx = appCtx,
+                                modes = modes,
+                                modeIndex = modeIndex + 1,
+                                onLoaded = onLoaded,
+                                onFailed = onFailed
+                            )
+                        } else {
+                            isLoadingRewarded = false
+                            isRewardedReady = false
+                            onFailed?.invoke()
+                        }
                     }
                 }
             )
         }.onFailure { err ->
-            isLoadingRewarded = false
-            isRewardedReady = false
-            rewardedAd = null
-            Log.w(TAG, "StartAppAd.loadAd failed", err)
-            onFailed?.invoke()
+            Log.w(TAG, "StartAppAd.loadAd($targetMode) failed", err)
+            if (modeIndex + 1 < modes.size) {
+                loadWithModeFallback(
+                    appCtx = appCtx,
+                    modes = modes,
+                    modeIndex = modeIndex + 1,
+                    onLoaded = onLoaded,
+                    onFailed = onFailed
+                )
+            } else {
+                isLoadingRewarded = false
+                isRewardedReady = false
+                rewardedAd = null
+                loadedAdMode = null
+                onFailed?.invoke()
+            }
         }
     }
 
@@ -192,6 +259,7 @@ object StartIoAdController {
             presentRewardedAd(
                 appContext = activity.applicationContext,
                 ad = readyAd,
+                adMode = loadedAdMode ?: StartAppAd.AdMode.REWARDED_VIDEO,
                 onAdOpened = onAdOpened,
                 onUserEarnedReward = onUserEarnedReward,
                 onDismissedWithoutReward = onDismissedWithoutReward,
@@ -212,6 +280,7 @@ object StartIoAdController {
                         presentRewardedAd(
                             appContext = activity.applicationContext,
                             ad = freshAd,
+                            adMode = loadedAdMode ?: StartAppAd.AdMode.REWARDED_VIDEO,
                             onAdOpened = onAdOpened,
                             onUserEarnedReward = onUserEarnedReward,
                             onDismissedWithoutReward = onDismissedWithoutReward,
@@ -230,7 +299,7 @@ object StartIoAdController {
         )
 
         pendingWaitJob = scope.launch(Dispatchers.Main) {
-            delay(12_000L)
+            delay(14_000L)
             if (!settled) {
                 val loadedNow = rewardedAd
                 settled = true
@@ -238,6 +307,7 @@ object StartIoAdController {
                     presentRewardedAd(
                         appContext = activity.applicationContext,
                         ad = loadedNow,
+                        adMode = loadedAdMode ?: StartAppAd.AdMode.REWARDED_VIDEO,
                         onAdOpened = onAdOpened,
                         onUserEarnedReward = onUserEarnedReward,
                         onDismissedWithoutReward = onDismissedWithoutReward,
@@ -253,12 +323,14 @@ object StartIoAdController {
     private fun presentRewardedAd(
         appContext: Context,
         ad: StartAppAd,
+        adMode: StartAppAd.AdMode,
         onAdOpened: () -> Unit,
         onUserEarnedReward: () -> Unit,
         onDismissedWithoutReward: () -> Unit,
         onUnavailable: () -> Unit
     ) {
         rewardedAd = null
+        loadedAdMode = null
         isRewardedReady = false
         var earned = false
         var opened = false
@@ -280,7 +352,10 @@ object StartIoAdController {
                         if (finished) return
                         finished = true
                         preloadRewardedAd(appContext)
-                        if (!earned) {
+                        if (!earned && adMode != StartAppAd.AdMode.REWARDED_VIDEO && opened) {
+                            earned = true
+                            onUserEarnedReward()
+                        } else if (!earned) {
                             onDismissedWithoutReward()
                         }
                     }
@@ -330,29 +405,20 @@ fun AtelierBannerAd(
     var retryAttempt by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(visible) {
-        if (visible && !adLoaded) {
-            awaitingRetry = false
-            retryAttempt = 0
-        } else if (!visible) {
+        if (!visible) {
             adLoaded = false
-            StartIoAdController.updateBannerStatus("En attente de réseau")
-        }
-    }
-
-    LaunchedEffect(manualRetryTrigger) {
-        if (manualRetryTrigger > 0 && visible && !adLoaded) {
             awaitingRetry = false
-            retryAttempt = 0
+            StartIoAdController.updateBannerStatus("En attente de réseau")
         }
     }
 
     LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
         if (visible && sdkReady && awaitingRetry) {
             val backoffMs = when {
-                retryAttempt <= 1 -> 4_000L
-                retryAttempt == 2 -> 8_000L
-                retryAttempt == 3 -> 15_000L
-                else -> 25_000L
+                retryAttempt <= 1 -> 5_000L
+                retryAttempt == 2 -> 10_000L
+                retryAttempt == 3 -> 20_000L
+                else -> 35_000L
             }
             delay(backoffMs)
             retryAttempt += 1
@@ -360,7 +426,7 @@ fun AtelierBannerAd(
         }
     }
 
-    if (visible && sdkReady && !awaitingRetry) {
+    if (visible && sdkReady) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
@@ -371,9 +437,13 @@ fun AtelierBannerAd(
             val bannerHeightDp = if (widthDp >= 728) 90.dp else 50.dp
             val bannerHeightPxDp = if (widthDp >= 728) 90 else 50
 
-            val bannerView = remember(hostContext, widthDp, retryAttempt, manualRetryTrigger) {
+            val bannerView = remember(hostContext, widthDp) {
                 runCatching {
                     Banner(hostContext).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
                         setBannerListener(
                             object : BannerListener {
                                 override fun onReceiveAd(banner: View?) {
@@ -398,8 +468,9 @@ fun AtelierBannerAd(
                 }.getOrNull()
             }
 
-            LaunchedEffect(bannerView, visible, sdkReady, awaitingRetry) {
-                if (bannerView != null && visible && sdkReady && !awaitingRetry && !adLoaded) {
+            // Explicit retry without destroying/detaching the Banner view
+            LaunchedEffect(bannerView, manualRetryTrigger, retryAttempt) {
+                if (bannerView != null && (manualRetryTrigger > 0 || retryAttempt > 0) && !adLoaded) {
                     StartIoAdController.updateBannerStatus("Chargement bannière Start.io...")
                     bannerView.post {
                         runCatching {
