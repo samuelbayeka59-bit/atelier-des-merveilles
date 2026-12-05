@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.data.model.BuiltMonument
 import com.example.data.model.Direction
 import com.example.data.model.LeaderboardEntry
 import com.example.data.model.PuzzleCell
@@ -73,6 +74,50 @@ class PuzzleEngineTest {
         assertTrue(WorldCatalog.isBossLevel(100))
         assertTrue(WorldCatalog.isBossLevel(5_000))
         assertFalse(WorldCatalog.isBossLevel(49))
+    }
+
+    @Test
+    fun `monuments build in strict order and bonuses replace rather than stack`() {
+        val m1 = WorldCatalog.monuments[0]
+        val m2 = WorldCatalog.monuments[1]
+        val m3 = WorldCatalog.monuments[2]
+
+        // Order locking checks
+        val emptyBuilt = emptyMap<String, BuiltMonument>()
+        assertTrue(WorldCatalog.isMonumentUnlocked(m1, emptyBuilt))
+        assertFalse(WorldCatalog.isMonumentUnlocked(m2, emptyBuilt))
+        assertEquals(m1.id, WorldCatalog.nextBuildableMonument(emptyBuilt)?.id)
+        assertEquals(0L, WorldCatalog.calculateActiveMonumentBonus(emptyBuilt))
+
+        val m1Tier2 = mapOf(m1.id to BuiltMonument(id = m1.id, monumentId = m1.id, worldNumber = 1, tier = 2L))
+        assertFalse("Monument 2 must remain locked while Monument 1 is tier 2", WorldCatalog.isMonumentUnlocked(m2, m1Tier2))
+        assertEquals(40L, WorldCatalog.calculateActiveMonumentBonus(m1Tier2))
+
+        val m1Done = mapOf(m1.id to BuiltMonument(id = m1.id, monumentId = m1.id, worldNumber = 1, tier = 3L))
+        assertTrue("Monument 2 unlocks once Monument 1 hits tier 3", WorldCatalog.isMonumentUnlocked(m2, m1Done))
+        assertFalse("Monument 3 stays locked until Monument 2 finishes", WorldCatalog.isMonumentUnlocked(m3, m1Done))
+        assertEquals(60L, WorldCatalog.calculateActiveMonumentBonus(m1Done))
+
+        // Completing Monument 2 sets bonus to 90 (NOT 60 + 90)
+        val m1AndM2Done = m1Done + (m2.id to BuiltMonument(id = m2.id, monumentId = m2.id, worldNumber = 1, tier = 3L))
+        assertEquals(90L, WorldCatalog.calculateActiveMonumentBonus(m1AndM2Done))
+        assertEquals(m3.id, WorldCatalog.nextBuildableMonument(m1AndM2Done)?.id)
+
+        // All 310 monuments strictly increase tier-by-tier and stay far below 10,000 pts/level even when all completed
+        var prevMax = 0L
+        for (spec in WorldCatalog.monuments) {
+            val t1 = spec.bonusForTier(1)
+            val t2 = spec.bonusForTier(2)
+            val t3 = spec.bonusForTier(3)
+            assertTrue("${spec.id} tier 1 ($t1) must exceed previous monument max ($prevMax)", t1 > prevMax)
+            assertTrue("${spec.id} tiers must strictly increase ($t1 < $t2 < $t3)", t1 < t2 && t2 < t3)
+            prevMax = t3
+        }
+        val allBuilt = WorldCatalog.monuments.associate {
+            it.id to BuiltMonument(id = it.id, monumentId = it.id, worldNumber = it.worldNumber.toLong(), tier = 3L)
+        }
+        val endgameBonus = WorldCatalog.calculateActiveMonumentBonus(allBuilt)
+        assertTrue("Endgame bonus ($endgameBonus) must stay reasonable and < 10,000 pts/level", endgameBonus in 1000L until 10_000L)
     }
 
     @Test

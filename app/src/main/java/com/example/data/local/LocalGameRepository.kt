@@ -303,16 +303,24 @@ class LocalGameRepository(
         newTotalMonumentsCount: Int
     ): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: currentProfile
+        val currentList = _monuments.value.toMutableList()
+        val prevSpec = WorldCatalog.previousMonument(spec)
+        if (prevSpec != null) {
+            val prevTier = currentList.firstOrNull { it.monumentId == prevSpec.id }?.tier ?: 0L
+            if (prevTier < WorldCatalog.MAX_MONUMENT_TIER.toLong()) {
+                return@withLock Result.failure(
+                    IllegalStateException("Terminez d'abord « ${prevSpec.name} » au niveau maximal.")
+                )
+            }
+        }
         val currentTier = existingMonument?.tier?.toInt() ?: 0
-        if (currentTier >= 3) {
+        if (currentTier >= WorldCatalog.MAX_MONUMENT_TIER) {
             return@withLock Result.failure(IllegalStateException("Ce monument est déjà au niveau maximal."))
         }
         val cost = spec.costForNextTier(currentTier)
         if (base.points < cost) {
             return@withLock Result.failure(IllegalStateException("Points insuffisants pour construire ce monument."))
         }
-
-        val currentList = _monuments.value.toMutableList()
         val idx = currentList.indexOfFirst { it.monumentId == spec.id }
         val nextTier = (currentTier + 1).coerceIn(1, 3).toLong()
         val updatedMonument = if (existingMonument == null) {

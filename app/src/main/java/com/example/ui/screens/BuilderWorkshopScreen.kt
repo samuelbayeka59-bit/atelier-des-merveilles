@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -33,6 +35,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,8 +77,10 @@ fun BuilderWorkshopScreen(
     val langState = LocalAppLanguage.current
     val strings = LocalAtelierStrings.current
     val haptics = LocalHapticFeedback.current
-    val currentWorldDefault = WorldCatalog.worldForLevel(state.profile.highestUnlockedLevel.toInt()).number
-    var selectedWorldNum by rememberSaveable { mutableIntStateOf(currentWorldDefault) }
+    val activeNextMonument = WorldCatalog.nextBuildableMonument(state.builtMonuments)
+    val activeWorldDefault = activeNextMonument?.worldNumber
+        ?: WorldCatalog.worldForLevel(state.profile.highestUnlockedLevel.toInt()).number
+    var selectedWorldNum by rememberSaveable { mutableIntStateOf(activeWorldDefault) }
     val selectedWorld = WorldCatalog.worldForNumber(selectedWorldNum)
     val worldMonuments = WorldCatalog.monumentsForWorld(selectedWorldNum)
     val worldRowState = rememberLazyListState()
@@ -106,6 +111,56 @@ fun BuilderWorkshopScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = GoldBright.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, GoldBurnished.copy(alpha = 0.45f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("builder_active_bonus_banner")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = null,
+                                tint = GoldBurnished,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = strings.monumentBonusRuleHint(state.passiveBonusPerLevel),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (activeNextMonument != null && activeNextMonument.worldNumber != selectedWorldNum) {
+                            OutlinedButton(
+                                onClick = {
+                                    audio?.playClick()
+                                    selectedWorldNum = activeNextMonument.worldNumber
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("builder_jump_active_world_button")
+                            ) {
+                                Text(
+                                    text = strings.jumpToActiveSiteBtn(activeNextMonument.worldNumber),
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -204,13 +259,26 @@ fun BuilderWorkshopScreen(
             val built = state.builtMonuments[spec.id]
             val currentTier = built?.tier?.toInt() ?: 0
             val nextCost = spec.costForNextTier(currentTier)
-            val isMax = currentTier >= 3
-            val canAfford = !isMax && state.profile.points >= nextCost
+            val isMax = currentTier >= WorldCatalog.MAX_MONUMENT_TIER
+            val prevSpec = WorldCatalog.previousMonument(spec)
+            val prevTier = prevSpec?.let { state.builtMonuments[it.id]?.tier?.toInt() ?: 0 } ?: WorldCatalog.MAX_MONUMENT_TIER
+            val isUnlocked = WorldCatalog.isMonumentUnlocked(spec, state.builtMonuments)
+            val canAfford = isUnlocked && !isMax && state.profile.points >= nextCost
+            val tierOneBonus = spec.bonusForTier(1)
+            val activeSpecBonus = spec.bonusForTier(currentTier)
+            val maxSpecBonus = spec.bonusForTier(WorldCatalog.MAX_MONUMENT_TIER)
 
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isUnlocked) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    }
+                ),
+                border = if (isUnlocked && !isMax) BorderStroke(1.5.dp, GoldBurnished.copy(alpha = 0.65f)) else null,
                 shape = RoundedCornerShape(22.dp),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = if (isUnlocked) 3.dp else 1.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
@@ -228,19 +296,24 @@ fun BuilderWorkshopScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = when (currentTier) {
-                                    3 -> GoldBright.copy(alpha = 0.25f)
-                                    1, 2 -> EmeraldBuilt.copy(alpha = 0.14f)
+                                color = when {
+                                    currentTier >= 3 -> GoldBright.copy(alpha = 0.25f)
+                                    currentTier in 1..2 -> EmeraldBuilt.copy(alpha = 0.14f)
+                                    !isUnlocked -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
                                     else -> MaterialTheme.colorScheme.surfaceVariant
                                 },
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (isMax) Icons.Filled.CheckCircle else Icons.Filled.AccountBalance,
+                                    imageVector = when {
+                                        isMax -> Icons.Filled.CheckCircle
+                                        !isUnlocked -> Icons.Filled.Lock
+                                        else -> Icons.Filled.AccountBalance
+                                    },
                                     contentDescription = null,
-                                    tint = when (currentTier) {
-                                        3 -> GoldBurnished
-                                        1, 2 -> EmeraldBuilt
+                                    tint = when {
+                                        currentTier >= 3 -> GoldBurnished
+                                        currentTier in 1..2 -> EmeraldBuilt
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     modifier = Modifier.padding(12.dp)
@@ -290,14 +363,47 @@ fun BuilderWorkshopScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (currentTier > 0) {
-                                strings.activePassiveBonus(spec.passiveBonusPerLevel * currentTier)
-                            } else {
-                                strings.buildPassiveBonus(spec.passiveBonusPerLevel)
+                            text = when {
+                                isMax -> strings.activePassiveBonus(maxSpecBonus)
+                                currentTier > 0 -> strings.monumentTierMaxBonus(activeSpecBonus, maxSpecBonus)
+                                else -> strings.monumentTierMaxBonus(tierOneBonus, maxSpecBonus)
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+
+                    if (!isUnlocked && prevSpec != null) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("monument_locked_badge_${spec.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.monumentLockedPrevRequired(
+                                        prevSpec.name,
+                                        prevSpec.worldNumber,
+                                        prevTier
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(14.dp))
@@ -339,13 +445,17 @@ fun BuilderWorkshopScreen(
                                 .height(50.dp)
                                 .testTag("build_button_${spec.id}")
                         ) {
-                            Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                imageVector = if (isUnlocked) Icons.Filled.Build else Icons.Filled.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (currentTier == 0) {
-                                    strings.buildBtn(nextCost)
-                                } else {
-                                    strings.upgradeBtn(currentTier + 1, nextCost)
+                                text = when {
+                                    !isUnlocked -> strings.monumentLockedBtn
+                                    currentTier == 0 -> strings.buildBtn(nextCost)
+                                    else -> strings.upgradeBtn(currentTier + 1, nextCost)
                                 },
                                 style = MaterialTheme.typography.labelLarge
                             )

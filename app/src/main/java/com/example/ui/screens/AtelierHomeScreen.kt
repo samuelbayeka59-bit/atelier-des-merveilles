@@ -95,10 +95,7 @@ fun AtelierHomeScreen(
     val wheelFreeAvailable = profile.canSpinWheelFree(todayDay)
     val wheelAdsRemaining = (UserProfile.MAX_WHEEL_ADS_PER_DAY - profile.wheelAdsUsedToday(todayDay)).coerceAtLeast(0)
 
-    val nextMonument = WorldCatalog.monuments.firstOrNull { spec ->
-        val tier = state.builtMonuments[spec.id]?.tier?.toInt() ?: 0
-        tier < 3
-    }
+    val nextMonument = WorldCatalog.nextBuildableMonument(state.builtMonuments)
     val nextMonumentTier = nextMonument?.let { state.builtMonuments[it.id]?.tier?.toInt() ?: 0 } ?: 0
     val nextMonumentCost = nextMonument?.costForNextTier(nextMonumentTier) ?: 0L
 
@@ -404,7 +401,10 @@ fun AtelierHomeScreen(
 
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "+${nextMonument.passiveBonusPerLevel} ${strings.ptsUnit}",
+                            text = strings.monumentTierMaxBonus(
+                                nextMonument.bonusForTier(nextMonumentTier + 1),
+                                nextMonument.bonusForTier(WorldCatalog.MAX_MONUMENT_TIER)
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

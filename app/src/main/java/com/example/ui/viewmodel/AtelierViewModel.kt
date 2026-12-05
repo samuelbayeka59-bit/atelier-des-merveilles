@@ -105,10 +105,7 @@ data class AtelierDashboardState(
     val nowMs: Long = System.currentTimeMillis()
 ) {
     val passiveBonusPerLevel: Long
-        get() = builtMonuments.values.sumOf { built ->
-            val spec = WorldCatalog.monumentById(built.monumentId)
-            (spec?.passiveBonusPerLevel ?: 0L) * built.tier
-        }
+        get() = WorldCatalog.calculateActiveMonumentBonus(builtMonuments)
 }
 
 class AtelierViewModel(
@@ -684,9 +681,18 @@ class AtelierViewModel(
 
     fun buildOrUpgradeMonument(spec: MonumentSpec) {
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val prevSpec = WorldCatalog.previousMonument(spec)
+        if (prevSpec != null) {
+            val prevTier = currentDash.builtMonuments[prevSpec.id]?.tier?.toInt() ?: 0
+            if (prevTier < WorldCatalog.MAX_MONUMENT_TIER) {
+                _feedbackMessage.value =
+                    "Terminez d'abord « ${prevSpec.name} » (Monde ${prevSpec.worldNumber}, palier $prevTier/3) pour débloquer ce monument."
+                return
+            }
+        }
         val existing = currentDash.builtMonuments[spec.id]
         val currentTier = existing?.tier?.toInt() ?: 0
-        if (currentTier >= 3) {
+        if (currentTier >= WorldCatalog.MAX_MONUMENT_TIER) {
             _feedbackMessage.value = "${spec.name} rayonne déjà au niveau maximal !"
             return
         }
@@ -709,7 +715,8 @@ class AtelierViewModel(
                 newTotalMonumentsCount = nextBuiltCount
             ).onSuccess {
                 val action = if (existing == null) "construit" else "amélioré"
-                _feedbackMessage.value = "${spec.name} $action ! (+${spec.passiveBonusPerLevel} pts/niveau)"
+                val newBonus = spec.bonusForTier(currentTier + 1)
+                _feedbackMessage.value = "${spec.name} $action ! Bonus actif : +$newBonus pts/niveau"
             }.onFailure {
                 _feedbackMessage.value = it.localizedMessage ?: "Impossible de construire ce monument."
             }

@@ -25,13 +25,23 @@ data class MonumentSpec(
     val tier1Cost: Long,
     val tier2Cost: Long,
     val tier3Cost: Long,
-    val passiveBonusPerLevel: Long
+    val passiveBonusPerLevel: Long,
+    val prevTierMaxBonus: Long = 0L
 ) {
     fun costForNextTier(currentTier: Int): Long = when (currentTier) {
         0 -> tier1Cost
         1 -> tier2Cost
         2 -> tier3Cost
         else -> 0L
+    }
+
+    fun bonusForTier(tier: Int): Long = when {
+        tier <= 0 -> 0L
+        tier >= 3 -> passiveBonusPerLevel
+        else -> {
+            val delta = (passiveBonusPerLevel - prevTierMaxBonus).coerceAtLeast(3L)
+            prevTierMaxBonus + (delta * tier) / 3L
+        }
     }
 
     fun tierLabel(tier: Int): String = when (tier) {
@@ -93,6 +103,7 @@ object WorldCatalog {
     const val LEVELS_PER_WORLD = 50
     const val TOTAL_LEVELS = TOTAL_WORLDS * LEVELS_PER_WORLD // 5 000
     const val TOTAL_MAX_STARS = TOTAL_LEVELS * 3 // 15 000
+    const val MAX_MONUMENT_TIER = 3
 
     val worlds: List<WorldInfo> = buildAllWorlds()
 
@@ -100,6 +111,10 @@ object WorldCatalog {
 
     private val monumentsByWorld: Map<Int, List<MonumentSpec>> = monuments.groupBy { it.worldNumber }
     private val monumentLookup: Map<String, MonumentSpec> = monuments.associateBy { it.id }
+    private val previousMonumentById: Map<String, MonumentSpec?> =
+        monuments.indices.associate { idx ->
+            monuments[idx].id to monuments.getOrNull(idx - 1)
+        }
 
     val wheelSegments: List<WheelRewardSpec> = listOf(
         WheelRewardSpec(0, "+50 Points d'Atelier", "+50 pts", weight = 30, addPoints = 50L, colorHex = 0xFF1F385C),
@@ -170,6 +185,26 @@ object WorldCatalog {
         monumentsByWorld[worldNumber.coerceIn(1, TOTAL_WORLDS)].orEmpty()
 
     fun monumentById(id: String): MonumentSpec? = monumentLookup[id]
+
+    fun previousMonument(spec: MonumentSpec): MonumentSpec? = previousMonumentById[spec.id]
+
+    fun isMonumentUnlocked(spec: MonumentSpec, builtMonuments: Map<String, BuiltMonument>): Boolean {
+        val prev = previousMonument(spec) ?: return true
+        return (builtMonuments[prev.id]?.tier ?: 0L) >= MAX_MONUMENT_TIER.toLong()
+    }
+
+    fun nextBuildableMonument(builtMonuments: Map<String, BuiltMonument>): MonumentSpec? =
+        monuments.firstOrNull { (builtMonuments[it.id]?.tier ?: 0L) < MAX_MONUMENT_TIER.toLong() }
+
+    /**
+     * Non-stacking active monument bonus: equals the highest tier bonus earned
+     * across built monuments (never summed across monuments).
+     */
+    fun calculateActiveMonumentBonus(builtMonuments: Map<String, BuiltMonument>): Long =
+        builtMonuments.values.maxOfOrNull { built ->
+            val spec = monumentById(built.monumentId) ?: return@maxOfOrNull 0L
+            spec.bonusForTier(built.tier.toInt())
+        } ?: 0L
 
     fun levelTitle(levelNumber: Int): String {
         val world = worldForLevel(levelNumber)
@@ -417,6 +452,22 @@ object WorldCatalog {
                 )
             }
         }
-        return firstFiveWorlds + generated
+        val rawAll = firstFiveWorlds + generated
+        var runningPrevMax = 0L
+        return rawAll.mapIndexed { seqIdx, spec ->
+            val stepBonus = when {
+                seqIdx == 0 -> 60L
+                seqIdx < 5 -> 30L
+                seqIdx < 25 -> 20L
+                else -> 10L
+            }
+            val newMaxBonus = runningPrevMax + stepBonus
+            val normalized = spec.copy(
+                passiveBonusPerLevel = newMaxBonus,
+                prevTierMaxBonus = runningPrevMax
+            )
+            runningPrevMax = newMaxBonus
+            normalized
+        }
     }
 }

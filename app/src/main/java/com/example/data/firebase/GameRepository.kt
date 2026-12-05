@@ -863,20 +863,42 @@ class GameRepository(
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
         val currentTier = existingMonument?.tier?.toInt() ?: 0
-        if (currentTier >= 3) {
+        if (currentTier >= WorldCatalog.MAX_MONUMENT_TIER) {
             return Result.failure(IllegalStateException("Ce monument est déjà au niveau maximal."))
+        }
+        val prevSpec = WorldCatalog.previousMonument(spec)
+        if (prevSpec != null) {
+            val cachedPrevTier = localMirror(uid)?.getCachedMonumentsSnapshot()
+                ?.firstOrNull { it.monumentId == prevSpec.id }?.tier ?: 0L
+            val prevTier = if (cachedPrevTier >= WorldCatalog.MAX_MONUMENT_TIER.toLong()) {
+                cachedPrevTier
+            } else {
+                val prevDoc = getDocOfflineSafe(
+                    db.collection("users").document(uid)
+                        .collection("built_monuments").document(prevSpec.id)
+                )
+                prevDoc?.getLong("tier") ?: cachedPrevTier
+            }
+            if (prevTier < WorldCatalog.MAX_MONUMENT_TIER.toLong()) {
+                return Result.failure(
+                    IllegalStateException("Terminez d'abord « ${prevSpec.name} » au niveau maximal.")
+                )
+            }
         }
         val cost = spec.costForNextTier(currentTier)
         if (currentProfile.points < cost) {
             return Result.failure(IllegalStateException("Points insuffisants pour construire ce monument."))
         }
 
-        localMirror(uid)?.buildOrUpgradeMonument(
+        val mirrorResult = localMirror(uid)?.buildOrUpgradeMonument(
             spec = spec,
             existingMonument = existingMonument,
             currentProfile = currentProfile,
             newTotalMonumentsCount = newTotalMonumentsCount
         )
+        if (mirrorResult != null && mirrorResult.isFailure) {
+            return mirrorResult
+        }
 
         val monumentRef = db.collection("users").document(uid)
             .collection("built_monuments").document(spec.id)
