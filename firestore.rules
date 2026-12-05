@@ -120,6 +120,8 @@ service cloud.firestore {
              data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 5000 &&
              data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 5000 &&
              data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 15000 &&
+             (!('gamesWonCount' in data) || (data.gamesWonCount is int && data.gamesWonCount >= 0 && data.gamesWonCount <= 100000000)) &&
+             (!('gamesLostCount' in data) || (data.gamesLostCount is int && data.gamesLostCount >= 0 && data.gamesLostCount <= 100000000)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -284,6 +286,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'userId', 'displayName', 'totalPointsEarned',
                          'highestUnlockedLevel', 'levelsCompletedCount', 'totalStars',
+                         'gamesWonCount', 'gamesLostCount',
                          'createdAt', 'updatedAt'
                        ]) &&
                        isValidLeaderboardEntry(incoming(), userId);
@@ -295,7 +298,8 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'displayName', 'totalPointsEarned', 'highestUnlockedLevel',
-                         'levelsCompletedCount', 'totalStars', 'updatedAt'
+                         'levelsCompletedCount', 'totalStars',
+                         'gamesWonCount', 'gamesLostCount', 'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(userId);

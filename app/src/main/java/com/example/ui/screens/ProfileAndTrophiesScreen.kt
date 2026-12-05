@@ -63,6 +63,7 @@ import com.example.i18n.LocalAtelierStrings
 import com.example.nexus.NexusAccountSummary
 import com.example.ui.components.MatchStatsCard
 import com.example.ui.components.PseudoRegistrationDialog
+import com.example.ui.components.formatWinPercentage
 import com.example.ui.theme.AmberStar
 import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
@@ -648,6 +649,13 @@ private fun LeaderboardRowCard(
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
+            val played = row.gamesWonCount + row.gamesLostCount
+            val winPctText = formatWinPercentage(row.winRatePercent, played)
+            val winPctColor = when {
+                played <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                row.winRatePercent >= 50.0 -> EmeraldBuilt
+                else -> GoldBurnished
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (row.isCurrentUser) "${row.displayName} ${strings.youTag}" else row.displayName,
@@ -658,6 +666,13 @@ private fun LeaderboardRowCard(
                     text = strings.levelOf5000Short(row.highestLevel),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = strings.leaderboardWinRateShort(winPctText),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = winPctColor,
+                    modifier = Modifier.testTag("leaderboard_row_win_rate_${row.rank}")
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

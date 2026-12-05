@@ -41,7 +41,9 @@ class RealLeaderboardStore(context: Context) {
                 totalPointsEarned = profile.totalPointsEarned.coerceAtLeast(0L),
                 highestUnlockedLevel = profile.highestUnlockedLevel.coerceAtLeast(1L),
                 levelsCompletedCount = profile.levelsCompletedCount.coerceAtLeast(0L),
-                totalStars = profile.totalStars.coerceAtLeast(0L)
+                totalStars = profile.totalStars.coerceAtLeast(0L),
+                gamesWonCount = profile.gamesWonCount.coerceAtLeast(0L),
+                gamesLostCount = profile.gamesLostCount.coerceAtLeast(0L)
             )
         )
     }
@@ -82,8 +84,15 @@ class RealLeaderboardStore(context: Context) {
             val map = loadEntriesInternal().associateBy { it.userId }.toMutableMap()
             valid.forEach { incoming ->
                 val existing = map[incoming.userId]
-                if (existing == null || incoming.totalPointsEarned >= existing.totalPointsEarned) {
-                    map[incoming.userId] = incoming.copy(id = incoming.userId)
+                if (existing == null ||
+                    incoming.totalPointsEarned >= existing.totalPointsEarned ||
+                    incoming.gamesPlayedCount > existing.gamesPlayedCount
+                ) {
+                    map[incoming.userId] = incoming.copy(
+                        id = incoming.userId,
+                        gamesWonCount = maxOf(incoming.gamesWonCount, existing?.gamesWonCount ?: 0L),
+                        gamesLostCount = maxOf(incoming.gamesLostCount, existing?.gamesLostCount ?: 0L)
+                    )
                 }
             }
             val sorted = sortEntries(map.values.toList())
@@ -117,7 +126,9 @@ class RealLeaderboardStore(context: Context) {
                                 totalPointsEarned = obj.optLong("totalPointsEarned", 0L).coerceAtLeast(0L),
                                 highestUnlockedLevel = obj.optLong("highestUnlockedLevel", 1L).coerceAtLeast(1L),
                                 levelsCompletedCount = obj.optLong("levelsCompletedCount", 0L).coerceAtLeast(0L),
-                                totalStars = obj.optLong("totalStars", 0L).coerceAtLeast(0L)
+                                totalStars = obj.optLong("totalStars", 0L).coerceAtLeast(0L),
+                                gamesWonCount = obj.optLong("gamesWonCount", 0L).coerceAtLeast(0L),
+                                gamesLostCount = obj.optLong("gamesLostCount", 0L).coerceAtLeast(0L)
                             )
                         )
                     }
@@ -136,6 +147,8 @@ class RealLeaderboardStore(context: Context) {
                 put("highestUnlockedLevel", item.highestUnlockedLevel)
                 put("levelsCompletedCount", item.levelsCompletedCount)
                 put("totalStars", item.totalStars)
+                put("gamesWonCount", item.gamesWonCount)
+                put("gamesLostCount", item.gamesLostCount)
             })
         }
         prefs.edit().putString(KEY_ENTRIES_JSON, arr.toString()).apply()

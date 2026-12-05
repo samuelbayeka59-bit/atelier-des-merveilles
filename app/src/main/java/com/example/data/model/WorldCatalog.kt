@@ -74,7 +74,10 @@ data class LeaderboardDisplayRow(
     val displayName: String,
     val totalPointsEarned: Long,
     val highestLevel: Int,
-    val isCurrentUser: Boolean
+    val isCurrentUser: Boolean,
+    val gamesWonCount: Long = 0L,
+    val gamesLostCount: Long = 0L,
+    val winRatePercent: Double = 0.0
 )
 
 data class LeaderboardSnapshot(
@@ -201,7 +204,9 @@ object WorldCatalog {
             totalPointsEarned = profile.totalPointsEarned,
             highestUnlockedLevel = profile.highestUnlockedLevel,
             levelsCompletedCount = profile.levelsCompletedCount,
-            totalStars = profile.totalStars
+            totalStars = profile.totalStars,
+            gamesWonCount = profile.gamesWonCount,
+            gamesLostCount = profile.gamesLostCount
         )
 
         val realOthers = cloudEntries
@@ -229,7 +234,10 @@ object WorldCatalog {
                     displayName = item.displayName,
                     totalPointsEarned = item.totalPointsEarned,
                     highestLevel = item.highestUnlockedLevel.toInt(),
-                    isCurrentUser = !isVisitor && item.userId == selfEntry.userId
+                    isCurrentUser = !isVisitor && item.userId == selfEntry.userId,
+                    gamesWonCount = item.gamesWonCount,
+                    gamesLostCount = item.gamesLostCount,
+                    winRatePercent = item.winRatePercent
                 )
             }
         val userRow = if (isVisitor) {
@@ -239,7 +247,10 @@ object WorldCatalog {
                 displayName = selfEntry.displayName,
                 totalPointsEarned = selfEntry.totalPointsEarned,
                 highestLevel = selfEntry.highestUnlockedLevel.toInt(),
-                isCurrentUser = false
+                isCurrentUser = false,
+                gamesWonCount = profile.gamesWonCount,
+                gamesLostCount = profile.gamesLostCount,
+                winRatePercent = profile.winRatePercent
             )
         } else {
             ranked.first { it.isCurrentUser }

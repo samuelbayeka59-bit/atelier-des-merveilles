@@ -157,7 +157,11 @@ fun AtelierHomeScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "#${state.leaderboard.currentUserRow.rank}",
+                                text = if (state.leaderboard.currentUserRow.rank > 0) {
+                                    "#${state.leaderboard.currentUserRow.rank}"
+                                } else {
+                                    strings.visitorBadgeLabel
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )

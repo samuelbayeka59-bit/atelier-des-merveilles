@@ -184,6 +184,7 @@ class LocalGameRepository(
             val updated = base.copy(gamesLostCount = nextLost)
             saveProfile(updated)
             _profile.value = updated
+            syncLeaderboardIfEligible(updated)
             return@withLock Result.success(Unit)
         }
         val effective = base.effectiveLives(nowMs)
@@ -204,7 +205,31 @@ class LocalGameRepository(
         )
         saveProfile(updated)
         _profile.value = updated
+        syncLeaderboardIfEligible(updated)
         Result.success(Unit)
+    }
+
+    fun getCachedProfileSnapshot(): UserProfile? = _profile.value
+
+    fun getCachedLevelsSnapshot(): List<LevelProgress> = _levels.value
+
+    fun getCachedMonumentsSnapshot(): List<BuiltMonument> = _monuments.value
+
+    suspend fun mirrorCloudProfile(profile: UserProfile) = mutex.withLock {
+        val normalized = profile.copy(id = accountId, userId = accountId)
+        saveProfile(normalized)
+        _profile.value = normalized
+        syncLeaderboardIfEligible(normalized)
+    }
+
+    suspend fun mirrorCloudLevels(levels: List<LevelProgress>) = mutex.withLock {
+        saveLevels(levels)
+        _levels.value = levels
+    }
+
+    suspend fun mirrorCloudMonuments(monuments: List<BuiltMonument>) = mutex.withLock {
+        saveMonuments(monuments)
+        _monuments.value = monuments
     }
 
     override suspend fun grantRewardedAdLife(currentProfile: UserProfile, nowMs: Long): Result<Unit> = mutex.withLock {

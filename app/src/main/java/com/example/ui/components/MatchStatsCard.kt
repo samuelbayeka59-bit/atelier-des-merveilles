@@ -43,17 +43,19 @@ import com.example.ui.theme.SapphireDeep
 import java.util.Locale
 import kotlin.math.abs
 
-fun formatWinPercentage(profile: UserProfile): String {
-    val played = profile.gamesPlayedCount
-    if (played <= 0L) return "0 %"
-    val pct = profile.winRatePercent
-    val rounded = pct.toInt().toDouble()
-    return if (abs(pct - rounded) < 0.05) {
-        "${pct.toInt()} %"
+fun formatWinPercentage(winRatePercent: Double, gamesPlayed: Long): String {
+    if (gamesPlayed <= 0L) return "0 %"
+    val clamped = winRatePercent.coerceIn(0.0, 100.0)
+    val rounded = clamped.toInt().toDouble()
+    return if (abs(clamped - rounded) < 0.05) {
+        "${clamped.toInt()} %"
     } else {
-        String.format(Locale.getDefault(), "%.1f %%", pct)
+        String.format(Locale.getDefault(), "%.1f %%", clamped)
     }
 }
+
+fun formatWinPercentage(profile: UserProfile): String =
+    formatWinPercentage(profile.winRatePercent, profile.gamesPlayedCount)
 
 @Composable
 fun MatchStatsCard(

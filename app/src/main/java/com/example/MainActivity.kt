@@ -108,6 +108,7 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.AdMobBannerBar
 import com.example.ui.components.AdUnavailableAlertDialog
 import com.example.ui.components.AtelierTopHudBar
+import com.example.ui.components.CloudSaveReminderBanner
 import com.example.ui.components.ChristmasSnowAndGlitterOverlay
 import com.example.ui.components.ChristmasStringLightsBar
 import com.example.ui.components.FortuneWheelDialog
@@ -486,7 +487,12 @@ private fun AtelierAppSession(
                     onAdOpened = { viewModel.onRealRewardedAdStarted() },
                     onUserEarnedReward = { viewModel.onRealRewardedAdEarned() },
                     onDismissedWithoutReward = { viewModel.onRealRewardedAdDismissedWithoutReward(strings.adClosedEarlyMsg) },
-                    onUnavailable = { viewModel.onRealRewardedAdUnavailable(strings.adUnavailableMsg) }
+                    onUnavailable = {
+                        val stillOnline = ExternalLinkOpener.hasInternetConnection(context) || viewModel.isCurrentlyOnlineNow()
+                        viewModel.onRealRewardedAdUnavailable(
+                            if (stillOnline) strings.adNoFillMsg else strings.adUnavailableMsg
+                        )
+                    }
                 )
             }
         }
@@ -610,6 +616,11 @@ private fun AtelierAppSession(
                                     )
                                 },
                                 modifier = Modifier.statusBarsPadding()
+                            )
+                            CloudSaveReminderBanner(
+                                isCloudMode = isCloudMode,
+                                isOnline = isOnline,
+                                onConnectClick = onOpenAuthScreen
                             )
                             ChristmasStringLightsBar(
                                 visible = !safeMode && audioSettings.christmasModeEnabled && puzzleSession == null

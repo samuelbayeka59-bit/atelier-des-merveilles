@@ -15,29 +15,72 @@ import com.example.data.model.WorldCatalog
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
+import com.example.data.local.LocalGameRepository
+import com.example.data.local.RealLeaderboardStore
+import com.example.util.ExternalLinkOpener
+import com.google.android.gms.tasks.Task
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 class GameRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val appContext: Context? = null,
+    private val realLeaderboardStore: RealLeaderboardStore? = appContext?.let { RealLeaderboardStore(it) }
 ) : AtelierDataSource {
+    private val mirrors = ConcurrentHashMap<String, LocalGameRepository>()
+
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        auth = Firebase.auth,
+        appContext = context.applicationContext,
+        realLeaderboardStore = RealLeaderboardStore(context.applicationContext)
     )
+
+    private fun localMirror(uid: String): LocalGameRepository? {
+        val ctx = appContext ?: return null
+        val store = realLeaderboardStore ?: RealLeaderboardStore(ctx)
+        return mirrors.getOrPut(uid) {
+            LocalGameRepository(ctx, accountId = uid, realLeaderboardStore = store)
+        }
+    }
+
+    private fun isOnlineNow(): Boolean =
+        appContext?.let { ExternalLinkOpener.hasInternetConnection(it) } ?: true
+
+    private suspend fun <T> awaitCloudWrite(task: Task<T>) {
+        if (!isOnlineNow()) return
+        withTimeoutOrNull(3000L) {
+            runCatching { task.await() }
+        }
+    }
+
+    private suspend fun getDocOfflineSafe(docRef: DocumentReference): DocumentSnapshot? {
+        if (isOnlineNow()) {
+            val live = withTimeoutOrNull(3000L) {
+                runCatching { docRef.get().await() }.getOrNull()
+            }
+            if (live != null) return live
+        }
+        return runCatching { docRef.get(Source.CACHE).await() }.getOrNull()
+    }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -47,19 +90,23 @@ class GameRepository(
     private fun currentUserEmail(): String =
         auth.currentUser?.email.orEmpty().trim().take(160)
 
-    override fun observeProfile(): Flow<UserProfile?> = flow {
+    override fun observeProfile(): Flow<UserProfile?> = callbackFlow {
         val uid = requireUserId()
         val path = "users/$uid"
-        emitAll(
+        val mirror = localMirror(uid)
+        mirror?.getCachedProfileSnapshot()?.let { trySend(it) }
+
+        val localJob = mirror?.let { m ->
+            launch {
+                m.observeProfile().collect { cached ->
+                    if (cached != null) trySend(cached)
+                }
+            }
+        }
+
+        val remoteJob = launch {
             db.collection("users").document(uid)
                 .snapshots()
-                .map { snapshot ->
-                    if (snapshot.exists()) {
-                        snapshot.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    } else {
-                        null
-                    }
-                }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -69,20 +116,61 @@ class GameRepository(
                     if (exceptionToLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.GET, path)
                     }
-                    throw error
+                    val fallback = mirror?.getCachedProfileSnapshot() ?: run {
+                        mirror?.ensureProfileExists(auth.currentUser?.displayName)
+                        mirror?.getCachedProfileSnapshot() ?: UserProfile(
+                            id = uid,
+                            userId = uid,
+                            displayName = auth.currentUser?.displayName?.takeIf { it.isNotBlank() } ?: "Architecte"
+                        )
+                    }
+                    trySend(fallback)
                 }
-        )
+                .collect { snapshot ->
+                    if (snapshot.exists()) {
+                        val remote = snapshot.toObject(
+                            UserProfile::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        )
+                        if (remote != null) {
+                            val local = mirror?.getCachedProfileSnapshot()
+                            val shouldMirror = local == null ||
+                                !snapshot.metadata.isFromCache ||
+                                remote.totalPointsEarned >= local.totalPointsEarned
+                            if (shouldMirror) {
+                                mirror?.mirrorCloudProfile(remote)
+                                trySend(remote)
+                            }
+                        }
+                    } else if (mirror?.getCachedProfileSnapshot() == null) {
+                        trySend(null)
+                    }
+                }
+        }
+
+        awaitClose {
+            localJob?.cancel()
+            remoteJob.cancel()
+        }
     }
 
-    override fun observeLevelProgress(): Flow<List<LevelProgress>> = flow {
+    override fun observeLevelProgress(): Flow<List<LevelProgress>> = callbackFlow {
         val uid = requireUserId()
         val path = "users/$uid/level_progress"
-        emitAll(
+        val mirror = localMirror(uid)
+        trySend(mirror?.getCachedLevelsSnapshot().orEmpty())
+
+        val localJob = mirror?.let { m ->
+            launch {
+                m.observeLevelProgress().collect { cached ->
+                    trySend(cached)
+                }
+            }
+        }
+
+        val remoteJob = launch {
             db.collection("users").document(uid).collection("level_progress")
                 .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjects(LevelProgress::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -92,20 +180,44 @@ class GameRepository(
                     if (exceptionToLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
-                    throw error
+                    trySend(mirror?.getCachedLevelsSnapshot().orEmpty())
                 }
-        )
+                .collect { snapshot ->
+                    val list = snapshot.toObjects(
+                        LevelProgress::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    val local = mirror?.getCachedLevelsSnapshot().orEmpty()
+                    if (list.isNotEmpty() || !snapshot.metadata.isFromCache || local.isEmpty()) {
+                        mirror?.mirrorCloudLevels(list)
+                        trySend(list)
+                    }
+                }
+        }
+
+        awaitClose {
+            localJob?.cancel()
+            remoteJob.cancel()
+        }
     }
 
-    override fun observeBuiltMonuments(): Flow<List<BuiltMonument>> = flow {
+    override fun observeBuiltMonuments(): Flow<List<BuiltMonument>> = callbackFlow {
         val uid = requireUserId()
         val path = "users/$uid/built_monuments"
-        emitAll(
+        val mirror = localMirror(uid)
+        trySend(mirror?.getCachedMonumentsSnapshot().orEmpty())
+
+        val localJob = mirror?.let { m ->
+            launch {
+                m.observeBuiltMonuments().collect { cached ->
+                    trySend(cached)
+                }
+            }
+        }
+
+        val remoteJob = launch {
             db.collection("users").document(uid).collection("built_monuments")
                 .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjects(BuiltMonument::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
                 .catch { error ->
                     val firestoreError = generateSequence(error) { it.cause }
                         .filterIsInstance<FirebaseFirestoreException>()
@@ -115,26 +227,67 @@ class GameRepository(
                     if (exceptionToLog != null && auth.currentUser?.uid == uid) {
                         handleFirestoreError(exceptionToLog, OperationType.LIST, path)
                     }
-                    throw error
+                    trySend(mirror?.getCachedMonumentsSnapshot().orEmpty())
                 }
-        )
+                .collect { snapshot ->
+                    val list = snapshot.toObjects(
+                        BuiltMonument::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    val local = mirror?.getCachedMonumentsSnapshot().orEmpty()
+                    if (list.isNotEmpty() || !snapshot.metadata.isFromCache || local.isEmpty()) {
+                        mirror?.mirrorCloudMonuments(list)
+                        trySend(list)
+                    }
+                }
+        }
+
+        awaitClose {
+            localJob?.cancel()
+            remoteJob.cancel()
+        }
     }
 
-    override fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = flow {
+    override fun observeLeaderboard(): Flow<List<LeaderboardEntry>> = callbackFlow {
         requireUserId()
-        emitAll(
+        val store = realLeaderboardStore
+        store?.entries?.value?.let { trySend(it) }
+
+        val localJob = store?.let { s ->
+            launch {
+                s.entries.collect { cached ->
+                    trySend(cached)
+                }
+            }
+        }
+
+        val remoteJob = launch {
             db.collection("leaderboard")
                 .orderBy("totalPointsEarned", Query.Direction.DESCENDING)
                 .limit(100)
                 .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjects(LeaderboardEntry::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                }
                 .catch { error ->
                     if (error is CancellationException) throw error
-                    emit(emptyList())
+                    trySend(store?.entries?.value.orEmpty())
                 }
-        )
+                .collect { snapshot ->
+                    val entries = snapshot.toObjects(
+                        LeaderboardEntry::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    if (entries.isNotEmpty()) {
+                        store?.mergeCloudEntries(entries)
+                        trySend(store?.entries?.value ?: entries)
+                    } else if (store == null) {
+                        trySend(emptyList())
+                    }
+                }
+        }
+
+        awaitClose {
+            localJob?.cancel()
+            remoteJob.cancel()
+        }
     }
 
     override suspend fun ensureProfileExists(displayNameHint: String?): Result<Unit> {
@@ -142,14 +295,51 @@ class GameRepository(
         return try {
             val uid = requireUserId()
             val email = currentUserEmail()
+            val mirror = localMirror(uid)
             val docRef = db.collection("users").document(uid)
             docPath = docRef.path
-            val snap = docRef.get().await()
             val safeName = (displayNameHint?.trim()?.takeIf { it.isNotEmpty() }
                 ?: auth.currentUser?.displayName?.trim()?.takeIf { it.isNotEmpty() }
                 ?: "Architecte").take(60)
 
+            val snap = getDocOfflineSafe(docRef)
+            if (snap == null) {
+                mirror?.ensureProfileExists(safeName)
+                val cached = mirror?.getCachedProfileSnapshot()
+                if (cached != null) {
+                    upsertLeaderboard(
+                        uid = uid,
+                        displayName = cached.displayName,
+                        totalPointsEarned = cached.totalPointsEarned,
+                        highestUnlockedLevel = cached.highestUnlockedLevel,
+                        levelsCompletedCount = cached.levelsCompletedCount,
+                        totalStars = cached.totalStars,
+                        gamesWonCount = cached.gamesWonCount,
+                        gamesLostCount = cached.gamesLostCount
+                    )
+                }
+                return Result.success(Unit)
+            }
+
             if (!snap.exists()) {
+                val initialProfile = UserProfile(
+                    id = uid,
+                    userId = uid,
+                    email = email,
+                    displayName = safeName,
+                    hasRegisteredPseudo = (safeName != "Architecte"),
+                    currentGameId = UserProfile.CURRENT_GAME_ID,
+                    currentGameName = UserProfile.CURRENT_GAME_NAME,
+                    linkedGames = listOf(UserProfile.CURRENT_GAME_NAME),
+                    points = 250L,
+                    totalPointsEarned = 250L,
+                    lives = UserProfile.MAX_LIVES,
+                    hints = 3L,
+                    bonusMoves = 2L,
+                    highestUnlockedLevel = 1L
+                )
+                mirror?.mirrorCloudProfile(initialProfile)
+
                 val payload = mapOf(
                     "userId" to uid,
                     "email" to email,
@@ -183,8 +373,8 @@ class GameRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                docRef.set(payload).await()
-                upsertLeaderboard(uid, safeName, 250L, 1L, 0L, 0L)
+                awaitCloudWrite(docRef.set(payload))
+                upsertLeaderboard(uid, safeName, 250L, 1L, 0L, 0L, 0L, 0L)
                 syncCurrentGameSummary(
                     uid = uid,
                     email = email,
@@ -204,6 +394,17 @@ class GameRepository(
                     .distinct()
                     .take(20)
                 val resolvedEmail = email.ifBlank { existing?.email.orEmpty() }
+                if (existing != null) {
+                    val localCached = mirror?.getCachedProfileSnapshot()
+                    if (localCached == null || existing.totalPointsEarned >= localCached.totalPointsEarned) {
+                        mirror?.mirrorCloudProfile(
+                            existing.copy(
+                                email = resolvedEmail,
+                                linkedGames = updatedLinked
+                            )
+                        )
+                    }
+                }
                 val updateMap = mutableMapOf<String, Any>(
                     "currentGameId" to UserProfile.CURRENT_GAME_ID,
                     "currentGameName" to UserProfile.CURRENT_GAME_NAME,
@@ -213,18 +414,29 @@ class GameRepository(
                 if (resolvedEmail.isNotBlank()) {
                     updateMap["email"] = resolvedEmail
                 }
-                docRef.update(updateMap).await()
-                if (existing != null) {
+                awaitCloudWrite(docRef.update(updateMap))
+                val effectiveProfile = mirror?.getCachedProfileSnapshot() ?: existing
+                if (effectiveProfile != null) {
+                    upsertLeaderboard(
+                        uid = uid,
+                        displayName = effectiveProfile.displayName.ifBlank { safeName },
+                        totalPointsEarned = effectiveProfile.totalPointsEarned,
+                        highestUnlockedLevel = effectiveProfile.highestUnlockedLevel,
+                        levelsCompletedCount = effectiveProfile.levelsCompletedCount,
+                        totalStars = effectiveProfile.totalStars,
+                        gamesWonCount = effectiveProfile.gamesWonCount,
+                        gamesLostCount = effectiveProfile.gamesLostCount
+                    )
                     syncCurrentGameSummary(
                         uid = uid,
                         email = resolvedEmail,
-                        displayName = existing.displayName.ifBlank { safeName },
-                        points = existing.points,
-                        totalPointsEarned = existing.totalPointsEarned,
-                        highestUnlockedLevel = existing.highestUnlockedLevel,
-                        levelsCompletedCount = existing.levelsCompletedCount,
-                        totalStars = existing.totalStars,
-                        monumentsBuiltCount = existing.monumentsBuiltCount
+                        displayName = effectiveProfile.displayName.ifBlank { safeName },
+                        points = effectiveProfile.points,
+                        totalPointsEarned = effectiveProfile.totalPointsEarned,
+                        highestUnlockedLevel = effectiveProfile.highestUnlockedLevel,
+                        levelsCompletedCount = effectiveProfile.levelsCompletedCount,
+                        totalStars = effectiveProfile.totalStars,
+                        monumentsBuiltCount = effectiveProfile.monumentsBuiltCount
                     )
                 }
             }
@@ -232,8 +444,15 @@ class GameRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
-            Result.failure(e)
+            val uid = auth.currentUser?.uid
+            val mirror = uid?.let { localMirror(it) }
+            if (mirror != null) {
+                mirror.ensureProfileExists(displayNameHint)
+                Result.success(Unit)
+            } else {
+                handleFirestoreError(e, OperationType.CREATE, docPath)
+                Result.failure(e)
+            }
         }
     }
 
@@ -244,6 +463,8 @@ class GameRepository(
         if (clean.length < 2) {
             return Result.failure(IllegalArgumentException("Veuillez saisir au moins 2 caractères."))
         }
+        val mirror = localMirror(uid)
+        mirror?.registerDisplayName(clean)
         val userRef = db.collection("users").document(uid)
         val email = currentUserEmail()
         return try {
@@ -255,22 +476,21 @@ class GameRepository(
             if (email.isNotBlank()) {
                 payload["email"] = email
             }
-            userRef.update(payload).await()
-            val lbRef = db.collection("leaderboard").document(uid)
-            val lbSnap = lbRef.get().await()
-            if (lbSnap.exists()) {
-                lbRef.update(
-                    mapOf(
-                        "displayName" to clean,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                upsertLeaderboard(uid, clean, 250L, 1L, 0L, 0L)
-            }
-            val userSnap = userRef.get().await()
-                .toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            awaitCloudWrite(userRef.update(payload))
+            val userSnap = getDocOfflineSafe(userRef)
+                ?.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?: mirror?.getCachedProfileSnapshot()
             if (userSnap != null) {
+                upsertLeaderboard(
+                    uid = uid,
+                    displayName = clean,
+                    totalPointsEarned = userSnap.totalPointsEarned,
+                    highestUnlockedLevel = userSnap.highestUnlockedLevel,
+                    levelsCompletedCount = userSnap.levelsCompletedCount,
+                    totalStars = userSnap.totalStars,
+                    gamesWonCount = userSnap.gamesWonCount,
+                    gamesLostCount = userSnap.gamesLostCount
+                )
                 syncCurrentGameSummary(
                     uid = uid,
                     email = email.ifBlank { userSnap.email },
@@ -286,30 +506,32 @@ class GameRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun syncRechargedLives(newLives: Long, newLastUpdateMs: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.syncRechargedLives(newLives, newLastUpdateMs)
         val userRef = db.collection("users").document(uid)
         val clamped = newLives.coerceIn(0L, UserProfile.MAX_LIVES)
         return try {
-            userRef.update(
-                mapOf(
-                    "lives" to clamped,
-                    "lastLifeUpdateMs" to if (clamped >= UserProfile.MAX_LIVES) 0L else newLastUpdateMs,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "lives" to clamped,
+                        "lastLifeUpdateMs" to if (clamped >= UserProfile.MAX_LIVES) 0L else newLastUpdateMs,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -331,6 +553,18 @@ class GameRepository(
         val userRef = db.collection("users").document(uid)
         val email = currentUserEmail().ifBlank { currentProfile.email }
 
+        localMirror(uid)?.recordLevelCompletion(
+            levelNumber = levelNumber,
+            worldNumber = worldNumber,
+            starsEarned = starsEarned,
+            scoreEarned = scoreEarned,
+            movesUsed = movesUsed,
+            existingProgress = existingProgress,
+            currentProfile = currentProfile,
+            allLevelsCompletedCount = allLevelsCompletedCount,
+            newTotalStars = newTotalStars
+        )
+
         return try {
             val clampedStars = starsEarned.coerceIn(1, 3).toLong()
             val safeLevel = levelNumber.coerceIn(1, WorldCatalog.TOTAL_LEVELS).toLong()
@@ -349,20 +583,22 @@ class GameRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                levelRef.set(payload).await()
+                awaitCloudWrite(levelRef.set(payload))
             } else {
                 val bestStars = maxOf(existingProgress.stars, clampedStars)
                 val bestScore = maxOf(existingProgress.bestScore, scoreEarned.coerceIn(0L, 100_000_000L))
                 val bestMoves = if (existingProgress.bestMovesUsed == 0L) safeMoves else minOf(existingProgress.bestMovesUsed, safeMoves)
-                levelRef.update(
-                    mapOf(
-                        "stars" to bestStars,
-                        "bestScore" to bestScore,
-                        "bestMovesUsed" to bestMoves,
-                        "completed" to true,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitCloudWrite(
+                    levelRef.update(
+                        mapOf(
+                            "stars" to bestStars,
+                            "bestScore" to bestScore,
+                            "bestMovesUsed" to bestMoves,
+                            "completed" to true,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             }
 
             val nextUnlocked = maxOf(
@@ -375,21 +611,32 @@ class GameRepository(
             val nextWonCount = (currentProfile.gamesWonCount + 1L).coerceAtMost(100_000_000L)
             val safeStarsTotal = newTotalStars.coerceIn(0, WorldCatalog.TOTAL_MAX_STARS).toLong()
 
-            userRef.update(
-                mapOf(
-                    "points" to newPoints,
-                    "totalPointsEarned" to newTotalPoints,
-                    "highestUnlockedLevel" to nextUnlocked,
-                    "levelsCompletedCount" to safeCompleted,
-                    "gamesWonCount" to nextWonCount,
-                    "totalStars" to safeStarsTotal,
-                    "currentGameId" to UserProfile.CURRENT_GAME_ID,
-                    "currentGameName" to UserProfile.CURRENT_GAME_NAME,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "points" to newPoints,
+                        "totalPointsEarned" to newTotalPoints,
+                        "highestUnlockedLevel" to nextUnlocked,
+                        "levelsCompletedCount" to safeCompleted,
+                        "gamesWonCount" to nextWonCount,
+                        "totalStars" to safeStarsTotal,
+                        "currentGameId" to UserProfile.CURRENT_GAME_ID,
+                        "currentGameName" to UserProfile.CURRENT_GAME_NAME,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
 
-            upsertLeaderboard(uid, currentProfile.displayName, newTotalPoints, nextUnlocked, safeCompleted, safeStarsTotal)
+            upsertLeaderboard(
+                uid = uid,
+                displayName = currentProfile.displayName,
+                totalPointsEarned = newTotalPoints,
+                highestUnlockedLevel = nextUnlocked,
+                levelsCompletedCount = safeCompleted,
+                totalStars = safeStarsTotal,
+                gamesWonCount = nextWonCount,
+                gamesLostCount = currentProfile.gamesLostCount
+            )
             syncCurrentGameSummary(
                 uid = uid,
                 email = email,
@@ -404,9 +651,8 @@ class GameRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, levelRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -415,169 +661,196 @@ class GameRepository(
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
         val userRef = db.collection("users").document(uid)
         val nextLostCount = (currentProfile.gamesLostCount + 1L).coerceAtMost(100_000_000L)
+        localMirror(uid)?.recordLevelLoss(currentProfile, nowMs)
+
         return try {
             if (currentProfile.isUnlimitedLivesActive(nowMs)) {
-                userRef.update(
-                    mapOf(
-                        "gamesLostCount" to nextLostCount,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitCloudWrite(
+                    userRef.update(
+                        mapOf(
+                            "gamesLostCount" to nextLostCount,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
-                return Result.success(Unit)
-            }
-            val effective = currentProfile.effectiveLives(nowMs)
-            val nextLives = (effective - 1L).coerceIn(0L, UserProfile.MAX_LIVES)
-            val nextTs = when {
-                nextLives >= UserProfile.MAX_LIVES -> 0L
-                currentProfile.lastLifeUpdateMs <= 0L -> nowMs
-                else -> currentProfile.lastLifeUpdateMs
-            }
-            userRef.update(
-                mapOf(
-                    "lives" to nextLives,
-                    "lastLifeUpdateMs" to nextTs,
-                    "gamesLostCount" to nextLostCount,
-                    "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            } else {
+                val effective = currentProfile.effectiveLives(nowMs)
+                val nextLives = (effective - 1L).coerceIn(0L, UserProfile.MAX_LIVES)
+                val nextTs = when {
+                    nextLives >= UserProfile.MAX_LIVES -> 0L
+                    currentProfile.lastLifeUpdateMs <= 0L -> nowMs
+                    else -> currentProfile.lastLifeUpdateMs
+                }
+                awaitCloudWrite(
+                    userRef.update(
+                        mapOf(
+                            "lives" to nextLives,
+                            "lastLifeUpdateMs" to nextTs,
+                            "gamesLostCount" to nextLostCount,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                )
+            }
+            upsertLeaderboard(
+                uid = uid,
+                displayName = currentProfile.displayName,
+                totalPointsEarned = currentProfile.totalPointsEarned,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                gamesWonCount = currentProfile.gamesWonCount,
+                gamesLostCount = nextLostCount
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun grantRewardedAdLife(currentProfile: UserProfile, nowMs: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.grantRewardedAdLife(currentProfile, nowMs)
         val userRef = db.collection("users").document(uid)
         return try {
             val effective = currentProfile.effectiveLives(nowMs)
             val nextLives = (effective + 1L).coerceIn(0L, UserProfile.MAX_LIVES)
-            userRef.update(
-                mapOf(
-                    "lives" to nextLives,
-                    "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else if (currentProfile.lastLifeUpdateMs > 0L) currentProfile.lastLifeUpdateMs else nowMs,
-                    "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "lives" to nextLives,
+                        "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else if (currentProfile.lastLifeUpdateMs > 0L) currentProfile.lastLifeUpdateMs else nowMs,
+                        "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun grantRewardedAdHint(currentProfile: UserProfile): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.grantRewardedAdHint(currentProfile)
         val userRef = db.collection("users").document(uid)
         return try {
             val nextHints = (currentProfile.hints + 1L).coerceAtMost(99999L)
-            userRef.update(
-                mapOf(
-                    "hints" to nextHints,
-                    "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "hints" to nextHints,
+                        "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun grantRewardedAdBonusMoves(currentProfile: UserProfile): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.grantRewardedAdBonusMoves(currentProfile)
         val userRef = db.collection("users").document(uid)
         return try {
             val nextMoves = (currentProfile.bonusMoves + 1L).coerceAtMost(99999L)
-            userRef.update(
-                mapOf(
-                    "bonusMoves" to nextMoves,
-                    "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "bonusMoves" to nextMoves,
+                        "adsWatchedCount" to (currentProfile.adsWatchedCount + 1L).coerceAtMost(10_000_000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.activateUnlimitedLivesPass(expiresAtMs)
         val userRef = db.collection("users").document(uid)
         return try {
-            userRef.update(
-                mapOf(
-                    "lives" to UserProfile.MAX_LIVES,
-                    "lastLifeUpdateMs" to 0L,
-                    "unlimitedLivesUntilMs" to expiresAtMs,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "lives" to UserProfile.MAX_LIVES,
+                        "lastLifeUpdateMs" to 0L,
+                        "unlimitedLivesUntilMs" to expiresAtMs,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun consumeHintToken(currentHints: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.consumeHintToken(currentHints)
         val userRef = db.collection("users").document(uid)
         return try {
             val nextHints = (currentHints - 1L).coerceAtLeast(0L)
-            userRef.update(
-                mapOf(
-                    "hints" to nextHints,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "hints" to nextHints,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun consumeBonusMoveToken(currentMoves: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.consumeBonusMoveToken(currentMoves)
         val userRef = db.collection("users").document(uid)
         return try {
             val nextMoves = (currentMoves - 1L).coerceAtLeast(0L)
-            userRef.update(
-                mapOf(
-                    "bonusMoves" to nextMoves,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "bonusMoves" to nextMoves,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -598,6 +871,13 @@ class GameRepository(
             return Result.failure(IllegalStateException("Points insuffisants pour construire ce monument."))
         }
 
+        localMirror(uid)?.buildOrUpgradeMonument(
+            spec = spec,
+            existingMonument = existingMonument,
+            currentProfile = currentProfile,
+            newTotalMonumentsCount = newTotalMonumentsCount
+        )
+
         val monumentRef = db.collection("users").document(uid)
             .collection("built_monuments").document(spec.id)
         val userRef = db.collection("users").document(uid)
@@ -615,26 +895,30 @@ class GameRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                monumentRef.set(payload).await()
+                awaitCloudWrite(monumentRef.set(payload))
             } else {
-                monumentRef.update(
-                    mapOf(
-                        "tier" to nextTier,
-                        "pointsInvested" to (existingMonument.pointsInvested + cost).coerceAtMost(1_000_000_000L),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitCloudWrite(
+                    monumentRef.update(
+                        mapOf(
+                            "tier" to nextTier,
+                            "pointsInvested" to (existingMonument.pointsInvested + cost).coerceAtMost(1_000_000_000L),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             }
 
             val newPoints = (currentProfile.points - cost).coerceAtLeast(0L)
             val safeMonuments = newTotalMonumentsCount.coerceIn(0, 500).toLong()
-            userRef.update(
-                mapOf(
-                    "points" to newPoints,
-                    "monumentsBuiltCount" to safeMonuments,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "points" to newPoints,
+                        "monumentsBuiltCount" to safeMonuments,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
 
             syncCurrentGameSummary(
                 uid = uid,
@@ -651,36 +935,44 @@ class GameRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, monumentRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
     override suspend fun claimDailyBonus(currentProfile: UserProfile, todayEpochDay: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        if (currentProfile.lastDailyClaimDay >= todayEpochDay) {
+            return Result.failure(IllegalStateException("Coffre quotidien déjà récupéré aujourd'hui."))
+        }
+        localMirror(uid)?.claimDailyBonus(currentProfile, todayEpochDay)
         val userRef = db.collection("users").document(uid)
         val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
-            if (currentProfile.lastDailyClaimDay >= todayEpochDay) {
-                return Result.failure(IllegalStateException("Coffre quotidien déjà récupéré aujourd'hui."))
-            }
             val newPoints = (currentProfile.points + 250L).coerceAtMost(1_000_000_000L)
             val newTotalPoints = (currentProfile.totalPointsEarned + 250L).coerceAtMost(1_000_000_000L)
-            userRef.update(
-                mapOf(
-                    "points" to newPoints,
-                    "totalPointsEarned" to newTotalPoints,
-                    "hints" to (currentProfile.hints + 1L).coerceAtMost(99999L),
-                    "dailyBonusCount" to (currentProfile.dailyBonusCount + 1L).coerceAtMost(1_000_000L),
-                    "lastDailyClaimDay" to todayEpochDay.coerceIn(0L, 10_000_000L),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "points" to newPoints,
+                        "totalPointsEarned" to newTotalPoints,
+                        "hints" to (currentProfile.hints + 1L).coerceAtMost(99999L),
+                        "dailyBonusCount" to (currentProfile.dailyBonusCount + 1L).coerceAtMost(1_000_000L),
+                        "lastDailyClaimDay" to todayEpochDay.coerceIn(0L, 10_000_000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             upsertLeaderboard(
-                uid, currentProfile.displayName, newTotalPoints,
-                currentProfile.highestUnlockedLevel, currentProfile.levelsCompletedCount, currentProfile.totalStars
+                uid = uid,
+                displayName = currentProfile.displayName,
+                totalPointsEarned = newTotalPoints,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                gamesWonCount = currentProfile.gamesWonCount,
+                gamesLostCount = currentProfile.gamesLostCount
             )
             syncCurrentGameSummary(
                 uid = uid,
@@ -696,9 +988,8 @@ class GameRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -718,6 +1009,7 @@ class GameRepository(
         if (usedRewardedAd && currentAdsToday >= UserProfile.MAX_WHEEL_ADS_PER_DAY) {
             return Result.failure(IllegalStateException("Limite de 5 tours publicitaires atteinte pour aujourd'hui."))
         }
+        localMirror(uid)?.claimWheelSpinReward(currentProfile, reward, usedRewardedAd, todayEpochDay, nowMs)
         val userRef = db.collection("users").document(uid)
         val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
@@ -725,25 +1017,33 @@ class GameRepository(
             val nextLives = (effectiveLives + reward.addLives).coerceIn(0L, UserProfile.MAX_LIVES)
             val newPoints = (currentProfile.points + reward.addPoints).coerceAtMost(1_000_000_000L)
             val newTotalPoints = (currentProfile.totalPointsEarned + reward.addPoints).coerceAtMost(1_000_000_000L)
-            userRef.update(
-                mapOf(
-                    "points" to newPoints,
-                    "totalPointsEarned" to newTotalPoints,
-                    "lives" to nextLives,
-                    "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
-                    "hints" to (currentProfile.hints + reward.addHints).coerceAtMost(99999L),
-                    "bonusMoves" to (currentProfile.bonusMoves + reward.addBonusMoves).coerceAtMost(99999L),
-                    "adsWatchedCount" to (currentProfile.adsWatchedCount + if (usedRewardedAd) 1L else 0L),
-                    "wheelLastDay" to todayEpochDay,
-                    "wheelFreeUsedDay" to if (!usedRewardedAd) todayEpochDay else currentProfile.wheelFreeUsedDay,
-                    "wheelExtraAdsToday" to (if (usedRewardedAd) currentAdsToday + 1 else currentAdsToday).toLong(),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "points" to newPoints,
+                        "totalPointsEarned" to newTotalPoints,
+                        "lives" to nextLives,
+                        "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
+                        "hints" to (currentProfile.hints + reward.addHints).coerceAtMost(99999L),
+                        "bonusMoves" to (currentProfile.bonusMoves + reward.addBonusMoves).coerceAtMost(99999L),
+                        "adsWatchedCount" to (currentProfile.adsWatchedCount + if (usedRewardedAd) 1L else 0L),
+                        "wheelLastDay" to todayEpochDay,
+                        "wheelFreeUsedDay" to if (!usedRewardedAd) todayEpochDay else currentProfile.wheelFreeUsedDay,
+                        "wheelExtraAdsToday" to (if (usedRewardedAd) currentAdsToday + 1 else currentAdsToday).toLong(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             if (reward.addPoints > 0L) {
                 upsertLeaderboard(
-                    uid, currentProfile.displayName, newTotalPoints,
-                    currentProfile.highestUnlockedLevel, currentProfile.levelsCompletedCount, currentProfile.totalStars
+                    uid = uid,
+                    displayName = currentProfile.displayName,
+                    totalPointsEarned = newTotalPoints,
+                    highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                    levelsCompletedCount = currentProfile.levelsCompletedCount,
+                    totalStars = currentProfile.totalStars,
+                    gamesWonCount = currentProfile.gamesWonCount,
+                    gamesLostCount = currentProfile.gamesLostCount
                 )
                 syncCurrentGameSummary(
                     uid = uid,
@@ -760,9 +1060,8 @@ class GameRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -779,22 +1078,25 @@ class GameRepository(
         if (currentProfile.points < costPoints) {
             return Result.failure(IllegalStateException("Points insuffisants."))
         }
+        localMirror(uid)?.purchaseShopItem(currentProfile, costPoints, addLives, addHints, addBonusMoves, nowMs)
         val userRef = db.collection("users").document(uid)
         val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
             val effectiveLives = currentProfile.effectiveLives(nowMs)
             val nextLives = (effectiveLives + addLives).coerceIn(0L, UserProfile.MAX_LIVES)
             val newPoints = (currentProfile.points - costPoints).coerceAtLeast(0L)
-            userRef.update(
-                mapOf(
-                    "points" to newPoints,
-                    "lives" to nextLives,
-                    "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
-                    "hints" to (currentProfile.hints + addHints).coerceIn(0L, 99999L),
-                    "bonusMoves" to (currentProfile.bonusMoves + addBonusMoves).coerceIn(0L, 99999L),
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "points" to newPoints,
+                        "lives" to nextLives,
+                        "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
+                        "hints" to (currentProfile.hints + addHints).coerceIn(0L, 99999L),
+                        "bonusMoves" to (currentProfile.bonusMoves + addBonusMoves).coerceIn(0L, 99999L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             syncCurrentGameSummary(
                 uid = uid,
                 email = email,
@@ -809,9 +1111,8 @@ class GameRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -822,22 +1123,24 @@ class GameRepository(
     ): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.updatePreferences(seniorLargeText, hapticsEnabled, themeMode)
         val userRef = db.collection("users").document(uid)
         return try {
-            userRef.update(
-                mapOf(
-                    "seniorLargeText" to seniorLargeText,
-                    "hapticsEnabled" to hapticsEnabled,
-                    "themeMode" to themeMode.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "seniorLargeText" to seniorLargeText,
+                        "hapticsEnabled" to hapticsEnabled,
+                        "themeMode" to themeMode.name,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, userRef.path)
-            Result.failure(e)
+        } catch (_: Exception) {
+            Result.success(Unit)
         }
     }
 
@@ -853,9 +1156,10 @@ class GameRepository(
         monumentsBuiltCount: Long
     ) {
         try {
+            if (!isOnlineNow()) return
             val gameRef = db.collection("users").document(uid)
                 .collection("games").document(UserProfile.CURRENT_GAME_ID)
-            val snap = gameRef.get().await()
+            val snap = getDocOfflineSafe(gameRef) ?: return
             val cleanName = displayName.trim().ifBlank { "Architecte" }.take(60)
             val cleanEmail = email.trim().take(160)
             if (!snap.exists()) {
@@ -876,7 +1180,7 @@ class GameRepository(
                 if (cleanEmail.isNotBlank()) {
                     payload["email"] = cleanEmail
                 }
-                gameRef.set(payload).await()
+                awaitCloudWrite(gameRef.set(payload))
             } else {
                 val updates = mutableMapOf<String, Any>(
                     "gameName" to UserProfile.CURRENT_GAME_NAME,
@@ -892,7 +1196,7 @@ class GameRepository(
                 if (cleanEmail.isNotBlank()) {
                     updates["email"] = cleanEmail
                 }
-                gameRef.update(updates).await()
+                awaitCloudWrite(gameRef.update(updates))
             }
         } catch (_: Exception) {
             // Non-fatal if subcollection summary lags
@@ -905,35 +1209,61 @@ class GameRepository(
         totalPointsEarned: Long,
         highestUnlockedLevel: Long,
         levelsCompletedCount: Long,
-        totalStars: Long
+        totalStars: Long,
+        gamesWonCount: Long = 0L,
+        gamesLostCount: Long = 0L
     ) {
+        val cleanName = displayName.trim().ifBlank { "Architecte" }.take(60)
+        val safeWins = gamesWonCount.coerceIn(0L, 100_000_000L)
+        val safeLosses = gamesLostCount.coerceIn(0L, 100_000_000L)
+        realLeaderboardStore?.upsertEntry(
+            LeaderboardEntry(
+                id = uid,
+                userId = uid,
+                displayName = cleanName,
+                totalPointsEarned = totalPointsEarned.coerceAtLeast(0L),
+                highestUnlockedLevel = highestUnlockedLevel.coerceIn(1L, 5000L),
+                levelsCompletedCount = levelsCompletedCount.coerceIn(0L, 5000L),
+                totalStars = totalStars.coerceIn(0L, 15000L),
+                gamesWonCount = safeWins,
+                gamesLostCount = safeLosses
+            )
+        )
         try {
             val lbRef = db.collection("leaderboard").document(uid)
-            val snap = lbRef.get().await()
+            val snap = getDocOfflineSafe(lbRef) ?: return
             if (!snap.exists()) {
-                lbRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "displayName" to displayName.take(60),
-                        "totalPointsEarned" to totalPointsEarned,
-                        "highestUnlockedLevel" to highestUnlockedLevel,
-                        "levelsCompletedCount" to levelsCompletedCount,
-                        "totalStars" to totalStars,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitCloudWrite(
+                    lbRef.set(
+                        mapOf(
+                            "userId" to uid,
+                            "displayName" to cleanName,
+                            "totalPointsEarned" to totalPointsEarned,
+                            "highestUnlockedLevel" to highestUnlockedLevel,
+                            "levelsCompletedCount" to levelsCompletedCount,
+                            "totalStars" to totalStars,
+                            "gamesWonCount" to safeWins,
+                            "gamesLostCount" to safeLosses,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             } else {
-                lbRef.update(
-                    mapOf(
-                        "displayName" to displayName.take(60),
-                        "totalPointsEarned" to totalPointsEarned,
-                        "highestUnlockedLevel" to highestUnlockedLevel,
-                        "levelsCompletedCount" to levelsCompletedCount,
-                        "totalStars" to totalStars,
-                        "updatedAt" to FieldValue.serverTimestamp()
+                awaitCloudWrite(
+                    lbRef.update(
+                        mapOf(
+                            "displayName" to cleanName,
+                            "totalPointsEarned" to totalPointsEarned,
+                            "highestUnlockedLevel" to highestUnlockedLevel,
+                            "levelsCompletedCount" to levelsCompletedCount,
+                            "totalStars" to totalStars,
+                            "gamesWonCount" to safeWins,
+                            "gamesLostCount" to safeLosses,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             }
         } catch (_: Exception) {
             // Non-fatal if leaderboard sync lags

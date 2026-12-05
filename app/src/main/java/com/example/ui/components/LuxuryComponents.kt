@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -347,6 +351,99 @@ private fun HudPointsPill(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+    }
+}
+
+@Composable
+fun CloudSaveReminderBanner(
+    isCloudMode: Boolean,
+    isOnline: Boolean,
+    onConnectClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAtelierStrings.current
+    val audio = LocalAtelierAudio.current
+
+    if (!isCloudMode) {
+        Surface(
+            onClick = {
+                audio?.playClick()
+                onConnectClick()
+            },
+            color = SapphireDeep,
+            border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.55f)),
+            modifier = modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("top_cloud_connect_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudUpload,
+                    contentDescription = strings.cloudReminderConnectBtn,
+                    tint = GoldBright,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = strings.cloudReminderBannerText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFF4EFE6),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    color = GoldBright,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = strings.cloudReminderConnectBtn,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = SapphireDeep,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
+    } else if (!isOnline) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("top_offline_sync_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.WifiOff,
+                    contentDescription = strings.offlineLabel,
+                    tint = GoldBurnished,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = strings.cloudOfflineNoticeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
