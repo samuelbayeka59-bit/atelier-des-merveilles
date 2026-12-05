@@ -530,9 +530,9 @@ fun ProfileAndTrophiesScreen(
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = if (isCloudMode) {
-                                    "ID Joueur : ${profile.userId}\nVotre progression et vos points sont sauvegardés sur Nexus Cloud : connectez-vous avec le même compte sur un autre téléphone pour tout retrouver."
+                                    "ID Joueur : ${profile.userId}\nConnectez-vous à Internet pour sauvegarder vos parties, points et classement dans le Cloud et tout retrouver sur un autre téléphone."
                                 } else {
-                                    "Vous jouez en mode Visiteur sur cet appareil sans apparaître dans les classements. Connectez un Compte Nexus à tout moment pour sauvegarder dans le Cloud et rejoindre le classement."
+                                    "Mode Visiteur : vos parties et classements restent visibles sans Internet sur cet appareil. Connectez-vous à Internet et à un Compte Nexus pour sauvegarder vos parties dans le Cloud."
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

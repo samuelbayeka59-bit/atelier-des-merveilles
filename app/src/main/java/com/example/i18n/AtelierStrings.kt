@@ -291,9 +291,10 @@ open class AtelierStrings {
     open val christmasModeLabel: String = "Garlands & Falling Glitter"
     open val christmasModeDesc: String = "Top twinkling garlands, falling glitter & extra victory sparkles."
     // Persistent Cloud Reminder & Leaderboard Win Rate
-    open val cloudReminderBannerText: String = "Local progress • Sign in to save in the Cloud"
+    open val cloudReminderBannerText: String = "Connect to the Internet to save your games to the Cloud"
     open val cloudReminderConnectBtn: String = "Sign In"
-    open val cloudOfflineNoticeText: String = "Offline • Progress & ranking visible (auto Cloud sync when online)"
+    open val cloudOfflineNoticeText: String = "Offline • Connect to the Internet to save your games to the Cloud"
+    open val cloudOnlineReminderText: String = "Connect to the Internet to save your games to the Cloud • Sync active"
     open val leaderboardWinRateShort: (String) -> String = { pct -> "Win: $pct" }
     open val visitorBadgeLabel: String = "Visitor"
     open val adNoFillTitle: String = "Ad Temporarily Unavailable"
@@ -598,9 +599,10 @@ private val FRENCH_STRINGS: AtelierStrings = object : AtelierStrings() {
     override val christmasVictorySub = "Éclat doré, paillettes et feux d'artifice !"
     override val christmasModeLabel = "Guirlandes & Pluie de Paillettes"
     override val christmasModeDesc = "Guirlandes lumineuses en haut, pluie de paillettes et éclats dorés à la victoire."
-    override val cloudReminderBannerText = "Sauvegarde locale • Connectez-vous pour sauvegarder dans le Cloud"
+    override val cloudReminderBannerText = "Connectez-vous à Internet pour sauvegarder vos parties dans le Cloud"
     override val cloudReminderConnectBtn = "Connecter"
-    override val cloudOfflineNoticeText = "Hors-ligne • Progression & classement visibles (synchro Cloud auto au retour d'Internet)"
+    override val cloudOfflineNoticeText = "Hors-ligne • Connectez-vous à Internet pour sauvegarder vos parties dans le Cloud"
+    override val cloudOnlineReminderText = "Connectez-vous à Internet pour sauvegarder vos parties dans le Cloud • Synchro active"
     override val leaderboardWinRateShort: (String) -> String = { pct -> "Victoire : $pct" }
     override val visitorBadgeLabel = "Visiteur"
     override val adNoFillTitle = "Publicité momentanément indisponible"

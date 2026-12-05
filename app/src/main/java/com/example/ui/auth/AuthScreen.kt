@@ -215,7 +215,7 @@ fun AuthScreen(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Créez votre Compte Nexus ou connectez-vous pour retrouver vos points, niveaux et monuments sur n'importe quel téléphone et dans chaque jeu.",
+                text = "Connectez-vous à Internet et à votre Compte Nexus pour sauvegarder vos parties dans le Cloud et tout retrouver sur n'importe quel téléphone.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFD2DCEB),
                 textAlign = TextAlign.Center,

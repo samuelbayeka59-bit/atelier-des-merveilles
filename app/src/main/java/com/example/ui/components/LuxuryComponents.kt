@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
@@ -62,6 +63,7 @@ import com.example.ads.AtelierBannerAd
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldBurnished
 import com.example.ui.theme.RubyHeart
@@ -417,7 +419,8 @@ fun CloudSaveReminderBanner(
         }
     } else if (!isOnline) {
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = Color(0xFF432810),
+            border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.7f)),
             modifier = modifier
                 .fillMaxWidth()
                 .testTag("top_offline_sync_banner")
@@ -425,20 +428,52 @@ fun CloudSaveReminderBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
                     imageVector = Icons.Filled.WifiOff,
                     contentDescription = strings.offlineLabel,
-                    tint = GoldBurnished,
-                    modifier = Modifier.size(16.dp)
+                    tint = GoldBright,
+                    modifier = Modifier.size(17.dp)
                 )
                 Text(
                     text = strings.cloudOfflineNoticeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFFFF4DC),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    } else {
+        Surface(
+            color = SapphireDeep,
+            border = BorderStroke(1.dp, EmeraldBuilt.copy(alpha = 0.6f)),
+            modifier = modifier
+                .fillMaxWidth()
+                .testTag("top_cloud_online_reminder_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CloudDone,
+                    contentDescription = strings.onlineLabel,
+                    tint = EmeraldBuilt,
+                    modifier = Modifier.size(17.dp)
+                )
+                Text(
+                    text = strings.cloudOnlineReminderText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFEAF7EF),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
