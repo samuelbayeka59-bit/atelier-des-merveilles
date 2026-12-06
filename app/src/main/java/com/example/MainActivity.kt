@@ -489,7 +489,7 @@ private fun AtelierAppSession(
     LaunchedEffect(rewardedAdState.isLoading) {
         if (rewardedAdState.isLoading) {
             val activity = context.findActivity()
-            val hasNet = ExternalLinkOpener.hasInternetConnection(context) || viewModel.isCurrentlyOnlineNow()
+            val hasNet = viewModel.verifyRealInternetNow()
             if (activity == null || !hasNet) {
                 viewModel.onRealRewardedAdUnavailable(
                     message = strings.adUnavailableMsg,
@@ -503,11 +503,13 @@ private fun AtelierAppSession(
                     onUserEarnedReward = { viewModel.onRealRewardedAdEarned() },
                     onDismissedWithoutReward = { viewModel.onRealRewardedAdDismissedWithoutReward(strings.adClosedEarlyMsg) },
                     onUnavailable = {
-                        val stillOnline = ExternalLinkOpener.hasInternetConnection(context) || viewModel.isCurrentlyOnlineNow()
-                        viewModel.onRealRewardedAdUnavailable(
-                            message = if (stillOnline) strings.adNoFillMsg else strings.adUnavailableMsg,
-                            isOffline = !stillOnline
-                        )
+                        scope.launch {
+                            val stillOnline = viewModel.verifyRealInternetNow()
+                            viewModel.onRealRewardedAdUnavailable(
+                                message = if (stillOnline) strings.adNoFillMsg else strings.adUnavailableMsg,
+                                isOffline = !stillOnline
+                            )
+                        }
                     }
                 )
             }
@@ -623,13 +625,15 @@ private fun AtelierAppSession(
                                 onToggleMusic = { audioManager.toggleMusicEnabled() },
                                 onWatchAdForLife = { viewModel.startRewardedAd() },
                                 onOnlineClick = {
-                                    val liveOnline = viewModel.isCurrentlyOnlineNow()
-                                    if (liveOnline) {
-                                        StartIoAdController.requestBannerRetry()
+                                    scope.launch {
+                                        val liveOnline = viewModel.verifyRealInternetNow()
+                                        if (liveOnline) {
+                                            StartIoAdController.requestBannerRetry()
+                                        }
+                                        showToastFeedback(
+                                            if (liveOnline) StartIoAdController.bannerStatus.value else strings.offlineLabel
+                                        )
                                     }
-                                    showToastFeedback(
-                                        if (liveOnline) StartIoAdController.bannerStatus.value else strings.offlineLabel
-                                    )
                                 },
                                 modifier = Modifier.statusBarsPadding()
                             )
@@ -869,8 +873,8 @@ private fun AtelierAppSession(
                                                         val update = AppUpdateChecker.checkForUpdate(context)
                                                         if (update != null) {
                                                             availableAppUpdate = update
-                                                        } else if (!ExternalLinkOpener.hasInternetConnection(context)) {
-                                                            showToastFeedback("Activez le Wi-Fi ou les données mobiles pour vérifier les mises à jour.")
+                                                        } else if (!viewModel.verifyRealInternetNow()) {
+                                                            showToastFeedback("Activez le Wi-Fi ou les données mobiles avec accès Internet pour vérifier les mises à jour.")
                                                         } else {
                                                             showToastFeedback("Votre jeu est déjà à jour (v${BuildConfig.VERSION_NAME}).")
                                                         }

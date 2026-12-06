@@ -70,4 +70,14 @@ class AppStabilityTest {
             }
         }
     }
+
+    @Test
+    fun `shop pricing and copy match updated rules`() {
+        assertEquals(8_500L, UserProfile.PRICE_HINT_POINTS)
+        assertEquals(7_500L, UserProfile.PRICE_BONUS_MOVES_POINTS)
+        assertEquals(500L, UserProfile.PRICE_LIFE_1_DIAMONDS)
+        assertEquals(1_300L, UserProfile.PRICE_LIVES_3_DIAMONDS)
+        val fr = stringsForLanguage(AppLanguage.FR)
+        assertTrue(fr.shopPassNavBtn.contains("💎"))
+    }
 }

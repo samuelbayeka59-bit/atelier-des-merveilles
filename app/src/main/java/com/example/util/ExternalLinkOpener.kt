@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,30 +24,78 @@ sealed interface LinkPreflightResult {
 
 object ExternalLinkOpener {
 
+    private val CONNECTIVITY_PROBE_URLS = listOf(
+        "https://connectivitycheck.gstatic.com/generate_204",
+        "https://clients3.google.com/generate_204"
+    )
+
     fun hasInternetConnection(context: Context): Boolean = runCatching {
         val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
-        val activeCaps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        if (activeCaps != null && isUsableInternet(activeCaps)) {
-            return true
-        }
-        @Suppress("DEPRECATION")
-        cm.allNetworks.any { net ->
-            val caps = cm.getNetworkCapabilities(net)
-            caps != null && isUsableInternet(caps)
-        }
+        val activeNetwork = cm.activeNetwork ?: return false
+        val activeCaps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+        isUsableInternetCapabilities(activeCaps)
     }.getOrDefault(false)
 
-    // Kept for backwards compatibility with callers/tests; uses the real internet check
+    // Kept for backwards compatibility with callers/tests; uses the strict active-network check
     fun hasValidatedInternet(context: Context): Boolean = hasInternetConnection(context)
 
-    private fun isUsableInternet(capabilities: NetworkCapabilities): Boolean {
+    internal fun isUsableInternetCapabilities(capabilities: NetworkCapabilities): Boolean {
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) return false
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return false
+        if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
+        ) {
+            return false
+        }
         return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
             capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }
+
+    /**
+     * Performs a real lightweight HTTP 204 check so a SIM with 0 mobile data credit
+     * or a Wi-Fi router without Internet (including carrier top-up captive redirects)
+     * never falsely reports as online.
+     */
+    suspend fun verifyRealInternetAccess(
+        context: Context,
+        timeoutMs: Int = 2500
+    ): Boolean {
+        if (!hasInternetConnection(context)) return false
+        val reachable = withTimeoutOrNull(timeoutMs + 800L) {
+            withContext(Dispatchers.IO) {
+                CONNECTIVITY_PROBE_URLS.any { probeUrl ->
+                    probeNoContentEndpoint(probeUrl, timeoutMs)
+                }
+            }
+        } ?: false
+        return reachable && hasInternetConnection(context)
+    }
+
+    private fun probeNoContentEndpoint(urlString: String, timeoutMs: Int): Boolean {
+        var connection: HttpURLConnection? = null
+        return try {
+            val url = URL(urlString)
+            connection = (url.openConnection() as? HttpURLConnection) ?: return false
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = timeoutMs
+            connection.readTimeout = timeoutMs
+            connection.requestMethod = "GET"
+            connection.useCaches = false
+            connection.setRequestProperty("Connection", "close")
+            connection.setRequestProperty("User-Agent", "AtelierDesMerveilles-Android/1.4")
+            connection.connect()
+            connection.responseCode == HttpURLConnection.HTTP_NO_CONTENT
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } finally {
+            runCatching { connection?.disconnect() }
+        }
     }
 
     suspend fun checkUrlReachable(

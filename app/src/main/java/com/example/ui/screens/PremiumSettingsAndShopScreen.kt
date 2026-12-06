@@ -429,30 +429,6 @@ fun PremiumSettingsAndShopScreen(
                     }
 
                     ShopRow(
-                        icon = Icons.Filled.Favorite,
-                        iconTint = RubyHeart,
-                        title = strings.shop1LifeTitle,
-                        subtitle = strings.shop1LifeDesc,
-                        cost = 12_000L,
-                        ptsUnit = strings.ptsUnit,
-                        canAfford = !isUnlimited && profile.points >= 12_000L && effectiveLives < 5L,
-                        onBuy = { onPurchaseItem(12_000L, 0L, 1L, 0L, 0L, 0L, strings.shop1LifeTitle) },
-                        tag = "shop_buy_life"
-                    )
-
-                    ShopRow(
-                        icon = Icons.Filled.Favorite,
-                        iconTint = RubyHeart,
-                        title = strings.shop3LivesTitle,
-                        subtitle = strings.shop3LivesDesc,
-                        cost = 45_000L,
-                        ptsUnit = strings.ptsUnit,
-                        canAfford = !isUnlimited && profile.points >= 45_000L && missingLives > 0L,
-                        onBuy = { onPurchaseItem(45_000L, 0L, missingLives.coerceAtLeast(1L), 0L, 0L, 0L, strings.shop3LivesTitle) },
-                        tag = "shop_buy_full_lives"
-                    )
-
-                    ShopRow(
                         icon = Icons.Filled.Lightbulb,
                         iconTint = GoldBurnished,
                         title = strings.shop3HintsTitle,
@@ -510,55 +486,6 @@ fun PremiumSettingsAndShopScreen(
                         canAfford = !isUnlimited && profile.diamonds >= UserProfile.PRICE_LIVES_3_DIAMONDS && missingLives > 0L,
                         onBuy = { onPurchaseItem(0L, UserProfile.PRICE_LIVES_3_DIAMONDS, 3L.coerceAtMost(missingLives.coerceAtLeast(1L)), 0L, 0L, 0L, strings.shop3LivesTitle) },
                         tag = "shop_diamond_buy_3_lives",
-                        buttonColor = diamondTeal
-                    )
-
-                    ShopRow(
-                        icon = Icons.Filled.AutoAwesome,
-                        iconTint = Color(0xFF00C2A8),
-                        title = strings.shopPass48hTitle,
-                        subtitle = strings.shopPass48hDesc,
-                        cost = UserProfile.PRICE_PASS_48H_DIAMONDS,
-                        ptsUnit = "💎",
-                        canAfford = profile.diamonds >= UserProfile.PRICE_PASS_48H_DIAMONDS,
-                        onBuy = {
-                            onPurchaseItem(
-                                0L,
-                                UserProfile.PRICE_PASS_48H_DIAMONDS,
-                                0L,
-                                0L,
-                                0L,
-                                UserProfile.UNLIMITED_PASS_48H_DURATION_MS,
-                                strings.shopPass48hTitle
-                            )
-                        },
-                        tag = "shop_diamond_buy_pass_48h",
-                        buttonColor = diamondTeal
-                    )
-
-                    ShopRow(
-                        icon = Icons.Filled.Lightbulb,
-                        iconTint = Color(0xFF00C2A8),
-                        title = strings.shop3HintsTitle,
-                        subtitle = strings.shop3HintsDesc,
-                        cost = UserProfile.PRICE_HINT_DIAMONDS,
-                        ptsUnit = "💎",
-                        canAfford = profile.diamonds >= UserProfile.PRICE_HINT_DIAMONDS,
-                        onBuy = { onPurchaseItem(0L, UserProfile.PRICE_HINT_DIAMONDS, 0L, 1L, 0L, 0L, strings.shop3HintsTitle) },
-                        tag = "shop_diamond_buy_hint",
-                        buttonColor = diamondTeal
-                    )
-
-                    ShopRow(
-                        icon = Icons.Filled.AddCircle,
-                        iconTint = Color(0xFF00C2A8),
-                        title = strings.shop2MovesTitle,
-                        subtitle = strings.shop2MovesDesc,
-                        cost = UserProfile.PRICE_BONUS_MOVES_DIAMONDS,
-                        ptsUnit = "💎",
-                        canAfford = profile.diamonds >= UserProfile.PRICE_BONUS_MOVES_DIAMONDS,
-                        onBuy = { onPurchaseItem(0L, UserProfile.PRICE_BONUS_MOVES_DIAMONDS, 0L, 0L, 1L, 0L, strings.shop2MovesTitle) },
-                        tag = "shop_diamond_buy_moves",
                         buttonColor = diamondTeal
                     )
 

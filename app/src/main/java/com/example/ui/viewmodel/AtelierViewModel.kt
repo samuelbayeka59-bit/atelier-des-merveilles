@@ -136,7 +136,7 @@ class AtelierViewModel(
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            connectivityObserver.isCurrentlyOnline()
+            false
         )
 
     val shouldShowBannerAd: StateFlow<Boolean> = isDeviceOnline
@@ -148,8 +148,11 @@ class AtelierViewModel(
         connectivityObserver.refresh()
     }
 
+    suspend fun verifyRealInternetNow(): Boolean =
+        connectivityObserver.verifyCurrentlyOnline(forceRefresh = true)
+
     fun isCurrentlyOnlineNow(): Boolean {
-        val online = connectivityObserver.isCurrentlyOnline()
+        val online = connectivityObserver.isLastConfirmedOnline()
         connectivityObserver.refresh()
         return online
     }
@@ -316,12 +319,15 @@ class AtelierViewModel(
     }
 
     fun checkDailyOnlineStreak() {
-        if (!isCurrentlyOnlineNow()) return
         val dash = (dashboardState.value as? UiState.Success)?.data ?: return
         val todayDay = System.currentTimeMillis() / 86_400_000L
         if (dash.profile.lastLoginStreakDay == todayDay || streakSyncAttemptedDay == todayDay) return
         streakSyncAttemptedDay = todayDay
         viewModelScope.launch {
+            if (!connectivityObserver.verifyCurrentlyOnline(forceRefresh = false)) {
+                streakSyncAttemptedDay = -1L
+                return@launch
+            }
             dataSource.recordDailyOnlineStreak(dash.profile, todayDay)
                 .onSuccess { diamondsWon ->
                     if (diamondsWon > 0L) {

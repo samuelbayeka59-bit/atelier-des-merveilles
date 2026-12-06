@@ -48,7 +48,7 @@ object GamePolicies {
             paragraphs = listOf(
                 "1. Objet : Atelier des Merveilles est un jeu mobile de réflexion architecturale composé de 1 000 mondes et 50 000 niveaux progressifs dont 10 000 niveaux Fantastiques et niveaux Boss.",
                 "2. Monnaie et objets virtuels : Les points architecturaux, diamants, vies, indices et jetons de coups n'ont aucune valeur monétaire réelle et sont utilisables exclusivement dans l'application.",
-                "3. Boutique de l'Atelier & Récompenses : Les objets de progression (vies, indices, jetons de coups et bonus) s'obtiennent gratuitement via vos points architecturaux, la Roue Quotidienne ou le visionnage volontaire de vidéos publicitaires Start.io. Téléchargez toujours l'application depuis nos boutiques d'applications Android officielles et plateformes agréées pour bénéficier des mises à jour sécurisées.",
+                "3. Boutique de l'Atelier & Récompenses : Les indices et jetons de coups s'échangent contre vos points architecturaux, et les vies contre des diamants ou via la Roue Quotidienne et le visionnage volontaire de vidéos publicitaires Start.io. Téléchargez toujours l'application depuis nos boutiques d'applications Android officielles et plateformes agréées pour bénéficier des mises à jour sécurisées.",
                 "4. Classement mondial : Les pseudonymes choisis doivent rester respectueux. Tout comportement frauduleux ou altération artificielle des scores peut entraîner le retrait du classement."
             )
         ),
