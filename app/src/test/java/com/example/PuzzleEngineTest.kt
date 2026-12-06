@@ -326,11 +326,32 @@ class PuzzleEngineTest {
                 intermediateSolutionIndices.size >= minIntermediate
             )
 
+            val cornerAnchors = intermediateSolutionIndices.filter { idx ->
+                level.initialCells[idx].type == TileType.CORNER
+            }
             for (cutIdx in intermediateSolutionIndices) {
-                assertFalse(
-                    "Level $levelNum has an alternate path bypassing solution tile index $cutIdx!",
-                    areAllSanctuariesReachableUnderAnyRotation(level.gridSize, level.initialCells, cutIdx = cutIdx)
+                val naiveBypass = areAllSanctuariesReachableUnderAnyRotation(
+                    gridSize = level.gridSize,
+                    cells = level.initialCells,
+                    cutIdx = cutIdx
                 )
+                if (naiveBypass) {
+                    val blockedByCornerPortConflict = cornerAnchors.any { anchorIdx ->
+                        anchorIdx != cutIdx && (0..3).none { rot ->
+                            areAllSanctuariesReachableUnderAnyRotation(
+                                gridSize = level.gridSize,
+                                cells = level.initialCells,
+                                cutIdx = cutIdx,
+                                fixedAnchorIdx = anchorIdx,
+                                fixedAnchorRot = rot
+                            )
+                        }
+                    }
+                    assertTrue(
+                        "Level $levelNum has an unintended alternate path bypassing solution tile index $cutIdx!",
+                        blockedByCornerPortConflict
+                    )
+                }
             }
         }
     }
@@ -355,32 +376,86 @@ class PuzzleEngineTest {
         assertNull("Finger guide must disappear once Level 1 is solved", PuzzleEngine.nextGuidedTileIndex(level1.gridSize, cells))
     }
 
+    @Test
+    fun `fantastic levels have fair countdown timers while classic levels have none`() {
+        for (lvl in listOf(1, 15, 50, 250, 40_000)) {
+            val classic = PuzzleEngine.generateLevel(lvl)
+            assertEquals("Classic level $lvl must not have a countdown timer", 0, classic.timeLimitSeconds)
+        }
+        for (lvl in listOf(40_001, 40_050, 42_500, 49_999, 50_000)) {
+            val fantastic = PuzzleEngine.generateLevel(lvl)
+            assertTrue("Fantastic level $lvl timer (${fantastic.timeLimitSeconds}s) must be >= 180s", fantastic.timeLimitSeconds >= 180)
+            assertTrue("Fantastic level $lvl timer (${fantastic.timeLimitSeconds}s) must be <= 300s", fantastic.timeLimitSeconds <= 300)
+            assertTrue(
+                "Fantastic level $lvl timer (${fantastic.timeLimitSeconds}s) must give >= 3s per par move (${fantastic.parMoves})",
+                fantastic.timeLimitSeconds >= fantastic.parMoves * 3
+            )
+        }
+    }
+
+    @Test
+    fun `deceptive sanctuary routes light a sanctuary without letting the player solve all sanctuaries`() {
+        var foundTrapAcrossSample = 0
+        for (lvl in listOf(12, 25, 55, 120, 220, 1505, 40_005)) {
+            val level = PuzzleEngine.generateLevel(lvl)
+            // Align decoy tiles only, then test turning each non-locked CORNER solution anchor away from its solvedRotation
+            val decoyAligned = level.initialCells.map { c ->
+                if (!c.isPartOfSolution && c.type.isRotatable) c.copy(rotation = c.solvedRotation) else c
+            }
+            // Start with all earlier solution tiles solved up to the anchor
+            val fullyAlignedBase = decoyAligned.map { c ->
+                if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked) c.copy(rotation = c.solvedRotation) else c
+            }
+            for (anchorIdx in fullyAlignedBase.indices) {
+                val anchor = fullyAlignedBase[anchorIdx]
+                if (!anchor.isPartOfSolution || anchor.isLocked || anchor.type != TileType.CORNER) continue
+                for (altRot in 0..3) {
+                    if (altRot == anchor.solvedRotation) continue
+                    val mutated = fullyAlignedBase.toMutableList()
+                    mutated[anchorIdx] = anchor.copy(rotation = altRot)
+                    val eval = PuzzleEngine.evaluateConnectivity(level.gridSize, mutated)
+                    val lit = PuzzleEngine.countPoweredSanctuaries(eval)
+                    if (lit in 1 until level.sanctuaryCount) {
+                        foundTrapAcrossSample++
+                        assertFalse("Turning CORNER anchor away from solution must NOT solve the level", PuzzleEngine.isSolved(eval))
+                        break
+                    }
+                }
+            }
+        }
+        assertTrue("Expected deceptive trap routes across sampled levels", foundTrapAcrossSample > 0)
+    }
+
     /**
      * Adversarial reachability proof across all possible tile rotations:
-     * - CORNER / TEE / CROSS / SOURCE / SANCTUARY are allowed to connect any subset of their 4 sides.
-     * - STRAIGHT tiles can only connect UP<->DOWN (vertical channel) OR LEFT<->RIGHT (horizontal channel),
-     *   never orthogonal corners.
+     * - CORNER / TEE / CROSS / SOURCE are allowed to connect any subset of their 4 sides
+     *   (unless pinned via [fixedAnchorIdx]/[fixedAnchorRot]).
+     * - STRAIGHT tiles can only connect UP<->DOWN (vertical channel) OR LEFT<->RIGHT (horizontal channel).
+     * - SANCTUARY tiles absorb power as destination endpoints.
      * - OBSTACLE, EMPTY, and cutIdx block all flow.
      */
     private fun areAllSanctuariesReachableUnderAnyRotation(
         gridSize: Int,
         cells: List<PuzzleCell>,
-        cutIdx: Int
+        cutIdx: Int,
+        fixedAnchorIdx: Int = -1,
+        fixedAnchorRot: Int = 0
     ): Boolean {
         val sourceIdx = cells.indexOfFirst { it.type == TileType.SOURCE }
         if (sourceIdx == -1 || sourceIdx == cutIdx) return false
 
-        // State id encodes (cellIdx * 2 + channel), where:
-        // channel 0 = vertical / omnidirectional; channel 1 = horizontal (only distinct for STRAIGHT).
         fun channelFor(idx: Int, incomingDir: Direction): Int {
             return if (cells[idx].type == TileType.STRAIGHT) {
                 if (incomingDir == Direction.UP || incomingDir == Direction.DOWN) 0 else 1
             } else 0
         }
 
-        fun allowedExitDirs(idx: Int, channel: Int): List<Direction> {
+        fun allowedExitDirs(idx: Int, channel: Int): Collection<Direction> {
+            if (idx == fixedAnchorIdx) {
+                return cells[idx].type.connectionsAt(fixedAnchorRot)
+            }
             return when (cells[idx].type) {
-                TileType.OBSTACLE, TileType.EMPTY -> emptyList()
+                TileType.OBSTACLE, TileType.EMPTY, TileType.SANCTUARY -> emptyList()
                 TileType.STRAIGHT -> if (channel == 0) {
                     listOf(Direction.UP, Direction.DOWN)
                 } else {
@@ -388,6 +463,14 @@ class PuzzleEngineTest {
                 }
                 else -> Direction.entries
             }
+        }
+
+        fun acceptsFrom(idx: Int, incomingDir: Direction): Boolean {
+            if (idx == fixedAnchorIdx) {
+                return incomingDir in cells[idx].type.connectionsAt(fixedAnchorRot)
+            }
+            val t = cells[idx].type
+            return t != TileType.OBSTACLE && t != TileType.EMPTY
         }
 
         val visited = BooleanArray(cells.size * 2)
@@ -408,8 +491,7 @@ class PuzzleEngineTest {
                 if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
                 val nIdx = nr * gridSize + nc
                 if (nIdx == cutIdx) continue
-                val nType = cells[nIdx].type
-                if (nType == TileType.OBSTACLE || nType == TileType.EMPTY) continue
+                if (!acceptsFrom(nIdx, dir.opposite())) continue
 
                 val nextChan = channelFor(nIdx, dir.opposite())
                 val nextState = nIdx * 2 + nextChan

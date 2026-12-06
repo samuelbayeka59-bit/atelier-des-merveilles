@@ -234,8 +234,8 @@ fun PuzzlePlayScreen(
         showVictoryDialog = true
     }
 
-    LaunchedEffect(session.isOutOfMoves) {
-        if (session.isOutOfMoves && session.victorySummary == null) {
+    LaunchedEffect(session.isDefeated) {
+        if (session.isDefeated && session.victorySummary == null) {
             audio?.playError()
             voice?.triggerBannerAndSpeak(
                 cue = PraiseCue.ALMOST,
@@ -517,6 +517,26 @@ fun PuzzlePlayScreen(
                         )
                     }
                 }
+
+                if (session.hasTimeLimit) {
+                    val lowTime = session.remainingTimeSeconds <= 30
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.testTag("fantastic_timer_badge")
+                    ) {
+                        Text(
+                            text = formatDurationMmSs(session.remainingTimeSeconds * 1000L),
+                            style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                            color = if (lowTime) RubyHeart else worldTheme.energyGlow,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = strings.timeLeftLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (lowTime) RubyHeart else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         }
 
@@ -524,7 +544,7 @@ fun PuzzlePlayScreen(
 
         val isLevel1GuideActive = session.level.levelNumber == 1 &&
             session.victorySummary == null &&
-            !session.isOutOfMoves
+            !session.isDefeated
         val guidedTileIndex = if (isLevel1GuideActive) {
             remember(session.level.gridSize, session.cells) {
                 PuzzleEngine.nextGuidedTileIndex(session.level.gridSize, session.cells)
@@ -967,7 +987,7 @@ fun PuzzlePlayScreen(
         )
     }
 
-    if (session.isOutOfMoves && victory == null) {
+    if (session.isDefeated && victory == null) {
         val effectiveNowMs = if (nowMsFlow != null) {
             val liveNow by nowMsFlow.collectAsStateWithLifecycle()
             liveNow
@@ -990,7 +1010,11 @@ fun PuzzlePlayScreen(
             },
             title = {
                 Text(
-                    text = if (canRetryDirectly) strings.outOfMovesTitle else strings.noLivesTitle,
+                    text = when {
+                        !canRetryDirectly -> strings.noLivesTitle
+                        session.isOutOfTime -> strings.outOfTimeTitle
+                        else -> strings.outOfMovesTitle
+                    },
                     style = MaterialTheme.typography.headlineSmall,
                     textAlign = TextAlign.Center
                 )
@@ -1039,29 +1063,31 @@ fun PuzzlePlayScreen(
                             Text(strings.watchAd10sLifeBtn)
                         }
                     }
-                    if (profile.bonusMoves > 0L) {
-                        OutlinedButton(
-                            onClick = {
-                                audio?.playHint()
-                                onBonusMove()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(strings.use4MovesBtn(profile.bonusMoves))
-                        }
-                    } else {
-                        OutlinedButton(
-                            onClick = {
-                                audio?.playClick()
-                                onWatchAdForBonusMoves()
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("defeat_watch_ad_moves_button")
-                        ) {
-                            Icon(Icons.Filled.PlayCircle, contentDescription = null)
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.watchAd10sMovesBtn)
+                    if (!session.isOutOfTime) {
+                        if (profile.bonusMoves > 0L) {
+                            OutlinedButton(
+                                onClick = {
+                                    audio?.playHint()
+                                    onBonusMove()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(strings.use4MovesBtn(profile.bonusMoves))
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    audio?.playClick()
+                                    onWatchAdForBonusMoves()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("defeat_watch_ad_moves_button")
+                            ) {
+                                Icon(Icons.Filled.PlayCircle, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(strings.watchAd10sMovesBtn)
+                            }
                         }
                     }
                     TextButton(

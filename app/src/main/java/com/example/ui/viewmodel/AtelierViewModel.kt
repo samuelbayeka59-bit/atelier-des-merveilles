@@ -77,6 +77,8 @@ data class PuzzleSessionState(
     val bestComboInRun: Int = 0,
     val victorySummary: VictorySummary? = null,
     val isOutOfMoves: Boolean = false,
+    val remainingTimeSeconds: Int = level.timeLimitSeconds,
+    val isOutOfTime: Boolean = false,
     val hasRecordedLossForAttempt: Boolean = false
 ) {
     val remainingMoves: Int get() = (maxMovesAllowed - movesUsed).coerceAtLeast(0)
@@ -84,6 +86,8 @@ data class PuzzleSessionState(
     val poweredCrystals: Int get() = PuzzleEngine.countPoweredCrystals(cells)
     val mandatoryCrystalsTotal: Int get() = level.initialCells.count { it.isMandatoryCrystal }
     val mandatoryCrystalsLit: Int get() = cells.count { it.isMandatoryCrystal && it.isPowered }
+    val hasTimeLimit: Boolean get() = level.timeLimitSeconds > 0
+    val isDefeated: Boolean get() = isOutOfMoves || isOutOfTime
 }
 
 data class RewardedAdState(
@@ -256,6 +260,12 @@ class AtelierViewModel(
     private var emoticonSeqCounter: Long = 0L
     private var lastSyncedLivesStamp: Long = -1L
     private var streakSyncAttemptedDay: Long = -1L
+    @Volatile
+    private var isAppInForeground: Boolean = true
+
+    fun setAppInForeground(inForeground: Boolean) {
+        isAppInForeground = inForeground
+    }
 
     init {
         viewModelScope.launch {
@@ -264,12 +274,43 @@ class AtelierViewModel(
                     Log.w(TAG, "Profile initialization failed", err)
                 }
         }
-        // 1-second clock for live 1-hour life recharge timer and unlimited pass countdown
+        // 1-second clock for live 1-hour life recharge timer, unlimited pass countdown & Fantastic Mode timer
         viewModelScope.launch {
             while (isActive) {
                 delay(1000L)
                 val now = System.currentTimeMillis()
                 _nowMs.value = now
+
+                val activeSession = _puzzleSession.value
+                if (activeSession != null &&
+                    activeSession.hasTimeLimit &&
+                    activeSession.victorySummary == null &&
+                    !activeSession.isDefeated &&
+                    isAppInForeground &&
+                    !_rewardedAdState.value.isLoading &&
+                    !_rewardedAdState.value.isShowing
+                ) {
+                    val nextSec = (activeSession.remainingTimeSeconds - 1).coerceAtLeast(0)
+                    if (nextSec == 20) {
+                        emitEmoticon("⏳", "20s restantes !", tier = 4, accentHex = 0xFFFF758F)
+                    }
+                    if (nextSec <= 0) {
+                        emitEmoticon("⏰", "Temps écoulé !", tier = 4, accentHex = 0xFFFF6B6B)
+                        val shouldRecordLoss = !activeSession.hasRecordedLossForAttempt
+                        _puzzleSession.value = activeSession.copy(
+                            remainingTimeSeconds = 0,
+                            isOutOfTime = true,
+                            hasRecordedLossForAttempt = true
+                        )
+                        val currentDash = (dashboardState.value as? UiState.Success)?.data
+                        if (currentDash != null && shouldRecordLoss) {
+                            dataSource.recordLevelLoss(currentDash.profile, now)
+                        }
+                    } else {
+                        _puzzleSession.value = activeSession.copy(remainingTimeSeconds = nextSec)
+                    }
+                }
+
                 val dash = (dashboardState.value as? UiState.Success)?.data ?: continue
                 val p = dash.profile
                 val effective = p.effectiveLives(now)
@@ -458,7 +499,7 @@ class AtelierViewModel(
 
     fun tapTile(index: Int) {
         val session = _puzzleSession.value ?: return
-        if (session.victorySummary != null || session.isOutOfMoves) return
+        if (session.victorySummary != null || session.isDefeated) return
         if (session.remainingMoves <= 0) return
 
         val prevSanctuaries = session.poweredSanctuaries
@@ -526,18 +567,18 @@ class AtelierViewModel(
 
     fun undoLastMove() {
         val session = _puzzleSession.value ?: return
-        if (session.victorySummary != null || session.isOutOfMoves) return
+        if (session.victorySummary != null || session.isDefeated) return
         val prev = session.undoStack.lastOrNull() ?: return
+        // Undo restores the previous tile state WITHOUT refunding movesUsed.
         _puzzleSession.value = session.copy(
             cells = prev,
-            movesUsed = (session.movesUsed - 1).coerceAtLeast(0),
             undoStack = session.undoStack.dropLast(1)
         )
     }
 
     fun useHint() {
         val session = _puzzleSession.value ?: return
-        if (session.victorySummary != null || session.isOutOfMoves) return
+        if (session.victorySummary != null || session.isDefeated) return
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
         if (currentDash.profile.hints <= 0L) {
             _outOfHintsPrompt.value = true
@@ -570,7 +611,7 @@ class AtelierViewModel(
 
     fun useBonusMove() {
         val session = _puzzleSession.value ?: return
-        if (session.victorySummary != null) return
+        if (session.victorySummary != null || session.isOutOfTime) return
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
         if (currentDash.profile.bonusMoves <= 0L) {
             _outOfBonusMovesPrompt.value = true

@@ -79,6 +79,7 @@ data class PuzzleLevel(
     val baseRewardPoints: Long,
     val sanctuaryCount: Int,
     val crystalCount: Int,
+    val timeLimitSeconds: Int = 0,
     val initialCells: List<PuzzleCell>
 )
 
@@ -574,16 +575,20 @@ object PuzzleEngine {
                     val (decoyType, alignedRot) = info?.second ?: (TileType.CORNER to rng.nextInt(4))
                     val compAnchor = info?.first?.anchor
 
+                    val hardDecoys = clampedLevel >= 15
                     val startRot = if (decoyType.isRotatable) {
                         when {
                             compAnchor == bp.source && coord in sourceNeighbors -> {
-                                if (rng.nextInt(100) < 55) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
+                                val pct = if (hardDecoys) 62 else 55
+                                if (rng.nextInt(100) < pct) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                             compAnchor == bp.source -> {
-                                if (rng.nextInt(100) < 42) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
+                                val pct = if (hardDecoys) 50 else 42
+                                if (rng.nextInt(100) < pct) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                             else -> {
-                                if (rng.nextInt(100) < 18) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
+                                val pct = if (hardDecoys) 28 else 18
+                                if (rng.nextInt(100) < pct) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                         }
                     } else 0
@@ -603,6 +608,7 @@ object PuzzleEngine {
         }
 
         // Scramble non-locked rotatable solution tiles
+        val scrambleChance = if (clampedLevel >= 50) 96 else 92
         for (i in cells.indices) {
             val cell = cells[i]
             if (!cell.isPartOfSolution || !cell.type.isRotatable || cell.isLocked) continue
@@ -622,17 +628,34 @@ object PuzzleEngine {
                     }
                     cells[i] = cell.copy(rotation = chosen)
                 }
-            } else if (rng.nextInt(100) < 92) {
+            } else if (rng.nextInt(100) < scrambleChance) {
                 val scrambleSteps = when (cell.type) {
                     TileType.STRAIGHT -> 1
-                    else -> when (rng.nextInt(6)) {
-                        0 -> 3
-                        1, 2 -> 2
-                        else -> 1
+                    else -> if (clampedLevel >= 25) {
+                        when (rng.nextInt(6)) {
+                            0, 1 -> 3
+                            2, 3 -> 2
+                            else -> 1
+                        }
+                    } else {
+                        when (rng.nextInt(6)) {
+                            0 -> 3
+                            1, 2 -> 2
+                            else -> 1
+                        }
                     }
                 }
                 cells[i] = cell.copy(rotation = (cell.solvedRotation + scrambleSteps) % 4)
             }
+        }
+
+        if (clampedLevel >= 10 && !isGuidedLevel1) {
+            injectDeceptiveSanctuaryRoutes(
+                gridSize = gridSize,
+                bp = bp,
+                cells = cells,
+                targetTrapCount = if (clampedLevel >= 151 || isFantastic) 2 else 1
+            )
         }
 
         // Guarantee required move complexity & ensure puzzle NEVER starts solved
@@ -750,6 +773,13 @@ object PuzzleEngine {
             isBoss -> (scaledWorldBase + 100L).coerceAtMost(430L)
             else -> scaledWorldBase.coerceAtMost(330L)
         }
+        val fantasticTimeLimit = if (isFantastic) {
+            val baseSeconds = if (gridSize <= 11) 180 else 210
+            val bossExtra = if (isBoss) 30 else 0
+            maxOf(baseSeconds + bossExtra, exactMinMoves * 3 + 30 + bossExtra).coerceAtMost(300)
+        } else {
+            0
+        }
 
         return PuzzleLevel(
             levelNumber = clampedLevel,
@@ -763,8 +793,251 @@ object PuzzleEngine {
             baseRewardPoints = baseReward,
             sanctuaryCount = bp.sanctuaries.size,
             crystalCount = evaluated.count { it.hasCrystal },
+            timeLimitSeconds = fantasticTimeLimit,
             initialCells = evaluated
         )
+    }
+
+    /**
+     * Builds up to [targetTrapCount] false-friend routes from a 2-port CORNER solution anchor
+     * through decoy tiles to a Sanctuary. Taking that path genuinely lights the Sanctuary,
+     * but turning the CORNER anchor toward the decoy cuts off at least one other required Sanctuary.
+     */
+    private fun injectDeceptiveSanctuaryRoutes(
+        gridSize: Int,
+        bp: LabyrinthBlueprint,
+        cells: MutableList<PuzzleCell>,
+        targetTrapCount: Int
+    ) {
+        if (targetTrapCount <= 0 || bp.sanctuaries.size < 2) return
+
+        val sanctuarySet = bp.sanctuaries.toSet()
+        val parentMap = mutableMapOf<Coord, Coord?>()
+        val bfsOrder = mutableListOf<Coord>()
+        val q = ArrayDeque<Coord>()
+        parentMap[bp.source] = null
+        q.add(bp.source)
+        while (q.isNotEmpty()) {
+            val cur = q.removeFirst()
+            bfsOrder.add(cur)
+            for (dir in bp.adj[cur].orEmpty()) {
+                val nb = Coord(cur.r + dir.dRow, cur.c + dir.dCol)
+                if (nb in bp.treeNodes && nb !in parentMap) {
+                    parentMap[nb] = cur
+                    q.add(nb)
+                }
+            }
+        }
+
+        val downstreamSanctuaries = mutableMapOf<Coord, MutableSet<Coord>>()
+        for (node in bfsOrder.asReversed()) {
+            val set = mutableSetOf<Coord>()
+            if (node in sanctuarySet) set.add(node)
+            for (dir in bp.adj[node].orEmpty()) {
+                val nb = Coord(node.r + dir.dRow, node.c + dir.dCol)
+                if (parentMap[nb] == node) {
+                    set.addAll(downstreamSanctuaries[nb].orEmpty())
+                }
+            }
+            downstreamSanctuaries[node] = set
+        }
+
+        val usedTrapCells = mutableSetOf<Coord>()
+        val trappedSanctuaries = mutableSetOf<Coord>()
+        var created = 0
+
+        for (anchor in bfsOrder) {
+            if (created >= targetTrapCount) break
+            if (anchor == bp.source || anchor in sanctuarySet) continue
+            val anchorIdx = anchor.r * gridSize + anchor.c
+            val anchorCell = cells[anchorIdx]
+            if (!anchorCell.isPartOfSolution || anchorCell.isLocked || anchorCell.type != TileType.CORNER) continue
+
+            val parent = parentMap[anchor] ?: continue
+            val dParent = directionBetween(anchor, parent)
+            val anchorDirs = bp.adj[anchor].orEmpty()
+            val dChild = anchorDirs.firstOrNull { it != dParent } ?: continue
+            val dTrap = dChild.opposite()
+            val startCell = Coord(anchor.r + dTrap.dRow, anchor.c + dTrap.dCol)
+            if (startCell.r !in 0 until gridSize || startCell.c !in 0 until gridSize) continue
+            if (startCell in bp.treeNodes || startCell in bp.obstacles || startCell in usedTrapCells) continue
+
+            val anchorDownstream = downstreamSanctuaries[anchor].orEmpty()
+            if (anchorDownstream.isEmpty()) continue
+
+            val candidateTargets = bp.sanctuaries.filter { s ->
+                s !in trappedSanctuaries && (s !in anchorDownstream || anchorDownstream.size >= 2)
+            }
+            if (candidateTargets.isEmpty()) continue
+
+            var chosenPath: List<Coord>? = null
+            var chosenSanctuary: Coord? = null
+
+            for (targetSanctuary in candidateTargets) {
+                val visited = mutableSetOf(startCell)
+                val prevMap = mutableMapOf<Coord, Coord?>(startCell to null)
+                val pathQ = ArrayDeque<Coord>()
+                pathQ.add(startCell)
+
+                while (pathQ.isNotEmpty() && chosenPath == null) {
+                    val cur = pathQ.removeFirst()
+                    val treeNeighbors = Direction.entries.mapNotNull { d ->
+                        val nr = cur.r + d.dRow
+                        val nc = cur.c + d.dCol
+                        if (nr in 0 until gridSize && nc in 0 until gridSize) {
+                            val nb = Coord(nr, nc)
+                            if (nb in bp.treeNodes) nb else null
+                        } else null
+                    }.toSet()
+
+                    val touchesTarget = targetSanctuary in treeNeighbors
+                    val allowedNeighbors = when {
+                        cur == startCell && touchesTarget -> setOf(anchor, targetSanctuary)
+                        cur == startCell -> setOf(anchor)
+                        touchesTarget -> setOf(targetSanctuary)
+                        else -> emptySet()
+                    }
+                    if (!treeNeighbors.all { it in allowedNeighbors }) continue
+
+                    if (touchesTarget) {
+                        val path = mutableListOf<Coord>()
+                        var p: Coord? = cur
+                        while (p != null) {
+                            path.add(p)
+                            p = prevMap[p]
+                        }
+                        path.reverse()
+                        if (path.size in 1..6) {
+                            chosenPath = path
+                            chosenSanctuary = targetSanctuary
+                        }
+                        break
+                    }
+
+                    if (treeNeighbors.any { it != anchor && cur != startCell }) continue
+
+                    var depth = 0
+                    var walk: Coord? = cur
+                    while (walk != null) {
+                        depth++
+                        walk = prevMap[walk]
+                    }
+                    if (depth >= 6) continue
+
+                    for (d in Direction.entries) {
+                        val nr = cur.r + d.dRow
+                        val nc = cur.c + d.dCol
+                        if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
+                        val nxt = Coord(nr, nc)
+                        if (nxt in visited || nxt in bp.treeNodes || nxt in bp.obstacles || nxt in usedTrapCells) continue
+                        visited.add(nxt)
+                        prevMap[nxt] = cur
+                        pathQ.add(nxt)
+                    }
+                }
+                if (chosenPath != null) break
+            }
+
+            val bridge = chosenPath ?: continue
+            val targetSanctuary = chosenSanctuary ?: continue
+
+            // Temporarily write bridge cells and verify that in the entire non-tree graph
+            // (with STRAIGHT tiles restricted to 1 axis and decoys/CORNERs 4-way),
+            // this bridge touches ONLY {anchor, targetSanctuary} and NO third treeNode!
+            val backupCells = bridge.map { c -> (c.r * gridSize + c.c) to cells[c.r * gridSize + c.c] }
+            for (i in bridge.indices) {
+                val c = bridge[i]
+                val inDir = if (i == 0) directionBetween(c, anchor) else directionBetween(c, bridge[i - 1])
+                val outDir = if (i == bridge.lastIndex) directionBetween(c, targetSanctuary) else directionBetween(c, bridge[i + 1])
+                val (trapType, alignedRot) = resolveTileForDirections(setOf(inDir, outDir))
+                val startRot = if (i == bridge.lastIndex) {
+                    if (trapType == TileType.CORNER) (alignedRot + 2) % 4 else (alignedRot + 1) % 4
+                } else alignedRot
+                val idx = c.r * gridSize + c.c
+                cells[idx] = PuzzleCell(
+                    row = c.r,
+                    col = c.c,
+                    type = trapType,
+                    rotation = startRot,
+                    solvedRotation = alignedRot,
+                    isLocked = false,
+                    isPartOfSolution = false,
+                    hasCrystal = false
+                )
+            }
+
+            if (!isBridgeStrictlyIsolatedToAnchorAndTarget(gridSize, bp, cells, bridge, anchor, targetSanctuary)) {
+                for ((idx, oldCell) in backupCells) {
+                    cells[idx] = oldCell
+                }
+                continue
+            }
+
+            usedTrapCells.addAll(bridge)
+            trappedSanctuaries.add(targetSanctuary)
+            created++
+        }
+    }
+
+    private fun isBridgeStrictlyIsolatedToAnchorAndTarget(
+        gridSize: Int,
+        bp: LabyrinthBlueprint,
+        cells: List<PuzzleCell>,
+        bridge: List<Coord>,
+        anchor: Coord,
+        targetSanctuary: Coord
+    ): Boolean {
+        val totalStates = gridSize * gridSize * 2
+        val visited = BooleanArray(totalStates)
+        val queue = ArrayDeque<Int>()
+        for (c in bridge) {
+            val idx = c.r * gridSize + c.c
+            for (ch in 0..1) {
+                val st = idx * 2 + ch
+                if (!visited[st]) {
+                    visited[st] = true
+                    queue.add(st)
+                }
+            }
+        }
+        val touchedTreeNodes = mutableSetOf<Coord>()
+        while (queue.isNotEmpty()) {
+            val state = queue.removeFirst()
+            val idx = state / 2
+            val channel = state % 2
+            val cell = cells[idx]
+            val coord = Coord(cell.row, cell.col)
+            if (coord in bp.treeNodes) {
+                touchedTreeNodes.add(coord)
+                continue
+            }
+            val exitDirs = when (cell.type) {
+                TileType.OBSTACLE, TileType.EMPTY, TileType.SANCTUARY -> emptyList()
+                TileType.STRAIGHT -> if (channel == 0) {
+                    listOf(Direction.UP, Direction.DOWN)
+                } else {
+                    listOf(Direction.LEFT, Direction.RIGHT)
+                }
+                else -> Direction.entries
+            }
+            for (dir in exitDirs) {
+                val nr = cell.row + dir.dRow
+                val nc = cell.col + dir.dCol
+                if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
+                val nIdx = nr * gridSize + nc
+                val nCell = cells[nIdx]
+                if (nCell.type == TileType.OBSTACLE || nCell.type == TileType.EMPTY) continue
+                val nextChan = if (nCell.type == TileType.STRAIGHT) {
+                    if (dir.opposite() == Direction.UP || dir.opposite() == Direction.DOWN) 0 else 1
+                } else 0
+                val nextState = nIdx * 2 + nextChan
+                if (!visited[nextState]) {
+                    visited[nextState] = true
+                    queue.add(nextState)
+                }
+            }
+        }
+        return touchedTreeNodes == setOf(anchor, targetSanctuary)
     }
 
     private fun tryBuildLabyrinthBlueprint(
@@ -2471,6 +2744,8 @@ object PuzzleEngine {
         while (queue.isNotEmpty()) {
             val idx = queue.removeFirst()
             val cell = cells[idx]
+            // Sanctuaries receive and absorb energy as destination endpoints without forwarding back out.
+            if (cell.type == TileType.SANCTUARY) continue
             val conns = cell.connections()
             for (dir in conns) {
                 val nr = cell.row + dir.dRow

@@ -545,6 +545,7 @@ private fun AtelierAppSession(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.setAppInForeground(false)
                     audioManager.onAppPause()
                     val dash = (dashboardUiState as? UiState.Success)?.data
                     if (dash != null) {
@@ -552,6 +553,7 @@ private fun AtelierAppSession(
                     }
                 }
                 Lifecycle.Event.ON_RESUME -> {
+                    viewModel.setAppInForeground(true)
                     audioManager.onAppResume()
                     AtelierNotificationManager.loadState(context)
                     viewModel.refreshConnectivity()
