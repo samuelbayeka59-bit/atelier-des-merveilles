@@ -17,17 +17,45 @@ data class OfficialStoreSpec(
 
 object StoreDistributionHelper {
 
-    const val FALLBACK_WEB_STORES_URL = "https://atelier-des-merveilles.pages.dev/#stores"
+    const val PALM_STORE_URL = "https://www.palmstore.net/"
+    const val AHA_GAMES_URL = "https://www.ahagames.com/"
+    const val UPTODOWN_URL = "https://en.uptodown.com/"
+    const val FALLBACK_WEB_STORES_URL = PALM_STORE_URL
 
     /**
-     * Boutique officielle autorisée (hors Google Play Store).
+     * Boutiques officielles autorisées par priorité : Palm Store > Aha Games > Uptodown.
+     * Google Play Store (com.android.vending) est strictement exclu pour le moment.
      */
     val priorityStores: List<OfficialStoreSpec> = listOf(
+        OfficialStoreSpec(
+            id = "palm_store",
+            displayName = "Palm Store",
+            packageName = "com.transsnet.palmstore",
+            webUrl = PALM_STORE_URL,
+            deepLinkSchemes = { pkg ->
+                listOf(
+                    "palmstore://details?id=$pkg",
+                    "market://details?id=$pkg"
+                )
+            }
+        ),
+        OfficialStoreSpec(
+            id = "aha_games",
+            displayName = "Aha Games",
+            packageName = "com.transsnet.ahagames",
+            webUrl = AHA_GAMES_URL,
+            deepLinkSchemes = { pkg ->
+                listOf(
+                    "ahagame://details?id=$pkg",
+                    "market://details?id=$pkg"
+                )
+            }
+        ),
         OfficialStoreSpec(
             id = "uptodown",
             displayName = "Uptodown",
             packageName = "com.uptodown",
-            webUrl = "https://en.uptodown.com/",
+            webUrl = UPTODOWN_URL,
             deepLinkSchemes = { pkg ->
                 listOf(
                     "uptodown://app/$pkg",
@@ -53,14 +81,20 @@ object StoreDistributionHelper {
     }
 
     /**
-     * Retourne la boutique prioritaire installée sur l'appareil (en excluant Google Play Store).
+     * Retourne la boutique prioritaire installée sur l'appareil (Palm Store > Aha Games > Uptodown),
+     * en privilégiant d'abord le store d'installation d'origine s'il est dans la liste.
      */
     fun findBestInstalledStore(context: Context): OfficialStoreSpec? {
+        val installer = getInstallerPackageNameCompat(context)
+        if (installer != null) {
+            priorityStores.firstOrNull { it.packageName == installer && isPackageInstalled(context, it.packageName) }
+                ?.let { return it }
+        }
         return priorityStores.firstOrNull { isPackageInstalled(context, it.packageName) }
     }
 
     fun resolvePriorityStoreLabel(context: Context): String {
-        return findBestInstalledStore(context)?.displayName ?: "Uptodown"
+        return findBestInstalledStore(context)?.displayName ?: "Palm Store"
     }
 
     fun getInstallerPackageNameCompat(context: Context): String? {
@@ -84,7 +118,7 @@ object StoreDistributionHelper {
 
     /**
      * Active la redirection obligatoire uniquement si REQUIRE_OFFICIAL_STORE_INSTALL=true
-     * (à activer dans Secrets une fois le jeu publié sur les boutiques).
+     * (désactivé par défaut avant publication finale).
      */
     fun shouldBlockForOfficialStore(context: Context): Boolean {
         if (!BuildConfig.REQUIRE_OFFICIAL_STORE_INSTALL) return false
@@ -92,8 +126,8 @@ object StoreDistributionHelper {
     }
 
     /**
-     * Ouvre la boutique officielle Uptodown si installée,
-     * ou à défaut le lien web officiel (jamais Google Play Store).
+     * Ouvre la boutique officielle d'origine ou prioritaire (Palm Store > Aha Games > Uptodown),
+     * ou à défaut le site web Palm Store (jamais la page de politiques, jamais Google Play Store).
      */
     fun openPriorityStore(context: Context): Boolean {
         val appPkg = context.packageName
@@ -129,11 +163,12 @@ object StoreDistributionHelper {
             if (launchOpened) return true
         }
 
-        // Aucun store alternatif installé localement : redirection vers le portail web officiel des stores
-        val webTargets = listOf(
-            FALLBACK_WEB_STORES_URL,
-            priorityStores.first().webUrl
-        )
+        val webTargets = listOfNotNull(
+            bestStore?.webUrl,
+            PALM_STORE_URL,
+            AHA_GAMES_URL,
+            UPTODOWN_URL
+        ).distinct()
         for (url in webTargets) {
             if (ExternalLinkOpener.openInBrowser(context, url)) {
                 return true

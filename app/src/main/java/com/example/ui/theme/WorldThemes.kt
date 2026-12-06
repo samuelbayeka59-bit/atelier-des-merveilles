@@ -151,38 +151,38 @@ object WorldThemes {
             obstacleAccent = Color(0xFFB06D54),
             bannerAccent = Color(0xFF7B4B2A)
         ),
-        // 4. Canaux de Venise — Venetian Lagoon & Murano Mint
+        // 4. Canaux de Venise — Venetian Crimson, Rose Marble & Palace Gold
         WorldVisualTheme(
             biomeIndex = 3,
             isGhostBoss = false,
-            styleLabel = "Lagune & Murano",
-            screenBgTop = Color(0xFF12525E).copy(alpha = 0.18f),
-            screenBgBottom = Color(0xFF4ECDC4).copy(alpha = 0.06f),
-            boardBgStart = Color(0xFF0E2F3B),
-            boardBgEnd = Color(0xFF06171E),
-            boardBorder = Color(0xFFE9C46A),
-            patternColor = Color(0xFF4ECDC4).copy(alpha = 0.12f),
+            styleLabel = "Pourpre & Or de Venise",
+            screenBgTop = Color(0xFF8E2949).copy(alpha = 0.22f),
+            screenBgBottom = Color(0xFFF6C453).copy(alpha = 0.08f),
+            boardBgStart = Color(0xFF471226),
+            boardBgEnd = Color(0xFF210611),
+            boardBorder = Color(0xFFF6C453),
+            patternColor = Color(0xFFFF8FA3).copy(alpha = 0.13f),
             patternStyle = BoardPatternStyle.RIPPLES,
             tileCornerDp = 12f,
-            tileUnpowered = Color(0xFF174554),
-            tilePowered = Color(0xFF226378),
-            tileSource = Color(0xFF382C11),
-            tileSanctuaryPowered = Color(0xFF0F4C46),
-            tileObstacle = Color(0xFF102A33),
-            borderUnpowered = Color(0xFF2E6F82),
-            borderPowered = Color(0xFFF4D35E),
-            borderSanctuaryPowered = Color(0xFF4ECDC4),
-            pipeUnpowered = Color(0xFF699EAD),
-            pipePowered = Color(0xFFF4D35E),
-            energyGlow = Color(0xFFFFE899),
-            energyHubCore = Color(0xFFFFFAE6),
-            sourceColor = Color(0xFFE9C46A),
-            sanctuaryUnpoweredColor = Color(0xFF49707A),
-            sanctuaryPoweredColor = Color(0xFF4ECDC4),
-            crystalColor = Color(0xFF72EFDD),
-            obstacleBlock = Color(0xFF1D414D),
-            obstacleAccent = Color(0xFF4B8494),
-            bannerAccent = Color(0xFF1A4B5C)
+            tileUnpowered = Color(0xFF661C37),
+            tilePowered = Color(0xFF8E2949),
+            tileSource = Color(0xFF4D320E),
+            tileSanctuaryPowered = Color(0xFF174F46),
+            tileObstacle = Color(0xFF330C1B),
+            borderUnpowered = Color(0xFFA84266),
+            borderPowered = Color(0xFFF6C453),
+            borderSanctuaryPowered = Color(0xFF56E39F),
+            pipeUnpowered = Color(0xFFD1829D),
+            pipePowered = Color(0xFFF6C453),
+            energyGlow = Color(0xFFFFE599),
+            energyHubCore = Color(0xFFFFF8E6),
+            sourceColor = Color(0xFFF6C453),
+            sanctuaryUnpoweredColor = Color(0xFF94576E),
+            sanctuaryPoweredColor = Color(0xFF56E39F),
+            crystalColor = Color(0xFFFFB5A7),
+            obstacleBlock = Color(0xFF4F162B),
+            obstacleAccent = Color(0xFFC25B7E),
+            bannerAccent = Color(0xFF8E2949)
         ),
         // 5. Acropole des Nuages — Royal Amethyst & Starlight
         WorldVisualTheme(
@@ -418,9 +418,193 @@ object WorldThemes {
         bannerAccent = Color(0xFF9C2D41)
     )
 
-    fun themeFor(worldNumber: Int, isBoss: Boolean = false): WorldVisualTheme {
+    private val fantasticBiomes: List<WorldVisualTheme> = listOf(
+        // Fantastic 1: Abyssal Neon Cyan & Obsidian
+        WorldVisualTheme(
+            biomeIndex = 101,
+            isGhostBoss = false,
+            styleLabel = "Abysse Néon",
+            screenBgTop = Color(0xFF061630).copy(alpha = 0.34f),
+            screenBgBottom = Color(0xFF00F5D4).copy(alpha = 0.12f),
+            boardBgStart = Color(0xFF050A1F),
+            boardBgEnd = Color(0xFF02040D),
+            boardBorder = Color(0xFF00F5D4),
+            patternColor = Color(0xFF00F5D4).copy(alpha = 0.14f),
+            patternStyle = BoardPatternStyle.CONSTELLATION,
+            tileCornerDp = 7f,
+            tileUnpowered = Color(0xFF0B1736),
+            tilePowered = Color(0xFF0C3454),
+            tileSource = Color(0xFF2B124C),
+            tileSanctuaryPowered = Color(0xFF084B47),
+            tileObstacle = Color(0xFF060A17),
+            borderUnpowered = Color(0xFF1D3B6E),
+            borderPowered = Color(0xFF00F5D4),
+            borderSanctuaryPowered = Color(0xFFFF2A85),
+            pipeUnpowered = Color(0xFF4769A6),
+            pipePowered = Color(0xFF00F5D4),
+            energyGlow = Color(0xFF72EFDD),
+            energyHubCore = Color(0xFFFFFFFF),
+            sourceColor = Color(0xFFFF2A85),
+            sanctuaryUnpoweredColor = Color(0xFF3B5A8C),
+            sanctuaryPoweredColor = Color(0xFF00F5D4),
+            crystalColor = Color(0xFFFFD166),
+            obstacleBlock = Color(0xFF121C3D),
+            obstacleAccent = Color(0xFF38BDF8),
+            bannerAccent = Color(0xFF0A102A)
+        ),
+        // Fantastic 2: Plasma Magenta & Void Indigo
+        WorldVisualTheme(
+            biomeIndex = 102,
+            isGhostBoss = false,
+            styleLabel = "Vortex Plasma",
+            screenBgTop = Color(0xFF23083A).copy(alpha = 0.34f),
+            screenBgBottom = Color(0xFFFF2A85).copy(alpha = 0.12f),
+            boardBgStart = Color(0xFF150426),
+            boardBgEnd = Color(0xFF070112),
+            boardBorder = Color(0xFFFF2A85),
+            patternColor = Color(0xFFC77DFF).copy(alpha = 0.15f),
+            patternStyle = BoardPatternStyle.HEX_FORGE,
+            tileCornerDp = 9f,
+            tileUnpowered = Color(0xFF270C42),
+            tilePowered = Color(0xFF4A146E),
+            tileSource = Color(0xFF3D0C33),
+            tileSanctuaryPowered = Color(0xFF0D4454),
+            tileObstacle = Color(0xFF130621),
+            borderUnpowered = Color(0xFF5C248F),
+            borderPowered = Color(0xFFFF2A85),
+            borderSanctuaryPowered = Color(0xFF38BDF8),
+            pipeUnpowered = Color(0xFF8C4FC4),
+            pipePowered = Color(0xFFFF5CA8),
+            energyGlow = Color(0xFFFF99C8),
+            energyHubCore = Color(0xFFFFF0F7),
+            sourceColor = Color(0xFFFFD166),
+            sanctuaryUnpoweredColor = Color(0xFF6B3E94),
+            sanctuaryPoweredColor = Color(0xFF38BDF8),
+            crystalColor = Color(0xFF00F5D4),
+            obstacleBlock = Color(0xFF2D1247),
+            obstacleAccent = Color(0xFFA855F7),
+            bannerAccent = Color(0xFF1D0B38)
+        ),
+        // Fantastic 3: Quantum Aurora & Solar Prism
+        WorldVisualTheme(
+            biomeIndex = 103,
+            isGhostBoss = false,
+            styleLabel = "Prisme Quantique",
+            screenBgTop = Color(0xFF0B2430).copy(alpha = 0.32f),
+            screenBgBottom = Color(0xFFA855F7).copy(alpha = 0.12f),
+            boardBgStart = Color(0xFF071721),
+            boardBgEnd = Color(0xFF02080D),
+            boardBorder = Color(0xFFA855F7),
+            patternColor = Color(0xFF38BDF8).copy(alpha = 0.14f),
+            patternStyle = BoardPatternStyle.STARBURST,
+            tileCornerDp = 11f,
+            tileUnpowered = Color(0xFF102838),
+            tilePowered = Color(0xFF1B4563),
+            tileSource = Color(0xFF2D1645),
+            tileSanctuaryPowered = Color(0xFF114D44),
+            tileObstacle = Color(0xFF081621),
+            borderUnpowered = Color(0xFF265778),
+            borderPowered = Color(0xFF38BDF8),
+            borderSanctuaryPowered = Color(0xFFE9FF70),
+            pipeUnpowered = Color(0xFF5386A8),
+            pipePowered = Color(0xFF38BDF8),
+            energyGlow = Color(0xFFA855F7),
+            energyHubCore = Color(0xFFFFFFFF),
+            sourceColor = Color(0xFFE9FF70),
+            sanctuaryUnpoweredColor = Color(0xFF3B6682),
+            sanctuaryPoweredColor = Color(0xFF00F5D4),
+            crystalColor = Color(0xFFFF4D6D),
+            obstacleBlock = Color(0xFF163245),
+            obstacleAccent = Color(0xFF7DD3FC),
+            bannerAccent = Color(0xFF0B2239)
+        )
+    )
+
+    private val fantasticBossTheme = WorldVisualTheme(
+        biomeIndex = 199,
+        isGhostBoss = true,
+        styleLabel = "Citadelle Abyssale",
+        screenBgTop = Color(0xFF28042E).copy(alpha = 0.36f),
+        screenBgBottom = Color(0xFF00F5D4).copy(alpha = 0.14f),
+        boardBgStart = Color(0xFF12021C),
+        boardBgEnd = Color(0xFF04000A),
+        boardBorder = Color(0xFF00F5D4),
+        patternColor = Color(0xFFFF2A85).copy(alpha = 0.16f),
+        patternStyle = BoardPatternStyle.PHANTOM_MIST,
+        tileCornerDp = 8f,
+        tileUnpowered = Color(0xFF1D072E),
+        tilePowered = Color(0xFF3E0A47),
+        tileSource = Color(0xFF4F0A2D),
+        tileSanctuaryPowered = Color(0xFF073D4A),
+        tileObstacle = Color(0xFF10031A),
+        borderUnpowered = Color(0xFF5A1E75).copy(alpha = 0.80f),
+        borderPowered = Color(0xFFFF2A85),
+        borderSanctuaryPowered = Color(0xFF00F5D4),
+        pipeUnpowered = Color(0xFFAA6BC9).copy(alpha = 0.52f),
+        pipePowered = Color(0xFF00F5D4),
+        energyGlow = Color(0xFFFF2A85),
+        energyHubCore = Color(0xFFFFFFFF),
+        sourceColor = Color(0xFFFF2A85),
+        sanctuaryUnpoweredColor = Color(0xFF7E49A1).copy(alpha = 0.78f),
+        sanctuaryPoweredColor = Color(0xFF00F5D4),
+        crystalColor = Color(0xFFFFD166),
+        obstacleBlock = Color(0xFF270A3B),
+        obstacleAccent = Color(0xFFC084FC),
+        bannerAccent = Color(0xFF3A0642)
+    )
+
+    private fun blendColor(a: Color, b: Color, ratio: Float): Color {
+        val t = ratio.coerceIn(0f, 1f)
+        return Color(
+            red = a.red + (b.red - a.red) * t,
+            green = a.green + (b.green - a.green) * t,
+            blue = a.blue + (b.blue - a.blue) * t,
+            alpha = a.alpha + (b.alpha - a.alpha) * t
+        )
+    }
+
+    fun themeFor(
+        worldNumber: Int,
+        isBoss: Boolean = false,
+        isFantastic: Boolean = worldNumber >= 801
+    ): WorldVisualTheme {
+        if (isFantastic) {
+            if (isBoss) return fantasticBossTheme
+            val idx = (worldNumber.coerceAtLeast(801) - 801) % fantasticBiomes.size
+            val base = fantasticBiomes[idx]
+            val cycle = ((worldNumber.coerceAtLeast(801) - 801) / fantasticBiomes.size) % 5
+            if (cycle == 0) return base
+            val tint = when (cycle) {
+                1 -> Color(0xFF00F5D4)
+                2 -> Color(0xFFFF2A85)
+                3 -> Color(0xFFFFD166)
+                else -> Color(0xFF38BDF8)
+            }
+            return base.copy(
+                biomeIndex = base.biomeIndex + cycle * 10,
+                boardBorder = blendColor(base.boardBorder, tint, 0.35f),
+                pipePowered = blendColor(base.pipePowered, tint, 0.25f),
+                bannerAccent = blendColor(base.bannerAccent, tint, 0.20f)
+            )
+        }
         if (isBoss) return ghostBossTheme
-        val index = (worldNumber.coerceAtLeast(1) - 1) % baseBiomes.size
-        return baseBiomes[index]
+        val clamped = worldNumber.coerceAtLeast(1)
+        val index = (clamped - 1) % baseBiomes.size
+        val base = baseBiomes[index]
+        val cycle = (clamped - 1) / baseBiomes.size
+        if (cycle == 0) return base
+        // Shift neighboring worlds across cycles so later worlds always feel fresh and distinct
+        val neighbor = baseBiomes[(index + (cycle % 7) + 1) % baseBiomes.size]
+        val blendRatio = 0.22f + ((cycle % 3) * 0.08f)
+        return base.copy(
+            biomeIndex = clamped,
+            boardBgStart = blendColor(base.boardBgStart, neighbor.boardBgStart, blendRatio),
+            boardBgEnd = blendColor(base.boardBgEnd, neighbor.boardBgEnd, blendRatio),
+            boardBorder = blendColor(base.boardBorder, neighbor.boardBorder, blendRatio),
+            tileUnpowered = blendColor(base.tileUnpowered, neighbor.tileUnpowered, blendRatio),
+            tilePowered = blendColor(base.tilePowered, neighbor.tilePowered, blendRatio),
+            bannerAccent = blendColor(base.bannerAccent, neighbor.bannerAccent, blendRatio),
+            screenBgTop = blendColor(base.screenBgTop, neighbor.screenBgTop, blendRatio)
+        )
     }
 }

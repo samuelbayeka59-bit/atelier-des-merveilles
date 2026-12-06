@@ -7,14 +7,17 @@ import android.content.Intent
 import android.net.Uri
 import com.example.i18n.AtelierStrings
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 object CommunityActions {
 
     private const val SUPPORT_EMAIL = "samuelbayeka59@gmail.com"
     const val DEFAULT_SITE_URL = "https://atelier-des-merveilles.pages.dev"
 
-    fun resolvedShareUrl(context: Context): String = DEFAULT_SITE_URL
+    /**
+     * Lien de partage vers Palm Store (ou son site si Palm Store n'est pas installé).
+     * N'utilise jamais le site officiel des politiques pour le partage du jeu.
+     */
+    fun resolvedShareUrl(context: Context): String = StoreDistributionHelper.PALM_STORE_URL
 
     fun copyShareLink(
         context: Context,
@@ -58,20 +61,17 @@ object CommunityActions {
         }
     }
 
+    /**
+     * Ouvre directement la boutique d'origine ou prioritaire (Palm Store / Aha Games / Uptodown)
+     * pour noter et commenter, ou le site de la boutique si aucune n'est installée.
+     */
     fun openPriorityStoreReview(
         context: Context,
-        scope: CoroutineScope,
+        @Suppress("UNUSED_PARAMETER") scope: CoroutineScope,
         strings: AtelierStrings,
         onFeedback: (String) -> Unit
     ) {
-        if (StoreDistributionHelper.findBestInstalledStore(context) != null) {
-            if (StoreDistributionHelper.openPriorityStore(context)) {
-                return
-            }
-        }
-
-        val webUrl = StoreDistributionHelper.FALLBACK_WEB_STORES_URL
-        if (!ExternalLinkOpener.openInBrowser(context, webUrl)) {
+        if (!StoreDistributionHelper.openPriorityStore(context)) {
             onFeedback(strings.storeFallbackMsg)
         }
     }

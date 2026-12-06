@@ -370,6 +370,15 @@ class GameRepository(
                     "seniorLargeText" to false,
                     "hapticsEnabled" to true,
                     "themeMode" to ThemeMode.DARK.name,
+                    "diamonds" to 0L,
+                    "loginStreakDays" to 0L,
+                    "lastLoginStreakDay" to 0L,
+                    "weeklyStreakRewardDay" to 0L,
+                    "bestComboStreak" to 0L,
+                    "fantasticLevelsCompleted" to 0L,
+                    "dailyChallengesCompletedToday" to 0L,
+                    "dailyChallengeDay" to 0L,
+                    "claimedChallengeIds" to "",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -544,7 +553,10 @@ class GameRepository(
         existingProgress: LevelProgress?,
         currentProfile: UserProfile,
         allLevelsCompletedCount: Int,
-        newTotalStars: Int
+        newTotalStars: Int,
+        diamondsEarned: Long,
+        bestComboInRun: Int,
+        isFantasticLevel: Boolean
     ): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
@@ -562,7 +574,10 @@ class GameRepository(
             existingProgress = existingProgress,
             currentProfile = currentProfile,
             allLevelsCompletedCount = allLevelsCompletedCount,
-            newTotalStars = newTotalStars
+            newTotalStars = newTotalStars,
+            diamondsEarned = diamondsEarned,
+            bestComboInRun = bestComboInRun,
+            isFantasticLevel = isFantasticLevel
         )
 
         return try {
@@ -610,6 +625,13 @@ class GameRepository(
             val safeCompleted = allLevelsCompletedCount.coerceIn(0, WorldCatalog.TOTAL_LEVELS).toLong()
             val nextWonCount = (currentProfile.gamesWonCount + 1L).coerceAtMost(100_000_000L)
             val safeStarsTotal = newTotalStars.coerceIn(0, WorldCatalog.TOTAL_MAX_STARS).toLong()
+            val newDiamonds = (currentProfile.diamonds + diamondsEarned.coerceAtLeast(0L)).coerceAtMost(100_000_000L)
+            val newComboBest = maxOf(currentProfile.bestComboStreak, bestComboInRun.toLong()).coerceAtMost(1_000_000L)
+            val newFantasticCompleted = if (isFantasticLevel && existingProgress?.completed != true) {
+                (currentProfile.fantasticLevelsCompleted + 1L).coerceAtMost(10_000L)
+            } else {
+                currentProfile.fantasticLevelsCompleted
+            }
 
             awaitCloudWrite(
                 userRef.update(
@@ -620,6 +642,9 @@ class GameRepository(
                         "levelsCompletedCount" to safeCompleted,
                         "gamesWonCount" to nextWonCount,
                         "totalStars" to safeStarsTotal,
+                        "diamonds" to newDiamonds,
+                        "bestComboStreak" to newComboBest,
+                        "fantasticLevelsCompleted" to newFantasticCompleted,
                         "currentGameId" to UserProfile.CURRENT_GAME_ID,
                         "currentGameName" to UserProfile.CURRENT_GAME_NAME,
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -858,7 +883,8 @@ class GameRepository(
         spec: MonumentSpec,
         existingMonument: BuiltMonument?,
         currentProfile: UserProfile,
-        newTotalMonumentsCount: Int
+        newTotalMonumentsCount: Int,
+        diamondsBonusOnComplete: Long
     ): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
@@ -894,7 +920,8 @@ class GameRepository(
             spec = spec,
             existingMonument = existingMonument,
             currentProfile = currentProfile,
-            newTotalMonumentsCount = newTotalMonumentsCount
+            newTotalMonumentsCount = newTotalMonumentsCount,
+            diamondsBonusOnComplete = diamondsBonusOnComplete
         )
         if (mirrorResult != null && mirrorResult.isFailure) {
             return mirrorResult
@@ -931,12 +958,17 @@ class GameRepository(
             }
 
             val newPoints = (currentProfile.points - cost).coerceAtLeast(0L)
-            val safeMonuments = newTotalMonumentsCount.coerceIn(0, 500).toLong()
+            val safeMonuments = newTotalMonumentsCount.coerceIn(0, 5000).toLong()
+            val bonusDiamonds = if (nextTier.toInt() >= WorldCatalog.MAX_MONUMENT_TIER) {
+                diamondsBonusOnComplete.coerceAtLeast(0L)
+            } else 0L
+            val newDiamonds = (currentProfile.diamonds + bonusDiamonds).coerceAtMost(100_000_000L)
             awaitCloudWrite(
                 userRef.update(
                     mapOf(
                         "points" to newPoints,
                         "monumentsBuiltCount" to safeMonuments,
+                        "diamonds" to newDiamonds,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -1090,29 +1122,55 @@ class GameRepository(
     override suspend fun purchaseShopItem(
         currentProfile: UserProfile,
         costPoints: Long,
+        costDiamonds: Long,
         addLives: Long,
         addHints: Long,
         addBonusMoves: Long,
+        unlimitedDurationMs: Long,
         nowMs: Long
     ): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
-        if (currentProfile.points < costPoints) {
+        if (costPoints > 0L && currentProfile.points < costPoints) {
             return Result.failure(IllegalStateException("Points insuffisants."))
         }
-        localMirror(uid)?.purchaseShopItem(currentProfile, costPoints, addLives, addHints, addBonusMoves, nowMs)
+        if (costDiamonds > 0L && currentProfile.diamonds < costDiamonds) {
+            return Result.failure(IllegalStateException("Diamants insuffisants."))
+        }
+        localMirror(uid)?.purchaseShopItem(
+            currentProfile = currentProfile,
+            costPoints = costPoints,
+            costDiamonds = costDiamonds,
+            addLives = addLives,
+            addHints = addHints,
+            addBonusMoves = addBonusMoves,
+            unlimitedDurationMs = unlimitedDurationMs,
+            nowMs = nowMs
+        )
         val userRef = db.collection("users").document(uid)
         val email = currentUserEmail().ifBlank { currentProfile.email }
         return try {
             val effectiveLives = currentProfile.effectiveLives(nowMs)
-            val nextLives = (effectiveLives + addLives).coerceIn(0L, UserProfile.MAX_LIVES)
-            val newPoints = (currentProfile.points - costPoints).coerceAtLeast(0L)
+            val nextLives = if (unlimitedDurationMs > 0L) {
+                UserProfile.MAX_LIVES
+            } else {
+                (effectiveLives + addLives).coerceIn(0L, UserProfile.MAX_LIVES)
+            }
+            val nextUnlimitedUntil = if (unlimitedDurationMs > 0L) {
+                maxOf(nowMs, currentProfile.unlimitedLivesUntilMs) + unlimitedDurationMs
+            } else {
+                currentProfile.unlimitedLivesUntilMs
+            }
+            val newPoints = (currentProfile.points - costPoints.coerceAtLeast(0L)).coerceAtLeast(0L)
+            val newDiamonds = (currentProfile.diamonds - costDiamonds.coerceAtLeast(0L)).coerceAtLeast(0L)
             awaitCloudWrite(
                 userRef.update(
                     mapOf(
                         "points" to newPoints,
+                        "diamonds" to newDiamonds,
                         "lives" to nextLives,
                         "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
+                        "unlimitedLivesUntilMs" to nextUnlimitedUntil,
                         "hints" to (currentProfile.hints + addHints).coerceIn(0L, 99999L),
                         "bonusMoves" to (currentProfile.bonusMoves + addBonusMoves).coerceIn(0L, 99999L),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -1129,6 +1187,82 @@ class GameRepository(
                 levelsCompletedCount = currentProfile.levelsCompletedCount,
                 totalStars = currentProfile.totalStars,
                 monumentsBuiltCount = currentProfile.monumentsBuiltCount
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
+        }
+    }
+
+    override suspend fun recordDailyOnlineStreak(
+        currentProfile: UserProfile,
+        todayEpochDay: Long
+    ): Result<Long> {
+        val uid = auth.currentUser?.uid ?: return Result.success(0L)
+        val mirrorRes = localMirror(uid)?.recordDailyOnlineStreak(currentProfile, todayEpochDay)
+        val diamondsReward = mirrorRes?.getOrDefault(0L) ?: 0L
+        if (currentProfile.lastLoginStreakDay >= todayEpochDay) {
+            return Result.success(0L)
+        }
+        val isConsecutive = (todayEpochDay - currentProfile.lastLoginStreakDay) == 1L
+        val nextStreak = if (isConsecutive) {
+            (currentProfile.loginStreakDays + 1L).coerceAtMost(100_000L)
+        } else {
+            1L
+        }
+        val completedWeek = nextStreak >= 7L && (nextStreak % 7L == 0L) && currentProfile.weeklyStreakRewardDay < todayEpochDay
+        val resolvedReward = if (completedWeek) UserProfile.WEEKLY_STREAK_BONUS_DIAMONDS else 0L
+        val newDiamonds = (currentProfile.diamonds + resolvedReward).coerceAtMost(100_000_000L)
+        val userRef = db.collection("users").document(uid)
+        return try {
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "loginStreakDays" to nextStreak,
+                        "lastLoginStreakDay" to todayEpochDay,
+                        "weeklyStreakRewardDay" to if (completedWeek) todayEpochDay else currentProfile.weeklyStreakRewardDay,
+                        "diamonds" to newDiamonds,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            )
+            Result.success(resolvedReward.coerceAtLeast(diamondsReward))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(resolvedReward)
+        }
+    }
+
+    override suspend fun claimDailyChallenge(
+        currentProfile: UserProfile,
+        challengeId: String,
+        rewardDiamonds: Long,
+        todayEpochDay: Long
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        val existingSet = currentProfile.resolvedClaimedChallengeIds(todayEpochDay)
+        if (challengeId in existingSet) {
+            return Result.failure(IllegalStateException("Défi déjà réclamé aujourd'hui."))
+        }
+        localMirror(uid)?.claimDailyChallenge(currentProfile, challengeId, rewardDiamonds, todayEpochDay)
+        val updatedSet = (existingSet + challengeId).joinToString(",").take(230)
+        val newDiamonds = (currentProfile.diamonds + rewardDiamonds.coerceAtLeast(0L)).coerceAtMost(100_000_000L)
+        val userRef = db.collection("users").document(uid)
+        return try {
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "diamonds" to newDiamonds,
+                        "dailyChallengeDay" to todayEpochDay,
+                        "claimedChallengeIds" to updatedSet,
+                        "dailyChallengesCompletedToday" to ((existingSet.size + 1).coerceAtMost(20)).toLong(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1192,10 +1326,10 @@ class GameRepository(
                     "displayName" to cleanName,
                     "points" to points.coerceAtLeast(0L),
                     "totalPointsEarned" to totalPointsEarned.coerceAtLeast(0L),
-                    "highestUnlockedLevel" to highestUnlockedLevel.coerceIn(1L, 5000L),
-                    "levelsCompletedCount" to levelsCompletedCount.coerceIn(0L, 5000L),
-                    "totalStars" to totalStars.coerceIn(0L, 15000L),
-                    "monumentsBuiltCount" to monumentsBuiltCount.coerceIn(0L, 500L),
+                    "highestUnlockedLevel" to highestUnlockedLevel.coerceIn(1L, 50000L),
+                    "levelsCompletedCount" to levelsCompletedCount.coerceIn(0L, 50000L),
+                    "totalStars" to totalStars.coerceIn(0L, 150000L),
+                    "monumentsBuiltCount" to monumentsBuiltCount.coerceIn(0L, 5000L),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -1209,10 +1343,10 @@ class GameRepository(
                     "displayName" to cleanName,
                     "points" to points.coerceAtLeast(0L),
                     "totalPointsEarned" to totalPointsEarned.coerceAtLeast(0L),
-                    "highestUnlockedLevel" to highestUnlockedLevel.coerceIn(1L, 5000L),
-                    "levelsCompletedCount" to levelsCompletedCount.coerceIn(0L, 5000L),
-                    "totalStars" to totalStars.coerceIn(0L, 15000L),
-                    "monumentsBuiltCount" to monumentsBuiltCount.coerceIn(0L, 500L),
+                    "highestUnlockedLevel" to highestUnlockedLevel.coerceIn(1L, 50000L),
+                    "levelsCompletedCount" to levelsCompletedCount.coerceIn(0L, 50000L),
+                    "totalStars" to totalStars.coerceIn(0L, 150000L),
+                    "monumentsBuiltCount" to monumentsBuiltCount.coerceIn(0L, 5000L),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (cleanEmail.isNotBlank()) {
@@ -1244,9 +1378,9 @@ class GameRepository(
                 userId = uid,
                 displayName = cleanName,
                 totalPointsEarned = totalPointsEarned.coerceAtLeast(0L),
-                highestUnlockedLevel = highestUnlockedLevel.coerceIn(1L, 5000L),
-                levelsCompletedCount = levelsCompletedCount.coerceIn(0L, 5000L),
-                totalStars = totalStars.coerceIn(0L, 15000L),
+                highestUnlockedLevel = highestUnlockedLevel.coerceIn(1L, 50000L),
+                levelsCompletedCount = levelsCompletedCount.coerceIn(0L, 50000L),
+                totalStars = totalStars.coerceIn(0L, 150000L),
                 gamesWonCount = safeWins,
                 gamesLostCount = safeLosses
             )

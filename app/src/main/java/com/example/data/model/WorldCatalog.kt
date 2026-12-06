@@ -12,7 +12,8 @@ data class WorldInfo(
     @DrawableRes val imageRes: Int,
     val levelRange: IntRange,
     val primaryHex: Long,
-    val accentHex: Long
+    val accentHex: Long,
+    val isFantastic: Boolean = false
 )
 
 data class MonumentSpec(
@@ -26,7 +27,8 @@ data class MonumentSpec(
     val tier2Cost: Long,
     val tier3Cost: Long,
     val passiveBonusPerLevel: Long,
-    val prevTierMaxBonus: Long = 0L
+    val prevTierMaxBonus: Long = 0L,
+    val completionDiamonds: Long = 3L
 ) {
     fun costForNextTier(currentTier: Int): Long = when (currentTier) {
         0 -> tier1Cost
@@ -39,7 +41,7 @@ data class MonumentSpec(
         tier <= 0 -> 0L
         tier >= 3 -> passiveBonusPerLevel
         else -> {
-            val delta = (passiveBonusPerLevel - prevTierMaxBonus).coerceAtLeast(3L)
+            val delta = (passiveBonusPerLevel - prevTierMaxBonus).coerceAtLeast(0L)
             prevTierMaxBonus + (delta * tier) / 3L
         }
     }
@@ -61,6 +63,7 @@ data class TrophySpec(
 )
 
 data class ArchitectRank(
+    val tierNumber: Int,
     val title: String,
     val minPoints: Long,
     val nextPoints: Long?
@@ -97,12 +100,25 @@ data class LeaderboardSnapshot(
     val isCloudSource: Boolean
 )
 
+data class DailyChallengeSpec(
+    val id: String,
+    val title: String,
+    val description: String,
+    val targetCount: Int,
+    val rewardDiamonds: Long
+)
+
 object WorldCatalog {
 
-    const val TOTAL_WORLDS = 100
+    const val CLASSIC_WORLDS = 800
+    const val FANTASTIC_WORLDS = 200
+    const val TOTAL_WORLDS = CLASSIC_WORLDS + FANTASTIC_WORLDS // 1 000 mondes
     const val LEVELS_PER_WORLD = 50
-    const val TOTAL_LEVELS = TOTAL_WORLDS * LEVELS_PER_WORLD // 5 000
-    const val TOTAL_MAX_STARS = TOTAL_LEVELS * 3 // 15 000
+    const val CLASSIC_TOTAL_LEVELS = CLASSIC_WORLDS * LEVELS_PER_WORLD // 40 000 niveaux classiques
+    const val FANTASTIC_START_WORLD = CLASSIC_WORLDS + 1 // Monde 801
+    const val FANTASTIC_START_LEVEL = CLASSIC_TOTAL_LEVELS + 1 // Niveau 40 001
+    const val TOTAL_LEVELS = TOTAL_WORLDS * LEVELS_PER_WORLD // 50 000 niveaux
+    const val TOTAL_MAX_STARS = TOTAL_LEVELS * 3 // 150 000 étoiles
     const val MAX_MONUMENT_TIER = 3
 
     val worlds: List<WorldInfo> = buildAllWorlds()
@@ -116,6 +132,37 @@ object WorldCatalog {
             monuments[idx].id to monuments.getOrNull(idx - 1)
         }
 
+    val dailyChallenges: List<DailyChallengeSpec> = listOf(
+        DailyChallengeSpec(
+            id = "ch_three_stars_1",
+            title = "Précision d'Architecte",
+            description = "Terminer 1 niveau avec 3 étoiles aujourd'hui",
+            targetCount = 1,
+            rewardDiamonds = 3L
+        ),
+        DailyChallengeSpec(
+            id = "ch_wins_3",
+            title = "Série Victorieuse",
+            description = "Remporter 3 niveaux aujourd'hui",
+            targetCount = 3,
+            rewardDiamonds = 4L
+        ),
+        DailyChallengeSpec(
+            id = "ch_sanctuaries_12",
+            title = "Maître de Lumière",
+            description = "Illuminer 12 sanctuaires aujourd'hui",
+            targetCount = 12,
+            rewardDiamonds = 5L
+        ),
+        DailyChallengeSpec(
+            id = "ch_wins_5",
+            title = "Stratège Infatigable",
+            description = "Remporter 5 niveaux (ou 1 Boss/Fantastique)",
+            targetCount = 5,
+            rewardDiamonds = 7L
+        )
+    )
+
     val wheelSegments: List<WheelRewardSpec> = listOf(
         WheelRewardSpec(0, "+50 Points d'Atelier", "+50 pts", weight = 30, addPoints = 50L, colorHex = 0xFF1F385C),
         WheelRewardSpec(1, "+100 Points d'Atelier", "+100 pts", weight = 25, addPoints = 100L, colorHex = 0xFF2B4D7E),
@@ -123,8 +170,8 @@ object WorldCatalog {
         WheelRewardSpec(3, "+1 Jeton (+4 Coups)", "+1 Coup", weight = 10, addBonusMoves = 1L, colorHex = 0xFF3A2D5C),
         WheelRewardSpec(4, "+250 Points Royaux", "+250 pts", weight = 11, addPoints = 250L, colorHex = 0xFF7B4B2A),
         WheelRewardSpec(5, "+1 Vie Complète", "+1 Vie", weight = 6, addLives = 1L, colorHex = 0xFF9C2D41),
-        WheelRewardSpec(6, "+600 Points Trésor", "+600 pts", weight = 3, addPoints = 600L, colorHex = 0xFFB8860B),
-        WheelRewardSpec(7, "JACKPOT : +2 Vies & 300 pts", "JACKPOT", weight = 2, addPoints = 300L, addLives = 2L, colorHex = 0xFFD4AF37)
+        WheelRewardSpec(6, "+500 Points Trésor", "+500 pts", weight = 3, addPoints = 500L, colorHex = 0xFFB8860B),
+        WheelRewardSpec(7, "JACKPOT : +2 Vies & 350 pts", "JACKPOT", weight = 2, addPoints = 350L, addLives = 2L, colorHex = 0xFFD4AF37)
     )
 
     fun spinWeightedWheel(random: Random = Random.Default): WheelRewardSpec {
@@ -139,27 +186,60 @@ object WorldCatalog {
 
     val trophies: List<TrophySpec> = listOf(
         TrophySpec("t_first", "Premier Trait", "Résoudre votre tout premier puzzle.", "1 niveau terminé") { it.levelsCompletedCount >= 1 },
+        TrophySpec("t_wins10", "Apprenti Régulier", "Remporter 10 parties victorieuses.", "10 victoires") { it.gamesWonCount >= 10 },
         TrophySpec("t_builder", "Première Pierre", "Construire votre premier monument.", "1 monument bâti") { it.monumentsBuiltCount >= 1 },
         TrophySpec("t_stars15", "Regard Étoilé", "Obtenir au moins 15 étoiles de maîtrise.", "15 ★ cumulées") { it.totalStars >= 15 },
-        TrophySpec("t_boss1", "Vainqueur du Boss I", "Triompher du niveau Boss 50 de Syracuse.", "Niveau 51 atteint") { it.highestUnlockedLevel >= 51 },
+        TrophySpec("t_combo5", "Étincelle d'Or", "Réussir un enchaînement combo de 5 coups.", "Combo 5+") { it.bestComboStreak >= 5 },
+        TrophySpec("t_boss1", "Vainqueur du Boss I", "Triompher du Boss 50 de Syracuse.", "Niveau 51 atteint") { it.highestUnlockedLevel >= 51 },
+        TrophySpec("t_streak7", "Fidèle de la Semaine", "Valider une série de 7 jours en ligne.", "Série 7 jours") { it.loginStreakDays >= 7 },
+        TrophySpec("t_diamonds25", "Chercheur de Gemmes", "Collecter 25 Diamants dans l'Atelier.", "25 💎 possédés") { it.diamonds >= 25 },
         TrophySpec("t_mon10", "Bâtisseur Confirmé", "Construire 10 monuments à travers les mondes.", "10 monuments bâtis") { it.monumentsBuiltCount >= 10 },
         TrophySpec("t_pts10k", "Trésorier Royal", "Cumuler 10 000 points de carrière.", "10 000 pts cumulés") { it.totalPointsEarned >= 10_000 },
+        TrophySpec("t_stars150", "Voûte Scintillante", "Obtenir 150 étoiles de perfection.", "150 ★ cumulées") { it.totalStars >= 150 },
+        TrophySpec("t_combo10", "Cerveau Éclair", "Réussir un enchaînement combo de 10 coups.", "Combo 10+") { it.bestComboStreak >= 10 },
         TrophySpec("t_world10", "Explorateur des 10 Cités", "Atteindre le 10e monde de la campagne.", "Niveau 451 atteint") { it.highestUnlockedLevel >= 451 },
+        TrophySpec("t_wins100", "Vétéran des Remparts", "Remporter 100 parties au total.", "100 victoires") { it.gamesWonCount >= 100 },
         TrophySpec("t_world25", "Maître du Quart de Siècle", "Atteindre le 25e monde.", "Niveau 1 201 atteint") { it.highestUnlockedLevel >= 1_201 },
         TrophySpec("t_mon50", "Urbaniste Impérial", "Construire 50 merveilles architecturales.", "50 monuments bâtis") { it.monumentsBuiltCount >= 50 },
-        TrophySpec("t_world50", "Conquérant d'Horizons", "Atteindre la moitié de l'Odyssée (Monde 50).", "Niveau 2 451 atteint") { it.highestUnlockedLevel >= 2_451 },
-        TrophySpec("t_mon150", "Empereur des Arts", "Construire 150 monuments légendaires.", "150 monuments bâtis") { it.monumentsBuiltCount >= 150 },
-        TrophySpec("t_all5000", "Légende des 5 000 Épreuves", "Achever les 100 mondes et les 5 000 niveaux.", "5 000 niveaux terminés") { it.levelsCompletedCount >= 5_000 }
+        TrophySpec("t_diamonds500", "Trésor de Diamants", "Accumuler 500 Diamants.", "500 💎 possédés") { it.diamonds >= 500 },
+        TrophySpec("t_world100", "Seigneur du Centenaire", "Atteindre le 100e monde.", "Niveau 4 951 atteint") { it.highestUnlockedLevel >= 4_951 },
+        TrophySpec("t_lvl10k", "Grand Chroniqueur", "Terminer 10 000 niveaux d'Atelier.", "10 000 niveaux terminés") { it.levelsCompletedCount >= 10_000 },
+        TrophySpec("t_mon200", "Empereur des Arts", "Construire 200 monuments légendaires.", "200 monuments bâtis") { it.monumentsBuiltCount >= 200 },
+        TrophySpec("t_world400", "Conquérant d'Horizons", "Atteindre le 400e monde.", "Niveau 19 951 atteint") { it.highestUnlockedLevel >= 19_951 },
+        TrophySpec("t_stars10k", "Constellation Royale", "Collecter 10 000 étoiles.", "10 000 ★ cumulées") { it.totalStars >= 10_000 },
+        TrophySpec("t_world800", "Héros des 800 Mondes", "Achever les 800 mondes classiques.", "Niveau 40 001 atteint") { it.highestUnlockedLevel >= 40_001 },
+        TrophySpec("t_fant_1", "Éveil Fantastique", "Terminer votre premier niveau Fantastique.", "1 niveau Fantastique") { it.fantasticLevelsCompleted >= 1 },
+        TrophySpec("t_fant_100", "Dompteur d'Abysses", "Terminer 100 niveaux Fantastiques.", "100 niveaux Fantastiques") { it.fantasticLevelsCompleted >= 100 },
+        TrophySpec("t_mon1000", "Divinité Architecturale", "Construire 1 000 monuments.", "1 000 monuments bâtis") { it.monumentsBuiltCount >= 1_000 },
+        TrophySpec("t_fant_5000", "Maître de l'Impossible", "Terminer 5 000 niveaux Fantastiques.", "5 000 niveaux Fantastiques") { it.fantasticLevelsCompleted >= 5_000 },
+        TrophySpec("t_all50k", "Légende des 50 000 Épreuves", "Achever les 1 000 mondes et 50 000 niveaux.", "50 000 niveaux terminés") { it.levelsCompletedCount >= 50_000 }
     )
 
     private val ranks = listOf(
-        ArchitectRank("Apprenti Traceur", 0L, 1_500L),
-        ArchitectRank("Compagnon Tailleur", 1_500L, 6_000L),
-        ArchitectRank("Maître d'Œuvre", 6_000L, 20_000L),
-        ArchitectRank("Architecte Royal", 20_000L, 60_000L),
-        ArchitectRank("Grand Bâtisseur", 60_000L, 180_000L),
-        ArchitectRank("Souverain des Cités", 180_000L, 500_000L),
-        ArchitectRank("Immortel des Merveilles", 500_000L, null)
+        ArchitectRank(1, "Apprenti Traceur", 0L, 1_600L),
+        ArchitectRank(2, "Compagnon Tailleur", 1_600L, 3_800L),
+        ArchitectRank(3, "Maître d'Œuvre", 3_800L, 6_800L),
+        ArchitectRank(4, "Architecte des Bassins", 6_800L, 10_800L),
+        ArchitectRank(5, "Bâtisseur Royal", 10_800L, 16_000L),
+        ArchitectRank(6, "Chevalier des Coupoles", 16_000L, 22_500L),
+        ArchitectRank(7, "Gardien des Sanctuaires", 22_500L, 30_500L),
+        ArchitectRank(8, "Maître des Labyrinthes", 30_500L, 40_500L),
+        ArchitectRank(9, "Seigneur d'Albâtre", 40_500L, 53_000L),
+        ArchitectRank(10, "Stratège de Lumière", 53_000L, 68_000L),
+        ArchitectRank(11, "Grand Urbaniste", 68_000L, 86_000L),
+        ArchitectRank(12, "Commandeur des Citadelles", 86_000L, 108_000L),
+        ArchitectRank(13, "Prince des Arcades", 108_000L, 135_000L),
+        ArchitectRank(14, "Sage des Astrolabes", 135_000L, 168_000L),
+        ArchitectRank(15, "Duc des Merveilles", 168_000L, 208_000L),
+        ArchitectRank(16, "Archonte Solaire", 208_000L, 260_000L),
+        ArchitectRank(17, "Souverain des Cités", 260_000L, 330_000L),
+        ArchitectRank(18, "Empereur d'Or", 330_000L, 420_000L),
+        ArchitectRank(19, "Titan de Cristal", 420_000L, 540_000L),
+        ArchitectRank(20, "Oracle des Mondes", 540_000L, 700_000L),
+        ArchitectRank(21, "Champion Fantastique", 700_000L, 950_000L),
+        ArchitectRank(22, "Seigneur des Abysses", 950_000L, 1_300_000L),
+        ArchitectRank(23, "Légende Éternelle", 1_300_000L, 1_800_000L),
+        ArchitectRank(24, "Souverain Fantastique", 1_800_000L, null)
     )
 
     fun rankForPoints(totalPointsEarned: Long): ArchitectRank {
@@ -177,6 +257,12 @@ object WorldCatalog {
 
     fun isBossLevel(levelNumber: Int): Boolean =
         levelNumber in 1..TOTAL_LEVELS && levelNumber % LEVELS_PER_WORLD == 0
+
+    fun isFantasticWorld(worldNumber: Int): Boolean =
+        worldNumber >= FANTASTIC_START_WORLD
+
+    fun isFantasticLevel(levelNumber: Int): Boolean =
+        levelNumber >= FANTASTIC_START_LEVEL
 
     fun localIndexInWorld(levelNumber: Int): Int =
         ((levelNumber.coerceIn(1, TOTAL_LEVELS) - 1) % LEVELS_PER_WORLD) + 1
@@ -209,20 +295,38 @@ object WorldCatalog {
     fun levelTitle(levelNumber: Int): String {
         val world = worldForLevel(levelNumber)
         val localIndex = localIndexInWorld(levelNumber)
+        val isFant = isFantasticLevel(levelNumber)
         if (localIndex == LEVELS_PER_WORLD) {
-            return "BOSS • Citadelle du Monde ${world.number}"
+            return if (isFant) {
+                "BOSS FANTASTIQUE • Abysse ${world.number}"
+            } else {
+                "BOSS • Citadelle du Monde ${world.number}"
+            }
         }
-        val motif = when ((localIndex - 1) % 10) {
-            0 -> "Esquisse"
-            1 -> "Fondation"
-            2 -> "Arcade"
-            3 -> "Galerie"
-            4 -> "Cloître"
-            5 -> "Voûte"
-            6 -> "Coupole"
-            7 -> "Belvédère"
-            8 -> "Sanctuaire"
-            else -> "Chef-d'Œuvre"
+        val motif = if (isFant) {
+            when ((localIndex - 1) % 8) {
+                0 -> "Nébuleuse"
+                1 -> "Relais"
+                2 -> "Faille"
+                3 -> "Vortex"
+                4 -> "Prisme"
+                5 -> "Abîme"
+                6 -> "Eclipse"
+                else -> "Apex Arcane"
+            }
+        } else {
+            when ((localIndex - 1) % 10) {
+                0 -> "Esquisse"
+                1 -> "Fondation"
+                2 -> "Arcade"
+                3 -> "Galerie"
+                4 -> "Cloître"
+                5 -> "Voûte"
+                6 -> "Coupole"
+                7 -> "Belvédère"
+                8 -> "Sanctuaire"
+                else -> "Chef-d'Œuvre"
+            }
         }
         return "$motif $localIndex/50"
     }
@@ -333,22 +437,22 @@ object WorldCatalog {
             WorldInfo(
                 number = 4,
                 name = "Canaux de Venise",
-                subtitle = "Lagune Royale",
-                description = "Des ponts de pierre blanche, campaniles élancés et palais reflétés sur l'eau.",
+                subtitle = "Lagune Pourpre & Or",
+                description = "Des ponts de marbre rose, campaniles rubis et palais reflétés au crépuscule.",
                 imageRes = R.drawable.img_hero_atelier,
                 levelRange = 151..200,
-                primaryHex = 0xFF1A4B5C,
-                accentHex = 0xFFE9C46A
+                primaryHex = 0xFF8E2949,
+                accentHex = 0xFFF6C453
             ),
             WorldInfo(
                 number = 5,
                 name = "Acropole des Nuages",
-                subtitle = "Cité Céleste",
-                description = "Des temples d'albâtre suspendus entre ciel et lumière.",
+                subtitle = "Cité Céleste d'Améthyste",
+                description = "Des temples d'albâtre suspendus entre ciel violet et lumière.",
                 imageRes = R.drawable.img_world_cites,
                 levelRange = 201..250,
-                primaryHex = 0xFF3A2D5C,
-                accentHex = 0xFFF7D060
+                primaryHex = 0xFF4A256D,
+                accentHex = 0xFF64DFDF
             )
         )
 
@@ -362,69 +466,115 @@ object WorldCatalog {
             Triple("Prague", "Cité aux Cent Flèches", R.drawable.img_hero_atelier),
             Triple("Cordoue", "Arcs de Jasmin", R.drawable.img_world_celeste),
             Triple("Chamonix", "Crêtes d'Argent", R.drawable.img_world_alpin),
-            Triple("Élysée", "Bastions Éternels", R.drawable.img_world_cites)
+            Triple("Élysée", "Bastions Éternels", R.drawable.img_world_cites),
+            Triple("Carthage", "Ports de Pourpre", R.drawable.img_hero_atelier),
+            Triple("Angkor", "Temples de Jade", R.drawable.img_world_celeste)
         )
         val prefixes = listOf(
             "Terrasses", "Thermes", "Bastion", "Palais", "Horloge",
-            "Jardins", "Cloître", "Belvédère", "Citadelle", "Zénith"
+            "Jardins", "Cloître", "Belvédère", "Citadelle", "Zénith",
+            "Couronne", "Colonnades"
         )
-        val primaryColors = listOf(
-            0xFF1E5F74, 0xFF23395B, 0xFF7B4B2A, 0xFF1A4B5C, 0xFF3A2D5C,
-            0xFF2D4C3E, 0xFF5C2D42, 0xFF1B3A4B, 0xFF4A3728, 0xFF2B2D42
+        val classicPalettes = listOf(
+            0xFF2B6E4F to 0xFFF4D35E,
+            0xFF6D2E46 to 0xFFF9A03F,
+            0xFF1D4E89 to 0xFF7BDFF2,
+            0xFF7C4D1E to 0xFFE9C46A,
+            0xFF4E2A6B to 0xFFE07A5F,
+            0xFF165B5B to 0xFFFFB703,
+            0xFF8C2F39 to 0xFFF3D58D,
+            0xFF284B63 to 0xFF81B29A,
+            0xFF5A3E2B to 0xFFF4A261,
+            0xFF393E6F to 0xFF4EA8DE,
+            0xFF3A5A40 to 0xFFFAEDCD
+        )
+
+        val fantasticNames = listOf(
+            "Abysses d'Obsidienne", "Nébuleuse Astrale", "Faille de Plasma",
+            "Sanctuaire Éthéré", "Vortex Cristallin", "Citadelle du Néant",
+            "Villes d'Antimatière", "Horizons Quantiques", "Forges d'Éclipse",
+            "Palais Bioluminescent"
+        )
+        val fantasticPalettes = listOf(
+            0xFF0A102A to 0xFF00F5D4,
+            0xFF1D0B38 to 0xFFFF2A85,
+            0xFF071E2E to 0xFF38BDF8,
+            0xFF240B29 to 0xFFFFD166,
+            0xFF0B2239 to 0xFFA855F7
         )
 
         val generated = (6..TOTAL_WORLDS).map { worldNum ->
-            val regionIdx = (worldNum - 6) % regions.size
-            val prefixIdx = ((worldNum - 6) / regions.size) % prefixes.size
-            val (regionName, subtitle, img) = regions[regionIdx]
-            val prefix = prefixes[prefixIdx]
             val startLvl = (worldNum - 1) * LEVELS_PER_WORLD + 1
             val endLvl = worldNum * LEVELS_PER_WORLD
-            WorldInfo(
-                number = worldNum,
-                name = "$prefix de $regionName",
-                subtitle = "$subtitle • Monde $worldNum",
-                description = "50 épreuves architecturales dont le défi Boss $endLvl au sommet de $regionName.",
-                imageRes = img,
-                levelRange = startLvl..endLvl,
-                primaryHex = primaryColors[worldNum % primaryColors.size],
-                accentHex = 0xFFE6AF2E
-            )
+            if (worldNum >= FANTASTIC_START_WORLD) {
+                val fIdx = worldNum - FANTASTIC_START_WORLD
+                val baseName = fantasticNames[fIdx % fantasticNames.size]
+                val cycle = (fIdx / fantasticNames.size) + 1
+                val (pHex, aHex) = fantasticPalettes[worldNum % fantasticPalettes.size]
+                WorldInfo(
+                    number = worldNum,
+                    name = if (cycle == 1) baseName else "$baseName • Strate $cycle",
+                    subtitle = "Royaume Fantastique • Monde $worldNum",
+                    description = "Niveaux Fantastiques extrêmes ($startLvl–$endLvl) : Relais Cristaux obligatoires & Ancres Scellées.",
+                    imageRes = R.drawable.img_world_celeste,
+                    levelRange = startLvl..endLvl,
+                    primaryHex = pHex,
+                    accentHex = aHex,
+                    isFantastic = true
+                )
+            } else {
+                val regionIdx = (worldNum - 6) % regions.size
+                val prefixIdx = ((worldNum - 6) / regions.size) % prefixes.size
+                val (regionName, subtitle, img) = regions[regionIdx]
+                val prefix = prefixes[prefixIdx]
+                val (pHex, aHex) = classicPalettes[(worldNum - 6) % classicPalettes.size]
+                WorldInfo(
+                    number = worldNum,
+                    name = "$prefix de $regionName",
+                    subtitle = "$subtitle • Monde $worldNum",
+                    description = "50 épreuves architecturales dont le Boss $endLvl préparant au Monde ${worldNum + 1}.",
+                    imageRes = img,
+                    levelRange = startLvl..endLvl,
+                    primaryHex = pHex,
+                    accentHex = aHex,
+                    isFantastic = false
+                )
+            }
         }
         return curatedFirstFive + generated
     }
 
     private fun buildAllMonuments(): List<MonumentSpec> {
         val firstFiveWorlds = listOf(
-            MonumentSpec("monument_1_1", 1, 1, "Fontaine d'Azur", "Marbre & Turquoise", "Une fontaine sculptée qui accueille les voyageurs sur la grand-place.", 150, 280, 460, 15),
-            MonumentSpec("monument_1_2", 1, 2, "Colonnade Dorée", "Style Dorique", "Douze colonnes cannelées encadrant la promenade maritime.", 240, 400, 640, 20),
-            MonumentSpec("monument_1_3", 1, 3, "Jardins Suspendus", "Terrasses Fleuries", "Des terrasses de bougainvilliers irriguées par des rigoles d'or.", 360, 580, 900, 25),
-            MonumentSpec("monument_1_4", 1, 4, "Phare du Port", "Pierre Calcaire", "Sa lanterne guide les navires à travers les eaux méditerranéennes.", 520, 820, 1250, 35),
-            MonumentSpec("monument_1_5", 1, 5, "Grand Aqueduc", "Génie Antique", "L'ouvrage majestueux reliant les sources des collines à la cité.", 750, 1150, 1750, 50),
+            MonumentSpec("monument_1_1", 1, 1, "Fontaine d'Azur", "Marbre & Turquoise", "Une fontaine sculptée qui accueille les voyageurs sur la grand-place.", 150, 280, 460, 20),
+            MonumentSpec("monument_1_2", 1, 2, "Colonnade Dorée", "Style Dorique", "Douze colonnes cannelées encadrant la promenade maritime.", 240, 400, 640, 28),
+            MonumentSpec("monument_1_3", 1, 3, "Jardins Suspendus", "Terrasses Fleuries", "Des terrasses de bougainvilliers irriguées par des rigoles d'or.", 360, 580, 900, 36),
+            MonumentSpec("monument_1_4", 1, 4, "Phare du Port", "Pierre Calcaire", "Sa lanterne guide les navires à travers les eaux méditerranéennes.", 520, 820, 1250, 44),
+            MonumentSpec("monument_1_5", 1, 5, "Grand Aqueduc", "Génie Antique", "L'ouvrage majestueux reliant les sources des collines à la cité.", 750, 1150, 1750, 52),
 
-            MonumentSpec("monument_2_1", 2, 1, "Chalet des Étoiles", "Mélèze & Granit", "Un refuge chaleureux illuminé par des lanternes de laiton.", 450, 720, 1100, 30),
-            MonumentSpec("monument_2_2", 2, 2, "Pont de Granit", "Arche Alpine", "Un pont audacieux enjambant le torrent argenté de la vallée.", 620, 980, 1480, 40),
-            MonumentSpec("monument_2_3", 2, 3, "Cadran Solaire Géant", "Bronze Gravé", "Mesure la course du soleil sur la terrasse panoramique.", 850, 1300, 1950, 50),
-            MonumentSpec("monument_2_4", 2, 4, "Coupole Boréale", "Cuivre Patiné", "Abrite les lunettes astronomiques orientées vers les sommets.", 1100, 1700, 2550, 65),
-            MonumentSpec("monument_2_5", 2, 5, "Grand Observatoire", "Merveille Stellaire", "Le joyau scientifique et architectural des hautes cimes.", 1450, 2200, 3300, 80),
+            MonumentSpec("monument_2_1", 2, 1, "Chalet des Étoiles", "Mélèze & Granit", "Un refuge chaleureux illuminé par des lanternes de laiton.", 450, 720, 1100, 60),
+            MonumentSpec("monument_2_2", 2, 2, "Pont de Granit", "Arche Alpine", "Un pont audacieux enjambant le torrent argenté de la vallée.", 620, 980, 1480, 68),
+            MonumentSpec("monument_2_3", 2, 3, "Cadran Solaire Géant", "Bronze Gravé", "Mesure la course du soleil sur la terrasse panoramique.", 850, 1300, 1950, 76),
+            MonumentSpec("monument_2_4", 2, 4, "Coupole Boréale", "Cuivre Patiné", "Abrite les lunettes astronomiques orientées vers les sommets.", 1100, 1700, 2550, 84),
+            MonumentSpec("monument_2_5", 2, 5, "Grand Observatoire", "Merveille Stellaire", "Le joyau scientifique et architectural des hautes cimes.", 1450, 2200, 3300, 92),
 
-            MonumentSpec("monument_3_1", 3, 1, "Bassin d'Émeraude", "Zellige & Grès", "Des bassins miroirs entourés de palmiers rafraîchissants.", 800, 1250, 1850, 45),
-            MonumentSpec("monument_3_2", 3, 2, "Porte des Sables", "Arcs Sculptés", "Une porte monumentale ornée de géométries sacrées.", 1050, 1600, 2400, 55),
-            MonumentSpec("monument_3_3", 3, 3, "Tour des Vents", "Brique Ocre", "Capture la brise du désert pour tempérer les galeries royales.", 1350, 2050, 3050, 70),
-            MonumentSpec("monument_3_4", 3, 4, "Cour des Astrolabes", "Laiton & Saphir", "Un cloître ouvert où les maîtres tracent les cartes du ciel.", 1700, 2600, 3900, 90),
-            MonumentSpec("monument_3_5", 3, 5, "Dôme d'Al-Qamar", "Or & Lapis-Lazuli", "Une coupole céleste constellée d'or visible à des lieues.", 2200, 3300, 4900, 115),
+            MonumentSpec("monument_3_1", 3, 1, "Bassin d'Émeraude", "Zellige & Grès", "Des bassins miroirs entourés de palmiers rafraîchissants.", 800, 1250, 1850, 100),
+            MonumentSpec("monument_3_2", 3, 2, "Porte des Sables", "Arcs Sculptés", "Une porte monumentale ornée de géométries sacrées.", 1050, 1600, 2400, 106),
+            MonumentSpec("monument_3_3", 3, 3, "Tour des Vents", "Brique Ocre", "Capture la brise du désert pour tempérer les galeries royales.", 1350, 2050, 3050, 112),
+            MonumentSpec("monument_3_4", 3, 4, "Cour des Astrolabes", "Laiton & Saphir", "Un cloître ouvert où les maîtres tracent les cartes du ciel.", 1700, 2600, 3900, 118),
+            MonumentSpec("monument_3_5", 3, 5, "Dôme d'Al-Qamar", "Or & Lapis-Lazuli", "Une coupole céleste constellée d'or visible à des lieues.", 2100, 3150, 4600, 124),
 
-            MonumentSpec("monument_4_1", 4, 1, "Pont des Soupirs", "Marbre d'Istrie", "Une passerelle sculptée enjambant le grand canal calme.", 1200, 1850, 2750, 65),
-            MonumentSpec("monument_4_2", 4, 2, "Palais des Doges", "Gothique Vénitien", "Façades rosées et loggias ouvragées au bord de la lagune.", 1550, 2350, 3500, 80),
-            MonumentSpec("monument_4_3", 4, 3, "Campanile de Lumière", "Brique & Bronze", "S'élève fièrement au-dessus des toits de terre cuite.", 1950, 2950, 4400, 100),
-            MonumentSpec("monument_4_4", 4, 4, "Arsenal Maritime", "Chantier Royal", "Les quais d'apparat où naissent les navires d'apparat.", 2450, 3700, 5500, 125),
-            MonumentSpec("monument_4_5", 4, 5, "Basilique d'Or", "Mosaïques Byzantines", "Cinq coupoles resplendissantes reflétant l'aube sur l'eau.", 3100, 4600, 6900, 155),
+            MonumentSpec("monument_4_1", 4, 1, "Pont des Soupirs", "Marbre d'Istrie", "Une passerelle sculptée enjambant le grand canal calme.", 1200, 1850, 2750, 130),
+            MonumentSpec("monument_4_2", 4, 2, "Palais des Doges", "Gothique Vénitien", "Façades rosées et loggias ouvragées au bord de la lagune.", 1550, 2350, 3500, 136),
+            MonumentSpec("monument_4_3", 4, 3, "Campanile de Lumière", "Brique & Bronze", "S'élève fièrement au-dessus des toits de terre cuite.", 1950, 2950, 4400, 142),
+            MonumentSpec("monument_4_4", 4, 4, "Arsenal Maritime", "Chantier Royal", "Les quais d'apparat où naissent les navires d'apparat.", 2350, 3500, 5200, 148),
+            MonumentSpec("monument_4_5", 4, 5, "Basilique d'Or", "Mosaïques Byzantines", "Cinq coupoles resplendissantes reflétant l'aube sur l'eau.", 2800, 4100, 6100, 154),
 
-            MonumentSpec("monument_5_1", 5, 1, "Temple des Zéphyrs", "Albâtre Pur", "Un sanctuaire ouvert aux vents doux des hautes altitudes.", 1800, 2700, 4050, 95),
-            MonumentSpec("monument_5_2", 5, 2, "Terrasse de Cristal", "Quartz & Or", "Une esplanade translucide surplombant la mer de nuages.", 2300, 3450, 5150, 120),
-            MonumentSpec("monument_5_3", 5, 3, "Arc-en-Ciel de Pierre", "Voûte Suspendue", "Un pont aérien reliant deux plateaux flottants.", 2900, 4350, 6500, 145),
-            MonumentSpec("monument_5_4", 5, 4, "Bibliothèque Éternelle", "Parchemins & Cèdre", "Conserve tous les plans secrets des grands maîtres.", 3600, 5400, 8100, 180),
-            MonumentSpec("monument_5_5", 5, 5, "Merveille Suprême", "Chef-d'Œuvre Absolu", "Le monument ultime du 5e monde.", 4500, 6750, 10000, 220)
+            MonumentSpec("monument_5_1", 5, 1, "Temple des Zéphyrs", "Albâtre Pur", "Un sanctuaire ouvert aux vents doux des hautes altitudes.", 1800, 2700, 4050, 160),
+            MonumentSpec("monument_5_2", 5, 2, "Terrasse de Cristal", "Quartz & Or", "Une esplanade translucide surplombant la mer de nuages.", 2200, 3250, 4800, 166),
+            MonumentSpec("monument_5_3", 5, 3, "Arc-en-Ciel de Pierre", "Voûte Suspendue", "Un pont aérien reliant deux plateaux flottants.", 2600, 3850, 5600, 172),
+            MonumentSpec("monument_5_4", 5, 4, "Bibliothèque Éternelle", "Parchemins & Cèdre", "Conserve tous les plans secrets des grands maîtres.", 3000, 4450, 6500, 178),
+            MonumentSpec("monument_5_5", 5, 5, "Merveille Suprême", "Chef-d'Œuvre Absolu", "Le monument ultime du 5e monde.", 3500, 5200, 7600, 184)
         )
 
         val archTypes = listOf(
@@ -432,12 +582,19 @@ object WorldCatalog {
             Triple("Beffroi", "Bronze & Pierre", "Domine les toits et sonne chaque victoire architecturale."),
             Triple("Grand Sanctuaire", "Or & Cristal", "L'ouvrage majeur couronnant le monde et son Boss.")
         )
+        val fantasticArchTypes = listOf(
+            Triple("Autel de Plasma", "Obsidienne & Néon", "Conduit l'énergie brute des Abysses Fantastiques."),
+            Triple("Flèche Quantique", "Cristal Éthéré", "Amplifie les ondes à travers les failles dimensionnelles."),
+            Triple("Citadelle Arcane", "Or Astral", "Chef-d'œuvre ultime du Royaume Fantastique.")
+        )
 
         val generated = (6..TOTAL_WORLDS).flatMap { w ->
-            val worldFactor = w.toLong()
-            archTypes.mapIndexed { idx, (prefix, style, desc) ->
+            val worldFactor = w.toLong().coerceAtMost(250L)
+            val isFant = w >= FANTASTIC_START_WORLD
+            val specs = if (isFant) fantasticArchTypes else archTypes
+            specs.mapIndexed { idx, (prefix, style, desc) ->
                 val ord = idx + 1
-                val baseCost = 900L + (worldFactor * 320L) + (ord * 450L)
+                val baseCost = 1_100L + (worldFactor * 42L) + (ord * 380L)
                 MonumentSpec(
                     id = "monument_${w}_$ord",
                     worldNumber = w,
@@ -447,24 +604,27 @@ object WorldCatalog {
                     description = desc,
                     tier1Cost = baseCost,
                     tier2Cost = (baseCost * 3) / 2,
-                    tier3Cost = baseCost * 2 + 200L,
-                    passiveBonusPerLevel = 40L + worldFactor * 12L + ord * 15L
+                    tier3Cost = baseCost * 2 + 300L,
+                    passiveBonusPerLevel = 185L,
+                    completionDiamonds = if (isFant) 5L else 3L
                 )
             }
         }
         val rawAll = firstFiveWorlds + generated
         var runningPrevMax = 0L
         return rawAll.mapIndexed { seqIdx, spec ->
-            val stepBonus = when {
-                seqIdx == 0 -> 60L
-                seqIdx < 5 -> 30L
-                seqIdx < 25 -> 20L
-                else -> 10L
+            // Passive monument bonus climbs meaningfully early on and caps cleanly at 250 pts/level
+            // so total victory rewards stay <= 700 pts/level forever.
+            val newMaxBonus = when {
+                seqIdx < 25 -> spec.passiveBonusPerLevel
+                else -> (185L + ((seqIdx - 24) * 65L) / (rawAll.size - 25).coerceAtLeast(1))
+                    .coerceAtMost(250L)
+                    .coerceAtLeast(runningPrevMax)
             }
-            val newMaxBonus = runningPrevMax + stepBonus
             val normalized = spec.copy(
                 passiveBonusPerLevel = newMaxBonus,
-                prevTierMaxBonus = runningPrevMax
+                prevTierMaxBonus = runningPrevMax,
+                completionDiamonds = if (spec.worldNumber >= FANTASTIC_START_WORLD) 5L else 3L
             )
             runningPrevMax = newMaxBonus
             normalized

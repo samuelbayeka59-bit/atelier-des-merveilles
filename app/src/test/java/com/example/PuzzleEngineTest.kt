@@ -19,12 +19,22 @@ import kotlin.random.Random
 class PuzzleEngineTest {
 
     @Test
-    fun `all 5000 levels generate cleanly and are 100 percent solvable within maxMoves`() {
-        for (levelNum in 1..WorldCatalog.TOTAL_LEVELS) {
+    fun `sampled campaign across 50000 levels generate cleanly and are 100 percent solvable within maxMoves`() {
+        val sampleLevels = (
+            (1..105).toList() +
+                (106..WorldCatalog.TOTAL_LEVELS step 197).toList() +
+                (50..WorldCatalog.TOTAL_LEVELS step 500).toList() +
+                (40_001..40_025).toList() +
+                (49_980..50_000).toList()
+            ).distinct()
+        for (levelNum in sampleLevels) {
             val level = PuzzleEngine.generateLevel(levelNum)
             assertEquals(levelNum, level.levelNumber)
             assertEquals(levelNum % 50 == 0, level.isBossLevel)
+            assertEquals(levelNum >= 40_001, level.isFantasticLevel)
             assertFalse("Level $levelNum should not start already solved", PuzzleEngine.isSolved(level.initialCells))
+            assertTrue("Base reward (${level.baseRewardPoints}) must stay <= 440 pts", level.baseRewardPoints <= 440L)
+            assertTrue("Base + max monument bonus must stay <= 700 pts", level.baseRewardPoints + 250L <= UserProfile.MAX_LEVEL_REWARD_POINTS)
 
             var cells = level.initialCells
             var movesUsed = 0
@@ -59,21 +69,32 @@ class PuzzleEngineTest {
                 level.sanctuaryCount,
                 PuzzleEngine.countPoweredSanctuaries(cells)
             )
+            if (level.isFantasticLevel) {
+                val mandatory = level.initialCells.count { it.isMandatoryCrystal }
+                assertTrue("Fantastic level $levelNum must have >= 3 mandatory crystals", mandatory >= 3)
+                assertTrue("All mandatory crystals must be lit on solve", cells.filter { it.isMandatoryCrystal }.all { it.isPowered })
+            }
         }
     }
 
     @Test
-    fun `world catalog has 100 worlds, boss milestones, and monuments per world`() {
-        assertEquals(100, WorldCatalog.worlds.size)
-        assertEquals(5_000, WorldCatalog.TOTAL_LEVELS)
-        assertTrue(WorldCatalog.monuments.size >= 300)
-        for (w in 1..100) {
+    fun `world catalog has 1000 worlds, boss milestones, fantastic realms, and monuments per world`() {
+        assertEquals(800, WorldCatalog.CLASSIC_WORLDS)
+        assertEquals(200, WorldCatalog.FANTASTIC_WORLDS)
+        assertEquals(1000, WorldCatalog.worlds.size)
+        assertEquals(50_000, WorldCatalog.TOTAL_LEVELS)
+        assertTrue(WorldCatalog.monuments.size >= 3_000)
+        for (w in 1..1000) {
             assertTrue(WorldCatalog.monumentsForWorld(w).size >= 3)
+            assertEquals(w >= 801, WorldCatalog.worldForNumber(w).isFantastic)
         }
         assertTrue(WorldCatalog.isBossLevel(50))
         assertTrue(WorldCatalog.isBossLevel(100))
-        assertTrue(WorldCatalog.isBossLevel(5_000))
+        assertTrue(WorldCatalog.isBossLevel(40_000))
+        assertTrue(WorldCatalog.isBossLevel(50_000))
         assertFalse(WorldCatalog.isBossLevel(49))
+        assertFalse(WorldCatalog.isFantasticLevel(40_000))
+        assertTrue(WorldCatalog.isFantasticLevel(40_001))
     }
 
     @Test
@@ -91,33 +112,33 @@ class PuzzleEngineTest {
 
         val m1Tier2 = mapOf(m1.id to BuiltMonument(id = m1.id, monumentId = m1.id, worldNumber = 1, tier = 2L))
         assertFalse("Monument 2 must remain locked while Monument 1 is tier 2", WorldCatalog.isMonumentUnlocked(m2, m1Tier2))
-        assertEquals(40L, WorldCatalog.calculateActiveMonumentBonus(m1Tier2))
+        assertEquals(13L, WorldCatalog.calculateActiveMonumentBonus(m1Tier2))
 
         val m1Done = mapOf(m1.id to BuiltMonument(id = m1.id, monumentId = m1.id, worldNumber = 1, tier = 3L))
         assertTrue("Monument 2 unlocks once Monument 1 hits tier 3", WorldCatalog.isMonumentUnlocked(m2, m1Done))
         assertFalse("Monument 3 stays locked until Monument 2 finishes", WorldCatalog.isMonumentUnlocked(m3, m1Done))
-        assertEquals(60L, WorldCatalog.calculateActiveMonumentBonus(m1Done))
+        assertEquals(20L, WorldCatalog.calculateActiveMonumentBonus(m1Done))
 
-        // Completing Monument 2 sets bonus to 90 (NOT 60 + 90)
+        // Completing Monument 2 sets bonus to 28 (NOT 20 + 28)
         val m1AndM2Done = m1Done + (m2.id to BuiltMonument(id = m2.id, monumentId = m2.id, worldNumber = 1, tier = 3L))
-        assertEquals(90L, WorldCatalog.calculateActiveMonumentBonus(m1AndM2Done))
+        assertEquals(28L, WorldCatalog.calculateActiveMonumentBonus(m1AndM2Done))
         assertEquals(m3.id, WorldCatalog.nextBuildableMonument(m1AndM2Done)?.id)
 
-        // All 310 monuments strictly increase tier-by-tier and stay far below 10,000 pts/level even when all completed
+        // All monuments increase monotonically and cap <= 250 pts/level so rewards never exceed 700 pts/level
         var prevMax = 0L
         for (spec in WorldCatalog.monuments) {
             val t1 = spec.bonusForTier(1)
             val t2 = spec.bonusForTier(2)
             val t3 = spec.bonusForTier(3)
-            assertTrue("${spec.id} tier 1 ($t1) must exceed previous monument max ($prevMax)", t1 > prevMax)
-            assertTrue("${spec.id} tiers must strictly increase ($t1 < $t2 < $t3)", t1 < t2 && t2 < t3)
+            assertTrue("${spec.id} tier 1 ($t1) must be >= previous monument max ($prevMax)", t1 >= prevMax)
+            assertTrue("${spec.id} tiers must be non-decreasing ($t1 <= $t2 <= $t3)", t1 <= t2 && t2 <= t3)
             prevMax = t3
         }
         val allBuilt = WorldCatalog.monuments.associate {
             it.id to BuiltMonument(id = it.id, monumentId = it.id, worldNumber = it.worldNumber.toLong(), tier = 3L)
         }
         val endgameBonus = WorldCatalog.calculateActiveMonumentBonus(allBuilt)
-        assertTrue("Endgame bonus ($endgameBonus) must stay reasonable and < 10,000 pts/level", endgameBonus in 1000L until 10_000L)
+        assertTrue("Endgame bonus ($endgameBonus) must cap at <= 250 pts/level", endgameBonus in 200L..250L)
     }
 
     @Test
@@ -182,7 +203,7 @@ class PuzzleEngineTest {
     }
 
     @Test
-    fun `easy intro scales up progressively and boss levels grow larger with exact moves`() {
+    fun `easy intro scales up progressively and boss of world W prepares for normal world W plus 1`() {
         val lvl1 = PuzzleEngine.generateLevel(1)
         assertEquals(5, lvl1.gridSize)
         assertEquals(2, lvl1.sanctuaryCount)
@@ -205,52 +226,54 @@ class PuzzleEngineTest {
         val w2 = PuzzleEngine.generateLevel(55)
         assertEquals(2, w2.worldNumber)
         assertEquals(8, w2.gridSize)
-        assertEquals(w2.parMoves + 1, w2.maxMoves)
-        assertEquals(0, w2.crystalCount)
+        assertEquals(w2.parMoves, w2.maxMoves)
 
+        // Boss 50 prepares for World 2: +1 spare move margin and smaller minMoves than World 2 normal levels
         val boss50 = PuzzleEngine.generateLevel(50)
         assertTrue(boss50.isBossLevel)
-        assertEquals(9, boss50.gridSize)
-        assertEquals(boss50.parMoves, boss50.maxMoves)
-        assertEquals(0, boss50.crystalCount)
-        assertTrue("Boss 50 must require >= 30 exact moves (got ${boss50.maxMoves})", boss50.maxMoves >= 30)
+        assertEquals(8, boss50.gridSize)
+        assertEquals(boss50.parMoves + 1, boss50.maxMoves)
+        assertTrue("Boss 50 must require >= 26 moves (got ${boss50.parMoves})", boss50.parMoves >= 26)
 
         val boss150 = PuzzleEngine.generateLevel(150)
-        assertEquals(10, boss150.gridSize)
-        assertEquals(boss150.parMoves, boss150.maxMoves)
-        assertTrue("Boss 150 must require >= 34 exact moves (got ${boss150.maxMoves}, tees=${boss150.initialCells.count { it.isPartOfSolution && it.type == TileType.TEE }}, sol=${boss150.initialCells.count { it.isPartOfSolution }}, stats=${PuzzleEngine.lastDebugStats})", boss150.maxMoves >= 34)
+        assertEquals(9, boss150.gridSize)
+        assertEquals(boss150.parMoves + 1, boss150.maxMoves)
+        assertTrue("Boss 150 must require >= 31 moves (got ${boss150.parMoves})", boss150.parMoves >= 31)
 
         val boss300 = PuzzleEngine.generateLevel(300)
-        assertEquals(11, boss300.gridSize)
+        assertEquals(10, boss300.gridSize)
         assertEquals(5, boss300.sanctuaryCount)
-        assertEquals(boss300.parMoves, boss300.maxMoves)
-        assertTrue("Boss 300 must require >= 38 exact moves (got ${boss300.maxMoves})", boss300.maxMoves >= 38)
-
-        val boss650 = PuzzleEngine.generateLevel(650)
-        assertEquals(12, boss650.gridSize)
-        assertEquals(boss650.parMoves, boss650.maxMoves)
-        assertTrue("Boss 650 must require >= 42 exact moves (got ${boss650.maxMoves})", boss650.maxMoves >= 42)
+        assertEquals(boss300.parMoves + 1, boss300.maxMoves)
+        assertTrue("Boss 300 must require >= 34 moves (got ${boss300.parMoves})", boss300.parMoves >= 34)
 
         val boss1500 = PuzzleEngine.generateLevel(1500)
-        assertEquals(12, boss1500.gridSize)
-        assertEquals(6, boss1500.sanctuaryCount)
-        assertEquals(boss1500.parMoves, boss1500.maxMoves)
-        assertTrue("Boss 1500 must require >= 46 exact moves (got ${boss1500.maxMoves})", boss1500.maxMoves >= 46)
+        assertEquals(11, boss1500.gridSize)
+        assertEquals(5, boss1500.sanctuaryCount)
+        assertEquals(boss1500.parMoves + 1, boss1500.maxMoves)
+        assertTrue("Boss 1500 must require >= 40 moves (got ${boss1500.parMoves})", boss1500.parMoves >= 40)
+
+        val fantastic40001 = PuzzleEngine.generateLevel(40_001)
+        assertTrue(fantastic40001.isFantasticLevel)
+        assertEquals(11, fantastic40001.gridSize)
+        assertEquals(6, fantastic40001.sanctuaryCount)
+        assertEquals(fantastic40001.parMoves, fantastic40001.maxMoves)
+        assertTrue(fantastic40001.initialCells.count { it.isMandatoryCrystal } >= 3)
+        assertTrue(fantastic40001.initialCells.count { it.isFixedAnchor } >= 2)
     }
 
     @Test
-    fun `all 100 boss levels and hard normal levels have unique paths, zero obstacles, zero empty cells, and dense decoy networks`() {
-        val sampleHardLevels = (3..50).toList() + (51..WorldCatalog.TOTAL_LEVELS step 7).toList() + (50..WorldCatalog.TOTAL_LEVELS step 50).toList()
+    fun `boss levels and hard normal levels have unique paths, zero obstacles, zero empty cells, and dense decoy networks`() {
+        val sampleHardLevels = (3..50).toList() + (51..WorldCatalog.TOTAL_LEVELS step 73).toList() + (50..WorldCatalog.TOTAL_LEVELS step 500).toList()
         for (levelNum in sampleHardLevels.distinct()) {
             val level = PuzzleEngine.generateLevel(levelNum)
             val expectedMargin = when {
-                level.isBossLevel -> 0
+                level.isBossLevel -> 1
                 levelNum == 1 -> 4
                 levelNum <= 9 -> 2
-                else -> 1
+                levelNum < 50 -> 1
+                else -> 0
             }
             assertEquals(level.parMoves + expectedMargin, level.maxMoves)
-            assertEquals(0, level.crystalCount)
             assertEquals(
                 "Level $levelNum must have 0 pre-lit sanctuaries at start",
                 0,
@@ -269,16 +292,17 @@ class PuzzleEngineTest {
                 decoyPipeCount >= level.gridSize
             )
 
-            if (level.isBossLevel) {
+            if (level.isBossLevel && !level.isFantasticLevel) {
                 val bossIndex = levelNum / 50
                 val expectedGridSize = when {
-                    bossIndex <= 2 -> 9
-                    bossIndex <= 5 -> 10
-                    bossIndex <= 12 -> 11
+                    bossIndex == 1 -> 8
+                    bossIndex <= 4 -> 9
+                    bossIndex <= 24 -> 10
+                    bossIndex <= 119 -> 11
                     else -> 12
                 }
                 assertEquals("Boss $levelNum grid size", expectedGridSize, level.gridSize)
-                assertTrue("Boss $levelNum should require >= 30 exact moves", level.maxMoves >= 30)
+                assertTrue("Boss $levelNum should require >= 26 moves", level.parMoves >= 26)
                 val teeSolutionCount = level.initialCells.count {
                     it.isPartOfSolution && it.type == TileType.TEE
                 }

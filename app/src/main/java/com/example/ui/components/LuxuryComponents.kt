@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MusicNote
@@ -139,14 +140,14 @@ fun AtelierTopHudBar(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            val useSingleRow = maxWidth >= 330.dp
+            val useSingleRow = maxWidth >= 340.dp
 
             if (useSingleRow) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(38.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     HudLivesPill(
@@ -165,6 +166,7 @@ fun AtelierTopHudBar(
                         musicEnabled = musicEnabled,
                         onToggleMusic = onToggleMusic
                     )
+                    HudDiamondsPill(diamonds = profile.diamonds)
                     HudPointsPill(
                         points = profile.points,
                         ptsUnit = strings.ptsUnit
@@ -179,7 +181,7 @@ fun AtelierTopHudBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(38.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         HudLivesPill(
@@ -203,10 +205,11 @@ fun AtelierTopHudBar(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(30.dp),
-                        horizontalArrangement = Arrangement.End,
+                            .height(32.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        HudDiamondsPill(diamonds = profile.diamonds)
                         HudMusicToggleButton(
                             musicEnabled = musicEnabled,
                             onToggleMusic = onToggleMusic
@@ -321,6 +324,40 @@ private fun HudMusicToggleButton(
 }
 
 @Composable
+private fun HudDiamondsPill(diamonds: Long) {
+    Surface(
+        shape = RoundedCornerShape(19.dp),
+        color = Color(0xFF0E3A4A),
+        border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.65f)),
+        modifier = Modifier
+            .height(32.dp)
+            .testTag("hud_diamonds_pill")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Diamond,
+                contentDescription = "Diamants",
+                tint = Color(0xFF38BDF8),
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = formatHudPoints(diamonds),
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFE0F7FF),
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
 private fun HudPointsPill(
     points: Long,
     ptsUnit: String
@@ -330,11 +367,11 @@ private fun HudPointsPill(
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier
             .height(38.dp)
-            .widthIn(min = 116.dp)
+            .widthIn(min = 96.dp)
             .testTag("hud_points_pill")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp),
+            modifier = Modifier.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -342,9 +379,9 @@ private fun HudPointsPill(
                 imageVector = Icons.Filled.AutoAwesome,
                 contentDescription = ptsUnit,
                 tint = GoldBurnished,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = "${formatHudPoints(points)} $ptsUnit",
                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),

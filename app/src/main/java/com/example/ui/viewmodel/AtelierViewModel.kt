@@ -4,8 +4,10 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AtelierDataSource
+import com.example.data.local.DailyChallengeTracker
+import com.example.data.model.ArchitectRank
 import com.example.data.model.BuiltMonument
-import com.example.data.model.LeaderboardEntry
+import com.example.data.model.DailyChallengeSpec
 import com.example.data.model.LeaderboardSnapshot
 import com.example.data.model.LevelProgress
 import com.example.data.model.MonumentSpec
@@ -17,6 +19,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WheelRewardSpec
 import com.example.data.model.WorldCatalog
 import com.example.data.network.ConnectivityObserver
+import com.example.ui.components.EmoticonPopupEvent
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +53,7 @@ enum class RewardedAdPurpose {
 data class VictorySummary(
     val levelNumber: Int,
     val isBossLevel: Boolean,
+    val isFantasticLevel: Boolean = false,
     val stars: Int,
     val movesUsed: Int,
     val basePoints: Long,
@@ -57,6 +61,7 @@ data class VictorySummary(
     val crystalBonus: Long,
     val monumentPassiveBonus: Long,
     val totalPointsEarned: Long,
+    val diamondsEarned: Long = 0L,
     val crystalsLit: Int,
     val totalCrystals: Int
 )
@@ -68,6 +73,8 @@ data class PuzzleSessionState(
     val maxMovesAllowed: Int,
     val undoStack: List<List<PuzzleCell>> = emptyList(),
     val lastHintedIndex: Int? = null,
+    val comboStreak: Int = 0,
+    val bestComboInRun: Int = 0,
     val victorySummary: VictorySummary? = null,
     val isOutOfMoves: Boolean = false,
     val hasRecordedLossForAttempt: Boolean = false
@@ -75,6 +82,8 @@ data class PuzzleSessionState(
     val remainingMoves: Int get() = (maxMovesAllowed - movesUsed).coerceAtLeast(0)
     val poweredSanctuaries: Int get() = PuzzleEngine.countPoweredSanctuaries(cells)
     val poweredCrystals: Int get() = PuzzleEngine.countPoweredCrystals(cells)
+    val mandatoryCrystalsTotal: Int get() = level.initialCells.count { it.isMandatoryCrystal }
+    val mandatoryCrystalsLit: Int get() = cells.count { it.isMandatoryCrystal && it.isPowered }
 }
 
 data class RewardedAdState(
@@ -113,7 +122,8 @@ class AtelierViewModel(
     private val connectivityObserver: ConnectivityObserver,
     private val currentUserId: String,
     private val displayNameHint: String?,
-    private val isCloudMode: Boolean = false
+    private val isCloudMode: Boolean = false,
+    private val challengeTracker: DailyChallengeTracker? = null
 ) : ViewModel() {
 
     private companion object {
@@ -151,6 +161,11 @@ class AtelierViewModel(
     private val _nowMs = MutableStateFlow(System.currentTimeMillis())
     val nowMs: StateFlow<Long> = _nowMs.asStateFlow()
 
+    private val _rankUpEvent = MutableStateFlow<ArchitectRank?>(null)
+    val rankUpEvent: StateFlow<ArchitectRank?> = _rankUpEvent.asStateFlow()
+
+    private var lastObservedRankTier: Int? = null
+
     val dashboardState: StateFlow<UiState<AtelierDashboardState>> = combine(
         dataSource.observeProfile(),
         dataSource.observeLevelProgress(),
@@ -161,6 +176,17 @@ class AtelierViewModel(
             userId = currentUserId,
             displayName = displayNameHint ?: "Architecte"
         )
+        val newRank = WorldCatalog.rankForPoints(safeProfile.totalPointsEarned)
+        val prevTier = lastObservedRankTier
+        if (prevTier == null) {
+            lastObservedRankTier = newRank.tierNumber
+        } else if (newRank.tierNumber > prevTier && safeProfile.levelsCompletedCount > 0L) {
+            lastObservedRankTier = newRank.tierNumber
+            _rankUpEvent.value = newRank
+        } else if (newRank.tierNumber < prevTier) {
+            lastObservedRankTier = newRank.tierNumber
+        }
+
         val progressMap = progressList.associateBy { it.levelNumber.toInt() }
         val monumentMap = monumentsList.associateBy { it.monumentId }
         val leaderboardSnapshot = WorldCatalog.buildLeaderboardSnapshot(
@@ -196,6 +222,14 @@ class AtelierViewModel(
     private val _puzzleSession = MutableStateFlow<PuzzleSessionState?>(null)
     val puzzleSession: StateFlow<PuzzleSessionState?> = _puzzleSession.asStateFlow()
 
+    private val _emoticonEvent = MutableStateFlow<EmoticonPopupEvent?>(null)
+    val emoticonEvent: StateFlow<EmoticonPopupEvent?> = _emoticonEvent.asStateFlow()
+
+    private val _dailyChallengeProgress = MutableStateFlow(
+        challengeTracker?.let { it.progressMap(it.readToday(currentUserId)) } ?: emptyMap()
+    )
+    val dailyChallengeProgress: StateFlow<Map<String, Int>> = _dailyChallengeProgress.asStateFlow()
+
     private val _rewardedAdState = MutableStateFlow(RewardedAdState())
     val rewardedAdState: StateFlow<RewardedAdState> = _rewardedAdState.asStateFlow()
 
@@ -215,7 +249,10 @@ class AtelierViewModel(
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
     private var levelLoadJob: Job? = null
+    private var emoticonDismissJob: Job? = null
+    private var emoticonSeqCounter: Long = 0L
     private var lastSyncedLivesStamp: Long = -1L
+    private var streakSyncAttemptedDay: Long = -1L
 
     init {
         viewModelScope.launch {
@@ -251,6 +288,77 @@ class AtelierViewModel(
 
     fun clearFeedback() {
         _feedbackMessage.value = null
+    }
+
+    fun clearEmoticon() {
+        emoticonDismissJob?.cancel()
+        _emoticonEvent.value = null
+    }
+
+    fun dismissRankUpEvent() {
+        _rankUpEvent.value = null
+    }
+
+    private fun emitEmoticon(emoji: String, label: String, tier: Int, accentHex: Long) {
+        emoticonDismissJob?.cancel()
+        emoticonSeqCounter += 1L
+        _emoticonEvent.value = EmoticonPopupEvent(
+            id = emoticonSeqCounter,
+            emoji = emoji,
+            label = label,
+            tier = tier,
+            accentHex = accentHex
+        )
+        emoticonDismissJob = viewModelScope.launch {
+            delay(1650L)
+            _emoticonEvent.value = null
+        }
+    }
+
+    fun checkDailyOnlineStreak() {
+        if (!isCurrentlyOnlineNow()) return
+        val dash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val todayDay = System.currentTimeMillis() / 86_400_000L
+        if (dash.profile.lastLoginStreakDay == todayDay || streakSyncAttemptedDay == todayDay) return
+        streakSyncAttemptedDay = todayDay
+        viewModelScope.launch {
+            dataSource.recordDailyOnlineStreak(dash.profile, todayDay)
+                .onSuccess { diamondsWon ->
+                    if (diamondsWon > 0L) {
+                        _feedbackMessage.value = "Série de 7 jours en ligne réussie : +$diamondsWon 💎 !"
+                    }
+                }
+                .onFailure {
+                    streakSyncAttemptedDay = -1L
+                }
+        }
+    }
+
+    fun claimDailyChallenge(spec: DailyChallengeSpec) {
+        val dash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val todayDay = System.currentTimeMillis() / 86_400_000L
+        val claimedToday = dash.profile.resolvedClaimedChallengeIds(todayDay)
+        if (spec.id in claimedToday) {
+            _feedbackMessage.value = "Ce défi a déjà été réclamé aujourd'hui."
+            return
+        }
+        val progressVal = _dailyChallengeProgress.value[spec.id] ?: 0
+        if (progressVal < spec.targetCount) {
+            _feedbackMessage.value = "Complétez l'objectif (${progressVal}/${spec.targetCount}) avant de réclamer !"
+            return
+        }
+        viewModelScope.launch {
+            dataSource.claimDailyChallenge(
+                currentProfile = dash.profile,
+                challengeId = spec.id,
+                rewardDiamonds = spec.rewardDiamonds,
+                todayEpochDay = todayDay
+            ).onSuccess {
+                _feedbackMessage.value = "+${spec.rewardDiamonds} 💎 gagnés (${spec.title}) !"
+            }.onFailure {
+                _feedbackMessage.value = it.localizedMessage ?: "Impossible de réclamer ce défi."
+            }
+        }
     }
 
     fun dismissOutOfLivesPrompt() {
@@ -295,6 +403,7 @@ class AtelierViewModel(
             _outOfLivesPromptLevel.value = levelNumber
             return false
         }
+        clearEmoticon()
         levelLoadJob?.cancel()
         levelLoadJob = viewModelScope.launch {
             val level = withContext(Dispatchers.Default) {
@@ -319,6 +428,7 @@ class AtelierViewModel(
             _outOfLivesPromptLevel.value = session.level.levelNumber
             return
         }
+        clearEmoticon()
         val targetLevel = session.level.levelNumber
         levelLoadJob?.cancel()
         levelLoadJob = viewModelScope.launch {
@@ -336,6 +446,7 @@ class AtelierViewModel(
 
     fun closePuzzleSession() {
         levelLoadJob?.cancel()
+        clearEmoticon()
         _puzzleSession.value = null
     }
 
@@ -344,20 +455,39 @@ class AtelierViewModel(
         if (session.victorySummary != null || session.isOutOfMoves) return
         if (session.remainingMoves <= 0) return
 
+        val prevSanctuaries = session.poweredSanctuaries
+        val prevMandatoryCrystals = session.mandatoryCrystalsLit
+        val prevPoweredCount = session.cells.count { it.isPowered }
+
         val rotatedCells = PuzzleEngine.rotateTile(session.level.gridSize, session.cells, index) ?: return
         val nextMoves = session.movesUsed + 1
         val updatedUndo = (session.undoStack + listOf(session.cells)).takeLast(3)
+
+        val newSanctuaries = PuzzleEngine.countPoweredSanctuaries(rotatedCells)
+        val newMandatoryCrystals = rotatedCells.count { it.isMandatoryCrystal && it.isPowered }
+        val newPoweredCount = rotatedCells.count { it.isPowered }
+        val powerJump = newPoweredCount - prevPoweredCount
+
+        val madeMeaningfulProgress = newSanctuaries > prevSanctuaries ||
+            newMandatoryCrystals > prevMandatoryCrystals ||
+            powerJump >= 2
+        val nextCombo = if (madeMeaningfulProgress) session.comboStreak + 1 else 0
+        val nextBestCombo = maxOf(session.bestComboInRun, nextCombo)
 
         val updatedSession = session.copy(
             cells = rotatedCells,
             movesUsed = nextMoves,
             undoStack = updatedUndo,
-            lastHintedIndex = null
+            lastHintedIndex = null,
+            comboStreak = nextCombo,
+            bestComboInRun = nextBestCombo
         )
 
         if (PuzzleEngine.isSolved(rotatedCells)) {
+            emitEmoticon("🤩", "Légendaire !", tier = 5, accentHex = 0xFFF2CB63)
             finalizeVictory(updatedSession)
         } else if (nextMoves >= session.maxMovesAllowed) {
+            emitEmoticon("😅", "Oups !", tier = 4, accentHex = 0xFFFF6B6B)
             val shouldRecordLoss = !session.hasRecordedLossForAttempt
             _puzzleSession.value = updatedSession.copy(
                 isOutOfMoves = true,
@@ -371,6 +501,20 @@ class AtelierViewModel(
             }
         } else {
             _puzzleSession.value = updatedSession
+            when {
+                nextCombo >= 4 || newSanctuaries >= prevSanctuaries + 2 ->
+                    emitEmoticon("🤯", "Génial x$nextCombo !", tier = 3, accentHex = 0xFFFFD166)
+                newMandatoryCrystals > prevMandatoryCrystals ->
+                    emitEmoticon("💎", "Relais Cristal !", tier = 2, accentHex = 0xFF38BDF8)
+                newSanctuaries > prevSanctuaries ->
+                    emitEmoticon("🔥", "Sanctuaire !", tier = 2, accentHex = 0xFFFF9F1C)
+                powerJump >= 4 ->
+                    emitEmoticon("😎", "Bien joué !", tier = 1, accentHex = 0xFF00F5D4)
+                updatedSession.remainingMoves == 1 ->
+                    emitEmoticon("😰", "Dernier coup !", tier = 4, accentHex = 0xFFFF758F)
+                powerJump >= 2 && nextMoves % 3 == 0 ->
+                    emitEmoticon("🤔", "Bien vu...", tier = 0, accentHex = 0xFFA8DADC)
+            }
         }
     }
 
@@ -455,22 +599,42 @@ class AtelierViewModel(
         val crystalsLit = PuzzleEngine.countPoweredCrystals(session.cells)
         val crystalBonus = crystalsLit * 60L
         val passiveBonus = currentDash?.passiveBonusPerLevel ?: 0L
-        val totalEarned = level.baseRewardPoints + efficiencyBonus + crystalBonus + passiveBonus
+        val rawTotal = level.baseRewardPoints + efficiencyBonus + crystalBonus + passiveBonus
+        val totalEarned = rawTotal.coerceAtMost(UserProfile.MAX_LEVEL_REWARD_POINTS)
+
+        // Strict diamond payout between 1 and 7 based on stars, level tier, and Fantastic/Boss status
+        val diamondsEarned = (
+            stars.toLong() +
+                (if (level.isBossLevel) 2L else 0L) +
+                (if (level.isFantasticLevel) 2L else 0L)
+            ).coerceIn(1L, 7L)
 
         val summary = VictorySummary(
             levelNumber = level.levelNumber,
             isBossLevel = level.isBossLevel,
+            isFantasticLevel = level.isFantasticLevel,
             stars = stars,
             movesUsed = session.movesUsed,
-            basePoints = level.baseRewardPoints,
+            basePoints = level.baseRewardPoints.coerceAtMost(UserProfile.MAX_LEVEL_REWARD_POINTS),
             efficiencyBonus = efficiencyBonus,
             crystalBonus = crystalBonus,
             monumentPassiveBonus = passiveBonus,
             totalPointsEarned = totalEarned,
+            diamondsEarned = diamondsEarned,
             crystalsLit = crystalsLit,
             totalCrystals = level.crystalCount
         )
         _puzzleSession.value = session.copy(victorySummary = summary)
+
+        challengeTracker?.let { tracker ->
+            val updatedToday = tracker.recordWin(
+                userId = currentUserId,
+                starsEarned = stars,
+                sanctuariesLitCount = level.sanctuaryCount,
+                isBossOrFantastic = level.isBossLevel || level.isFantasticLevel
+            )
+            _dailyChallengeProgress.value = tracker.progressMap(updatedToday)
+        }
 
         if (currentDash != null) {
             val existing = currentDash.levelProgress[level.levelNumber]
@@ -498,7 +662,10 @@ class AtelierViewModel(
                     existingProgress = existing,
                     currentProfile = currentDash.profile,
                     allLevelsCompletedCount = completedCount,
-                    newTotalStars = totalStars
+                    newTotalStars = totalStars,
+                    diamondsEarned = diamondsEarned,
+                    bestComboInRun = session.bestComboInRun,
+                    isFantasticLevel = level.isFantasticLevel
                 ).onFailure {
                     _feedbackMessage.value = "Progression enregistrée localement (synchronisation en attente)."
                 }
@@ -678,7 +845,6 @@ class AtelierViewModel(
         }
     }
 
-
     fun buildOrUpgradeMonument(spec: MonumentSpec) {
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
         val prevSpec = WorldCatalog.previousMonument(spec)
@@ -706,17 +872,21 @@ class AtelierViewModel(
         } else {
             currentDash.builtMonuments.size
         }
+        val isCompletingTier3 = (currentTier + 1) >= WorldCatalog.MAX_MONUMENT_TIER
+        val diamondsBonus = if (isCompletingTier3) spec.completionDiamonds else 0L
 
         viewModelScope.launch {
             dataSource.buildOrUpgradeMonument(
                 spec = spec,
                 existingMonument = existing,
                 currentProfile = currentDash.profile,
-                newTotalMonumentsCount = nextBuiltCount
+                newTotalMonumentsCount = nextBuiltCount,
+                diamondsBonusOnComplete = diamondsBonus
             ).onSuccess {
                 val action = if (existing == null) "construit" else "amélioré"
                 val newBonus = spec.bonusForTier(currentTier + 1)
-                _feedbackMessage.value = "${spec.name} $action ! Bonus actif : +$newBonus pts/niveau"
+                val diamondMsg = if (diamondsBonus > 0L) " (+$diamondsBonus 💎)" else ""
+                _feedbackMessage.value = "${spec.name} $action !$diamondMsg Bonus actif : +$newBonus pts/niveau"
             }.onFailure {
                 _feedbackMessage.value = it.localizedMessage ?: "Impossible de construire ce monument."
             }
@@ -741,19 +911,40 @@ class AtelierViewModel(
         }
     }
 
-    fun purchaseShopItem(cost: Long, addLives: Long = 0L, addHints: Long = 0L, addBonusMoves: Long = 0L, label: String) {
+    fun purchaseShopItem(
+        costPoints: Long = 0L,
+        costDiamonds: Long = 0L,
+        addLives: Long = 0L,
+        addHints: Long = 0L,
+        addBonusMoves: Long = 0L,
+        unlimitedDurationMs: Long = 0L,
+        label: String
+    ) {
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
         val now = System.currentTimeMillis()
         if (addLives > 0L && (currentDash.profile.isUnlimitedLivesActive(now) || currentDash.profile.effectiveLives(now) >= UserProfile.MAX_LIVES)) {
             _feedbackMessage.value = "Vos vies sont déjà au maximum !"
             return
         }
-        if (currentDash.profile.points < cost) {
-            _feedbackMessage.value = "Points insuffisants (${currentDash.profile.points} / $cost pts)."
+        if (costPoints > 0L && currentDash.profile.points < costPoints) {
+            _feedbackMessage.value = "Points insuffisants (${currentDash.profile.points} / $costPoints pts)."
+            return
+        }
+        if (costDiamonds > 0L && currentDash.profile.diamonds < costDiamonds) {
+            _feedbackMessage.value = "Diamants insuffisants (${currentDash.profile.diamonds} / $costDiamonds 💎)."
             return
         }
         viewModelScope.launch {
-            dataSource.purchaseShopItem(currentDash.profile, cost, addLives, addHints, addBonusMoves, now)
+            dataSource.purchaseShopItem(
+                currentProfile = currentDash.profile,
+                costPoints = costPoints,
+                costDiamonds = costDiamonds,
+                addLives = addLives,
+                addHints = addHints,
+                addBonusMoves = addBonusMoves,
+                unlimitedDurationMs = unlimitedDurationMs,
+                nowMs = now
+            )
                 .onSuccess {
                     _feedbackMessage.value = "$label ajouté à votre atelier !"
                 }
@@ -775,5 +966,6 @@ class AtelierViewModel(
     override fun onCleared() {
         super.onCleared()
         levelLoadJob?.cancel()
+        emoticonDismissJob?.cancel()
     }
 }

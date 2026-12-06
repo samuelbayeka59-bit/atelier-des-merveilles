@@ -416,8 +416,8 @@ fun ProfileAndTrophiesScreen(
                             .widthIn(max = 600.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        StatTile(strings.statLevels, "${profile.levelsCompletedCount}/5 000", Modifier.weight(1f))
-                        StatTile(strings.statStars, "${profile.totalStars}/15 000", Modifier.weight(1f))
+                        StatTile(strings.statLevels, "${profile.levelsCompletedCount}/50 000", Modifier.weight(1f))
+                        StatTile(strings.statStars, "${profile.totalStars}/150 000", Modifier.weight(1f))
                         StatTile(strings.statMonuments, "${profile.monumentsBuiltCount}/${WorldCatalog.monuments.size}", Modifier.weight(1f))
                     }
                 }
@@ -432,6 +432,19 @@ fun ProfileAndTrophiesScreen(
                         StatTile(strings.statTotalPoints, "${profile.totalPointsEarned}", Modifier.weight(1f))
                         StatTile(strings.statAdsWatched, "${profile.adsWatchedCount}", Modifier.weight(1f))
                         StatTile(strings.statTrophies, "$unlockedTrophies/${WorldCatalog.trophies.size}", Modifier.weight(1f))
+                    }
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 600.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StatTile("Diamants", "${profile.diamonds} 💎", Modifier.weight(1f))
+                        StatTile("Meilleur Combo", "${profile.bestComboStreak}", Modifier.weight(1f))
+                        StatTile("Fantastiques", "${profile.fantasticLevelsCompleted}/10 000", Modifier.weight(1f))
                     }
                 }
 

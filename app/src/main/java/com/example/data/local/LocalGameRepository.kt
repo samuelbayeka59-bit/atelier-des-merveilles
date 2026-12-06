@@ -126,7 +126,10 @@ class LocalGameRepository(
         existingProgress: LevelProgress?,
         currentProfile: UserProfile,
         allLevelsCompletedCount: Int,
-        newTotalStars: Int
+        newTotalStars: Int,
+        diamondsEarned: Long,
+        bestComboInRun: Int,
+        isFantasticLevel: Boolean
     ): Result<Unit> = mutex.withLock {
         val currentList = _levels.value.toMutableList()
         val idx = currentList.indexOfFirst { it.levelNumber.toInt() == levelNumber }
@@ -161,6 +164,13 @@ class LocalGameRepository(
             base.highestUnlockedLevel,
             (levelNumber + 1).coerceAtMost(WorldCatalog.TOTAL_LEVELS).toLong()
         )
+        val newDiamonds = (base.diamonds + diamondsEarned.coerceAtLeast(0L)).coerceAtMost(100_000_000L)
+        val newComboBest = maxOf(base.bestComboStreak, bestComboInRun.toLong()).coerceAtMost(1_000_000L)
+        val newFantasticCompleted = if (isFantasticLevel && existingProgress?.completed != true) {
+            (base.fantasticLevelsCompleted + 1L).coerceAtMost(10_000L)
+        } else {
+            base.fantasticLevelsCompleted
+        }
         val updatedProfile = base.copy(
             id = accountId,
             userId = accountId,
@@ -169,7 +179,10 @@ class LocalGameRepository(
             highestUnlockedLevel = nextUnlocked,
             levelsCompletedCount = allLevelsCompletedCount.coerceIn(0, WorldCatalog.TOTAL_LEVELS).toLong(),
             gamesWonCount = (base.gamesWonCount + 1L).coerceAtMost(100_000_000L),
-            totalStars = newTotalStars.coerceIn(0, WorldCatalog.TOTAL_MAX_STARS).toLong()
+            totalStars = newTotalStars.coerceIn(0, WorldCatalog.TOTAL_MAX_STARS).toLong(),
+            diamonds = newDiamonds,
+            bestComboStreak = newComboBest,
+            fantasticLevelsCompleted = newFantasticCompleted
         )
         saveProfile(updatedProfile)
         _profile.value = updatedProfile
@@ -300,7 +313,8 @@ class LocalGameRepository(
         spec: MonumentSpec,
         existingMonument: BuiltMonument?,
         currentProfile: UserProfile,
-        newTotalMonumentsCount: Int
+        newTotalMonumentsCount: Int,
+        diamondsBonusOnComplete: Long
     ): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: currentProfile
         val currentList = _monuments.value.toMutableList()
@@ -342,9 +356,14 @@ class LocalGameRepository(
         saveMonuments(currentList)
         _monuments.value = currentList
 
+        val bonusDiamonds = if (nextTier.toInt() >= WorldCatalog.MAX_MONUMENT_TIER) {
+            diamondsBonusOnComplete.coerceAtLeast(0L)
+        } else 0L
+
         val updatedProfile = base.copy(
             points = (base.points - cost).coerceAtLeast(0L),
-            monumentsBuiltCount = newTotalMonumentsCount.coerceIn(0, 500).toLong()
+            monumentsBuiltCount = newTotalMonumentsCount.coerceIn(0, 5000).toLong(),
+            diamonds = (base.diamonds + bonusDiamonds).coerceAtMost(100_000_000L)
         )
         saveProfile(updatedProfile)
         _profile.value = updatedProfile
@@ -414,23 +433,89 @@ class LocalGameRepository(
     override suspend fun purchaseShopItem(
         currentProfile: UserProfile,
         costPoints: Long,
+        costDiamonds: Long,
         addLives: Long,
         addHints: Long,
         addBonusMoves: Long,
+        unlimitedDurationMs: Long,
         nowMs: Long
     ): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: currentProfile
-        if (base.points < costPoints) {
+        if (costPoints > 0L && base.points < costPoints) {
             return@withLock Result.failure(IllegalStateException("Points insuffisants."))
         }
+        if (costDiamonds > 0L && base.diamonds < costDiamonds) {
+            return@withLock Result.failure(IllegalStateException("Diamants insuffisants."))
+        }
         val effectiveLives = base.effectiveLives(nowMs)
-        val nextLives = (effectiveLives + addLives).coerceIn(0L, UserProfile.MAX_LIVES)
+        val nextLives = if (unlimitedDurationMs > 0L) {
+            UserProfile.MAX_LIVES
+        } else {
+            (effectiveLives + addLives).coerceIn(0L, UserProfile.MAX_LIVES)
+        }
+        val nextUnlimitedUntil = if (unlimitedDurationMs > 0L) {
+            maxOf(nowMs, base.unlimitedLivesUntilMs) + unlimitedDurationMs
+        } else {
+            base.unlimitedLivesUntilMs
+        }
         val updated = base.copy(
-            points = (base.points - costPoints).coerceAtLeast(0L),
+            points = (base.points - costPoints.coerceAtLeast(0L)).coerceAtLeast(0L),
+            diamonds = (base.diamonds - costDiamonds.coerceAtLeast(0L)).coerceAtLeast(0L),
             lives = nextLives,
             lastLifeUpdateMs = if (nextLives >= UserProfile.MAX_LIVES) 0L else base.lastLifeUpdateMs,
+            unlimitedLivesUntilMs = nextUnlimitedUntil,
             hints = (base.hints + addHints).coerceIn(0L, 99999L),
             bonusMoves = (base.bonusMoves + addBonusMoves).coerceIn(0L, 99999L)
+        )
+        saveProfile(updated)
+        _profile.value = updated
+        Result.success(Unit)
+    }
+
+    override suspend fun recordDailyOnlineStreak(
+        currentProfile: UserProfile,
+        todayEpochDay: Long
+    ): Result<Long> = mutex.withLock {
+        val base = _profile.value ?: currentProfile
+        if (base.lastLoginStreakDay >= todayEpochDay) {
+            return@withLock Result.success(0L)
+        }
+        val isConsecutive = (todayEpochDay - base.lastLoginStreakDay) == 1L
+        val nextStreak = if (isConsecutive) {
+            (base.loginStreakDays + 1L).coerceAtMost(100_000L)
+        } else {
+            1L
+        }
+        val completedWeek = nextStreak >= 7L && (nextStreak % 7L == 0L) && base.weeklyStreakRewardDay < todayEpochDay
+        val diamondsReward = if (completedWeek) UserProfile.WEEKLY_STREAK_BONUS_DIAMONDS else 0L
+        val updated = base.copy(
+            loginStreakDays = nextStreak,
+            lastLoginStreakDay = todayEpochDay,
+            weeklyStreakRewardDay = if (completedWeek) todayEpochDay else base.weeklyStreakRewardDay,
+            diamonds = (base.diamonds + diamondsReward).coerceAtMost(100_000_000L)
+        )
+        saveProfile(updated)
+        _profile.value = updated
+        Result.success(diamondsReward)
+    }
+
+    override suspend fun claimDailyChallenge(
+        currentProfile: UserProfile,
+        challengeId: String,
+        rewardDiamonds: Long,
+        todayEpochDay: Long
+    ): Result<Unit> = mutex.withLock {
+        val base = _profile.value ?: currentProfile
+        val existingSet = base.resolvedClaimedChallengeIds(todayEpochDay)
+        if (challengeId in existingSet) {
+            return@withLock Result.failure(IllegalStateException("Défi déjà réclamé aujourd'hui."))
+        }
+        val updatedSet = (existingSet + challengeId).joinToString(",").take(230)
+        val updated = base.copy(
+            diamonds = (base.diamonds + rewardDiamonds.coerceAtLeast(0L)).coerceAtMost(100_000_000L),
+            dailyChallengeDay = todayEpochDay,
+            claimedChallengeIds = updatedSet,
+            dailyChallengesCompletedToday = ((existingSet.size + 1).coerceAtMost(20)).toLong()
         )
         saveProfile(updated)
         _profile.value = updated
@@ -479,6 +564,15 @@ class LocalGameRepository(
             put("seniorLargeText", profile.seniorLargeText)
             put("hapticsEnabled", profile.hapticsEnabled)
             put("themeMode", profile.themeMode)
+            put("diamonds", profile.diamonds)
+            put("loginStreakDays", profile.loginStreakDays)
+            put("lastLoginStreakDay", profile.lastLoginStreakDay)
+            put("weeklyStreakRewardDay", profile.weeklyStreakRewardDay)
+            put("bestComboStreak", profile.bestComboStreak)
+            put("fantasticLevelsCompleted", profile.fantasticLevelsCompleted)
+            put("dailyChallengesCompletedToday", profile.dailyChallengesCompletedToday)
+            put("dailyChallengeDay", profile.dailyChallengeDay)
+            put("claimedChallengeIds", profile.claimedChallengeIds)
         }
         prefs.edit().putString("profile_json", obj.toString()).apply()
     }
@@ -535,7 +629,16 @@ class LocalGameRepository(
                 wheelExtraAdsToday = obj.optLong("wheelExtraAdsToday", 0L),
                 seniorLargeText = obj.optBoolean("seniorLargeText", false),
                 hapticsEnabled = obj.optBoolean("hapticsEnabled", true),
-                themeMode = resolvedStoredTheme
+                themeMode = resolvedStoredTheme,
+                diamonds = obj.optLong("diamonds", 0L),
+                loginStreakDays = obj.optLong("loginStreakDays", 0L),
+                lastLoginStreakDay = obj.optLong("lastLoginStreakDay", 0L),
+                weeklyStreakRewardDay = obj.optLong("weeklyStreakRewardDay", 0L),
+                bestComboStreak = obj.optLong("bestComboStreak", 0L),
+                fantasticLevelsCompleted = obj.optLong("fantasticLevelsCompleted", 0L),
+                dailyChallengesCompletedToday = obj.optLong("dailyChallengesCompletedToday", 0L),
+                dailyChallengeDay = obj.optLong("dailyChallengeDay", 0L),
+                claimedChallengeIds = obj.optString("claimedChallengeIds", "")
             )
         } catch (_: Exception) {
             null

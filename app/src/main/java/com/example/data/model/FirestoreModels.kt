@@ -51,6 +51,15 @@ data class UserProfile(
     val seniorLargeText: Boolean = false,
     val hapticsEnabled: Boolean = true,
     val themeMode: String = ThemeMode.DARK.name,
+    val diamonds: Long = 0L,
+    val loginStreakDays: Long = 0L,
+    val lastLoginStreakDay: Long = 0L,
+    val weeklyStreakRewardDay: Long = 0L,
+    val bestComboStreak: Long = 0L,
+    val fantasticLevelsCompleted: Long = 0L,
+    val dailyChallengesCompletedToday: Long = 0L,
+    val dailyChallengeDay: Long = 0L,
+    val claimedChallengeIds: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -93,6 +102,21 @@ data class UserProfile(
 
     fun canWatchWheelAd(todayDay: Long): Boolean = wheelAdsUsedToday(todayDay) < MAX_WHEEL_ADS_PER_DAY
 
+    fun resolvedClaimedChallengeIds(todayDay: Long): Set<String> {
+        if (dailyChallengeDay != todayDay || claimedChallengeIds.isBlank()) return emptySet()
+        return claimedChallengeIds.split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    fun currentWeekStreakDay(todayDay: Long): Int {
+        if (loginStreakDays <= 0L || lastLoginStreakDay <= 0L) return 0
+        if (todayDay - lastLoginStreakDay > 1L) return 0
+        val dayInCycle = ((loginStreakDays - 1L) % 7L).toInt() + 1
+        return dayInCycle.coerceIn(1, 7)
+    }
+
     companion object {
         const val CURRENT_GAME_ID = "atelier_des_merveilles"
         const val CURRENT_GAME_NAME = "Atelier des Merveilles"
@@ -101,6 +125,15 @@ data class UserProfile(
         const val UNLIMITED_PASS_48H_DURATION_MS = 48L * 60L * 60L * 1000L // 48 heures
         const val UNLIMITED_PASS_WEEK_DURATION_MS = 7L * 24L * 60L * 60L * 1000L // 1 semaine
         const val MAX_WHEEL_ADS_PER_DAY = 5
+        const val MAX_LEVEL_REWARD_POINTS = 700L
+        const val PRICE_HINT_POINTS = 8_500L
+        const val PRICE_BONUS_MOVES_POINTS = 7_500L
+        const val PRICE_LIFE_1_DIAMONDS = 500L
+        const val PRICE_LIVES_3_DIAMONDS = 1_300L
+        const val PRICE_PASS_48H_DIAMONDS = 2_500L
+        const val PRICE_HINT_DIAMONDS = 300L
+        const val PRICE_BONUS_MOVES_DIAMONDS = 250L
+        const val WEEKLY_STREAK_BONUS_DIAMONDS = 25L
     }
 }
 

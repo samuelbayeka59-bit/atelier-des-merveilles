@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,6 +86,8 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.components.EmoticonPopupEvent
+import com.example.ui.components.GameplayEmoticonOverlay
 import com.example.ui.components.PuzzleBoardCanvas
 import com.example.ui.components.VictoryCelebrationOverlay
 import com.example.ui.components.formatDurationMmSs
@@ -115,7 +118,8 @@ fun PuzzlePlayScreen(
     onOpenBuilder: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
-    nowMsFlow: StateFlow<Long>? = null
+    nowMsFlow: StateFlow<Long>? = null,
+    emoticonEvent: EmoticonPopupEvent? = null
 ) {
     BackHandler { onExit() }
 
@@ -242,27 +246,39 @@ fun PuzzlePlayScreen(
         }
     }
 
+    LaunchedEffect(emoticonEvent?.id) {
+        val evt = emoticonEvent ?: return@LaunchedEffect
+        audio?.playEmoticonSfx(evt.tier)
+    }
+
     val world = WorldCatalog.worldForNumber(session.level.worldNumber)
     val isBoss = session.level.isBossLevel
-    val worldTheme = remember(world.number, isBoss) {
-        WorldThemes.themeFor(world.number, isBoss)
+    val isFantastic = session.level.isFantasticLevel
+    val worldTheme = remember(world.number, isBoss, isFantastic) {
+        WorldThemes.themeFor(world.number, isBoss, isFantastic)
     }
 
     val victory = session.victorySummary
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(worldTheme.screenBgTop, worldTheme.screenBgBottom)
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompact = maxHeight < 680.dp || maxWidth < 360.dp
+        val hPad = if (isCompact) 10.dp else 16.dp
+        val vPad = if (isCompact) 6.dp else 12.dp
+        val vGap = if (isCompact) 4.dp else 8.dp
+
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(worldTheme.screenBgTop, worldTheme.screenBgBottom)
+                        )
                     )
-                )
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = hPad, vertical = vPad),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
         // Header Row
         Row(
             modifier = Modifier
@@ -334,9 +350,9 @@ fun PuzzlePlayScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(vGap))
 
-        // Distinct World Atmosphere Strip (visually signals every world transition!)
+        // Distinct World Atmosphere Strip (visually signals every world transition & Fantastic Mode)
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = worldTheme.boardBgStart),
@@ -352,7 +368,7 @@ fun PuzzlePlayScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = if (isCompact) 5.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -361,21 +377,35 @@ fun PuzzlePlayScreen(
                     contentDescription = world.name,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(if (isCompact) 34.dp else 40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .border(1.dp, worldTheme.boardBorder, RoundedCornerShape(10.dp))
                 )
                 Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                isBoss && isFantastic -> "${strings.fantasticBadge} • BOSS"
+                                isFantastic -> strings.fantasticBadge
+                                isBoss -> strings.boss2xBanner
+                                else -> world.name
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = worldTheme.energyGlow,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
-                        text = if (isBoss) strings.boss2xBanner else world.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = worldTheme.energyGlow,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isBoss) strings.ghostBossHint else "${world.subtitle} • ${worldTheme.styleLabel}",
+                        text = when {
+                            isFantastic -> strings.fantasticModeHint
+                            isBoss -> strings.ghostBossHint
+                            else -> "${world.subtitle} • ${worldTheme.styleLabel}"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.85f),
                         maxLines = 1,
@@ -397,7 +427,7 @@ fun PuzzlePlayScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(vGap))
 
         // Moves, Sanctuaries & Crystals Status Card
         Card(
@@ -415,14 +445,14 @@ fun PuzzlePlayScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 14.dp, vertical = if (isCompact) 6.dp else 10.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "${session.remainingMoves}",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                         color = if (session.remainingMoves <= 2) RubyHeart else worldTheme.bannerAccent
                     )
                     Text(
@@ -435,7 +465,7 @@ fun PuzzlePlayScreen(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "${session.poweredSanctuaries}/${session.level.sanctuaryCount}",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                         color = EmeraldBuilt
                     )
                     Text(
@@ -446,10 +476,23 @@ fun PuzzlePlayScreen(
                 }
 
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (session.level.crystalCount > 0) {
+                    if (session.mandatoryCrystalsTotal > 0) {
+                        Text(
+                            text = "${session.mandatoryCrystalsLit}/${session.mandatoryCrystalsTotal}",
+                            style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+                            color = Color(0xFF00C2A8)
+                        )
+                        Text(
+                            text = strings.mandatoryCrystalsLabel(session.mandatoryCrystalsLit, session.mandatoryCrystalsTotal),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else if (session.level.crystalCount > 0) {
                         Text(
                             text = "${session.poweredCrystals}/${session.level.crystalCount}",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                             color = GoldBurnished
                         )
                         Text(
@@ -460,7 +503,7 @@ fun PuzzlePlayScreen(
                     } else {
                         Text(
                             text = "3 ★",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = if (isCompact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
                             color = AmberStar
                         )
                         Text(
@@ -477,7 +520,7 @@ fun PuzzlePlayScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(vGap))
 
         val isLevel1GuideActive = session.level.levelNumber == 1 &&
             session.victorySummary == null &&
@@ -635,17 +678,18 @@ fun PuzzlePlayScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(if (isCompact) 6.dp else 12.dp))
 
-        Text(
-            text = strings.puzzleHintText,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 460.dp)
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
+        if (!isCompact) {
+            Text(
+                text = strings.puzzleHintText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 460.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         // Action row: Undo (last 3 actions max), Hint, +4 Bonus Moves — NO Restart button!
         Row(
@@ -705,6 +749,14 @@ fun PuzzlePlayScreen(
         }
         }
 
+        // Gameplay Emoticon Popup Overlay (animated + distinct sound per performance tier)
+        GameplayEmoticonOverlay(
+            event = emoticonEvent,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = if (isCompact) 54.dp else 68.dp)
+        )
+
         // Full-screen glitter paillettes + multi-burst fireworks reveal while solved board shines!
         VictoryCelebrationOverlay(
             visible = victory != null,
@@ -743,6 +795,7 @@ fun PuzzlePlayScreen(
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = GoldBright, modifier = Modifier.size(20.dp))
                 }
             }
+        }
         }
     }
 
@@ -847,6 +900,9 @@ fun PuzzlePlayScreen(
                     }
                     if (victory.monumentPassiveBonus > 0) {
                         ScoreLine(strings.monumentBonusLabel, "+${victory.monumentPassiveBonus} ${strings.ptsUnit}")
+                    }
+                    if (victory.diamondsEarned > 0L) {
+                        ScoreLine(strings.diamondsEarnedLine(victory.diamondsEarned), "+${victory.diamondsEarned} 💎")
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,

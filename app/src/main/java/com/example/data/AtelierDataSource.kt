@@ -30,7 +30,10 @@ interface AtelierDataSource {
         existingProgress: LevelProgress?,
         currentProfile: UserProfile,
         allLevelsCompletedCount: Int,
-        newTotalStars: Int
+        newTotalStars: Int,
+        diamondsEarned: Long = 0L,
+        bestComboInRun: Int = 0,
+        isFantasticLevel: Boolean = false
     ): Result<Unit>
 
     suspend fun recordLevelLoss(currentProfile: UserProfile, nowMs: Long): Result<Unit>
@@ -45,7 +48,8 @@ interface AtelierDataSource {
         spec: MonumentSpec,
         existingMonument: BuiltMonument?,
         currentProfile: UserProfile,
-        newTotalMonumentsCount: Int
+        newTotalMonumentsCount: Int,
+        diamondsBonusOnComplete: Long = 0L
     ): Result<Unit>
 
     suspend fun claimDailyBonus(currentProfile: UserProfile, todayEpochDay: Long): Result<Unit>
@@ -60,11 +64,25 @@ interface AtelierDataSource {
 
     suspend fun purchaseShopItem(
         currentProfile: UserProfile,
-        costPoints: Long,
+        costPoints: Long = 0L,
+        costDiamonds: Long = 0L,
         addLives: Long = 0L,
         addHints: Long = 0L,
         addBonusMoves: Long = 0L,
+        unlimitedDurationMs: Long = 0L,
         nowMs: Long = System.currentTimeMillis()
+    ): Result<Unit>
+
+    suspend fun recordDailyOnlineStreak(
+        currentProfile: UserProfile,
+        todayEpochDay: Long
+    ): Result<Long>
+
+    suspend fun claimDailyChallenge(
+        currentProfile: UserProfile,
+        challengeId: String,
+        rewardDiamonds: Long,
+        todayEpochDay: Long
     ): Result<Unit>
 
     suspend fun updatePreferences(

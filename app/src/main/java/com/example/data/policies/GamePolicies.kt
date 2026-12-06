@@ -34,7 +34,7 @@ object GamePolicies {
             fileName = "confidentialite.html",
             paragraphs = listOf(
                 "Dernière mise à jour : Novembre 2026 — Application : Atelier des Merveilles.",
-                "1. Données traitées : Le jeu enregistre votre pseudonyme d'Architecte, votre progression à travers les 100 mondes (5 000 niveaux), vos points, vos vies, vos monuments construits et vos préférences d'affichage (confort senior, thème, haptique).",
+                "1. Données traitées : Le jeu enregistre votre pseudonyme d'Architecte, votre progression à travers les 1 000 mondes (50 000 niveaux dont 10 000 niveaux Fantastiques), vos points, diamants, vies, monuments construits et vos préférences d'affichage (confort senior, thème, haptique).",
                 "2. Stockage et synchronisation Nexus Cloud : Votre pseudonyme, votre adresse e-mail de Compte Nexus, votre progression et votre score public de classement sont synchronisés de manière sécurisée afin de retrouver votre partie sur plusieurs téléphones.",
                 "3. Absence de données sensibles : L'application ne demande ni accès aux photos, ni localisation GPS, ni carnet d'adresses, ni caméra, ni microphone.",
                 "4. Droits des utilisateurs : Vous pouvez modifier votre pseudonyme, désactiver la synchronisation Cloud ou demander la suppression définitive de vos données à tout moment via l'adresse : $CONTACT_EMAIL."
@@ -46,8 +46,8 @@ object GamePolicies {
             shortDescription = "Règles d'accès au jeu, objets virtuels et boutiques officielles.",
             fileName = "conditions.html",
             paragraphs = listOf(
-                "1. Objet : Atelier des Merveilles est un jeu mobile de réflexion architecturale composé de 100 mondes et 5 000 niveaux progressifs avec niveaux Boss.",
-                "2. Monnaie et objets virtuels : Les points architecturaux, vies, indices et jetons de coups n'ont aucune valeur monétaire réelle et sont utilisables exclusivement dans l'application.",
+                "1. Objet : Atelier des Merveilles est un jeu mobile de réflexion architecturale composé de 1 000 mondes et 50 000 niveaux progressifs dont 10 000 niveaux Fantastiques et niveaux Boss.",
+                "2. Monnaie et objets virtuels : Les points architecturaux, diamants, vies, indices et jetons de coups n'ont aucune valeur monétaire réelle et sont utilisables exclusivement dans l'application.",
                 "3. Boutique de l'Atelier & Récompenses : Les objets de progression (vies, indices, jetons de coups et bonus) s'obtiennent gratuitement via vos points architecturaux, la Roue Quotidienne ou le visionnage volontaire de vidéos publicitaires Start.io. Téléchargez toujours l'application depuis nos boutiques d'applications Android officielles et plateformes agréées pour bénéficier des mises à jour sécurisées.",
                 "4. Classement mondial : Les pseudonymes choisis doivent rester respectueux. Tout comportement frauduleux ou altération artificielle des scores peut entraîner le retrait du classement."
             )
@@ -151,7 +151,7 @@ object GamePolicies {
 
         canvas.drawText("ATELIER DES MERVEILLES — POLITIQUES OFFICIELLES", margin, y, titlePaint)
         y += 22f
-        drawWrapped("Contact éditeur : $CONTACT_EMAIL • 100 Mondes / 5 000 Niveaux", bodyPaint, 15f)
+        drawWrapped("Contact éditeur : $CONTACT_EMAIL • 1 000 Mondes / 50 000 Niveaux", bodyPaint, 15f)
         y += 14f
 
         for (doc in documents) {

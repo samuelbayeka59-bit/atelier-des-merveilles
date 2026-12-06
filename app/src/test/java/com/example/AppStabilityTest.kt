@@ -5,6 +5,7 @@ import com.example.data.model.WorldCatalog
 import com.example.data.policies.GamePolicies
 import com.example.i18n.AppLanguage
 import com.example.i18n.stringsForLanguage
+import com.example.ui.theme.WorldThemes
 import com.example.util.ExternalLinkOpener
 import com.example.util.LinkPreflightResult
 import com.example.util.StoreDistributionHelper
@@ -17,12 +18,17 @@ import org.junit.Test
 class AppStabilityTest {
 
     @Test
-    fun `all 15 languages produce non-blank core strings and valid world catalogs`() {
-        assertEquals(100, WorldCatalog.worlds.size)
+    fun `all 15 languages produce non-blank core strings and valid 1000 world catalog`() {
+        assertEquals(1000, WorldCatalog.worlds.size)
+        assertEquals(50_000, WorldCatalog.TOTAL_LEVELS)
         for (world in WorldCatalog.worlds) {
             assertNotEquals(0, world.imageRes)
             assertTrue(world.name.isNotBlank())
         }
+        // World 4 must look distinctly different from World 1, and Fantastic World 801 distinct from both
+        assertNotEquals(WorldThemes.themeFor(1), WorldThemes.themeFor(4))
+        assertNotEquals(WorldThemes.themeFor(1), WorldThemes.themeFor(801))
+        assertNotEquals(WorldThemes.themeFor(4), WorldThemes.themeFor(801))
         for (lang in AppLanguage.entries) {
             val s = stringsForLanguage(lang)
             assertTrue("appTitle blank for $lang", s.appTitle.isNotBlank())
@@ -48,9 +54,9 @@ class AppStabilityTest {
     }
 
     @Test
-    fun `store priority list includes uptodown and excludes play store`() {
+    fun `store priority list includes palm store, aha games, uptodown and excludes play store`() {
         val pkgs = StoreDistributionHelper.priorityStores.map { it.packageName }
-        assertEquals(listOf("com.uptodown"), pkgs)
+        assertEquals(listOf("com.transsnet.palmstore", "com.transsnet.ahagames", "com.uptodown"), pkgs)
         assertTrue("Play Store must be excluded", "com.android.vending" !in pkgs)
     }
 

@@ -121,7 +121,7 @@ import kotlinx.coroutines.flow.StateFlow
 fun PremiumSettingsAndShopScreen(
     state: AtelierDashboardState,
     onOpenWheel: () -> Unit,
-    onPurchaseItem: (cost: Long, addLives: Long, addHints: Long, addMoves: Long, label: String) -> Unit,
+    onPurchaseItem: (costPoints: Long, costDiamonds: Long, addLives: Long, addHints: Long, addMoves: Long, unlimitedDurationMs: Long, label: String) -> Unit,
     onUpdatePreferences: (seniorLargeText: Boolean, hapticsEnabled: Boolean, themeMode: ThemeMode) -> Unit,
     onShowFeedback: (String) -> Unit,
     onOpenLanguagePicker: () -> Unit,
@@ -382,10 +382,28 @@ fun PremiumSettingsAndShopScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = GoldBurnished)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.shopCardTitle, style = MaterialTheme.typography.titleLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.ShoppingBag, contentDescription = null, tint = GoldBurnished)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.shopCardTitle, style = MaterialTheme.typography.titleLarge)
+                        }
+                        Surface(
+                            color = GoldBright.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = "${profile.points} ${strings.ptsUnit} • ${profile.diamonds} 💎",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = GoldBurnished,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
 
                     Surface(
@@ -418,7 +436,7 @@ fun PremiumSettingsAndShopScreen(
                         cost = 12_000L,
                         ptsUnit = strings.ptsUnit,
                         canAfford = !isUnlimited && profile.points >= 12_000L && effectiveLives < 5L,
-                        onBuy = { onPurchaseItem(12_000L, 1L, 0L, 0L, strings.shop1LifeTitle) },
+                        onBuy = { onPurchaseItem(12_000L, 0L, 1L, 0L, 0L, 0L, strings.shop1LifeTitle) },
                         tag = "shop_buy_life"
                     )
 
@@ -430,7 +448,7 @@ fun PremiumSettingsAndShopScreen(
                         cost = 45_000L,
                         ptsUnit = strings.ptsUnit,
                         canAfford = !isUnlimited && profile.points >= 45_000L && missingLives > 0L,
-                        onBuy = { onPurchaseItem(45_000L, missingLives.coerceAtLeast(1L), 0L, 0L, strings.shop3LivesTitle) },
+                        onBuy = { onPurchaseItem(45_000L, 0L, missingLives.coerceAtLeast(1L), 0L, 0L, 0L, strings.shop3LivesTitle) },
                         tag = "shop_buy_full_lives"
                     )
 
@@ -439,10 +457,10 @@ fun PremiumSettingsAndShopScreen(
                         iconTint = GoldBurnished,
                         title = strings.shop3HintsTitle,
                         subtitle = strings.shop3HintsDesc,
-                        cost = 4_400L,
+                        cost = UserProfile.PRICE_HINT_POINTS,
                         ptsUnit = strings.ptsUnit,
-                        canAfford = profile.points >= 4_400L,
-                        onBuy = { onPurchaseItem(4_400L, 0L, 3L, 0L, strings.shop3HintsTitle) },
+                        canAfford = profile.points >= UserProfile.PRICE_HINT_POINTS,
+                        onBuy = { onPurchaseItem(UserProfile.PRICE_HINT_POINTS, 0L, 0L, 1L, 0L, 0L, strings.shop3HintsTitle) },
                         tag = "shop_buy_hints"
                     )
 
@@ -451,11 +469,97 @@ fun PremiumSettingsAndShopScreen(
                         iconTint = MaterialTheme.colorScheme.primary,
                         title = strings.shop2MovesTitle,
                         subtitle = strings.shop2MovesDesc,
-                        cost = 4_000L,
+                        cost = UserProfile.PRICE_BONUS_MOVES_POINTS,
                         ptsUnit = strings.ptsUnit,
-                        canAfford = profile.points >= 4_000L,
-                        onBuy = { onPurchaseItem(4_000L, 0L, 0L, 2L, strings.shop2MovesTitle) },
+                        canAfford = profile.points >= UserProfile.PRICE_BONUS_MOVES_POINTS,
+                        onBuy = { onPurchaseItem(UserProfile.PRICE_BONUS_MOVES_POINTS, 0L, 0L, 0L, 1L, 0L, strings.shop2MovesTitle) },
                         tag = "shop_buy_moves"
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    Text(
+                        text = "Boutique Diamants (💎)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF00A896)
+                    )
+
+                    val diamondTeal = Color(0xFF009688)
+
+                    ShopRow(
+                        icon = Icons.Filled.Favorite,
+                        iconTint = Color(0xFF00C2A8),
+                        title = strings.shop1LifeTitle,
+                        subtitle = strings.shop1LifeDesc,
+                        cost = UserProfile.PRICE_LIFE_1_DIAMONDS,
+                        ptsUnit = "💎",
+                        canAfford = !isUnlimited && profile.diamonds >= UserProfile.PRICE_LIFE_1_DIAMONDS && effectiveLives < UserProfile.MAX_LIVES,
+                        onBuy = { onPurchaseItem(0L, UserProfile.PRICE_LIFE_1_DIAMONDS, 1L, 0L, 0L, 0L, strings.shop1LifeTitle) },
+                        tag = "shop_diamond_buy_1_life",
+                        buttonColor = diamondTeal
+                    )
+
+                    ShopRow(
+                        icon = Icons.Filled.Favorite,
+                        iconTint = Color(0xFF00C2A8),
+                        title = strings.shop3LivesTitle,
+                        subtitle = strings.shop3LivesDesc,
+                        cost = UserProfile.PRICE_LIVES_3_DIAMONDS,
+                        ptsUnit = "💎",
+                        canAfford = !isUnlimited && profile.diamonds >= UserProfile.PRICE_LIVES_3_DIAMONDS && missingLives > 0L,
+                        onBuy = { onPurchaseItem(0L, UserProfile.PRICE_LIVES_3_DIAMONDS, 3L.coerceAtMost(missingLives.coerceAtLeast(1L)), 0L, 0L, 0L, strings.shop3LivesTitle) },
+                        tag = "shop_diamond_buy_3_lives",
+                        buttonColor = diamondTeal
+                    )
+
+                    ShopRow(
+                        icon = Icons.Filled.AutoAwesome,
+                        iconTint = Color(0xFF00C2A8),
+                        title = strings.shopPass48hTitle,
+                        subtitle = strings.shopPass48hDesc,
+                        cost = UserProfile.PRICE_PASS_48H_DIAMONDS,
+                        ptsUnit = "💎",
+                        canAfford = profile.diamonds >= UserProfile.PRICE_PASS_48H_DIAMONDS,
+                        onBuy = {
+                            onPurchaseItem(
+                                0L,
+                                UserProfile.PRICE_PASS_48H_DIAMONDS,
+                                0L,
+                                0L,
+                                0L,
+                                UserProfile.UNLIMITED_PASS_48H_DURATION_MS,
+                                strings.shopPass48hTitle
+                            )
+                        },
+                        tag = "shop_diamond_buy_pass_48h",
+                        buttonColor = diamondTeal
+                    )
+
+                    ShopRow(
+                        icon = Icons.Filled.Lightbulb,
+                        iconTint = Color(0xFF00C2A8),
+                        title = strings.shop3HintsTitle,
+                        subtitle = strings.shop3HintsDesc,
+                        cost = UserProfile.PRICE_HINT_DIAMONDS,
+                        ptsUnit = "💎",
+                        canAfford = profile.diamonds >= UserProfile.PRICE_HINT_DIAMONDS,
+                        onBuy = { onPurchaseItem(0L, UserProfile.PRICE_HINT_DIAMONDS, 0L, 1L, 0L, 0L, strings.shop3HintsTitle) },
+                        tag = "shop_diamond_buy_hint",
+                        buttonColor = diamondTeal
+                    )
+
+                    ShopRow(
+                        icon = Icons.Filled.AddCircle,
+                        iconTint = Color(0xFF00C2A8),
+                        title = strings.shop2MovesTitle,
+                        subtitle = strings.shop2MovesDesc,
+                        cost = UserProfile.PRICE_BONUS_MOVES_DIAMONDS,
+                        ptsUnit = "💎",
+                        canAfford = profile.diamonds >= UserProfile.PRICE_BONUS_MOVES_DIAMONDS,
+                        onBuy = { onPurchaseItem(0L, UserProfile.PRICE_BONUS_MOVES_DIAMONDS, 0L, 0L, 1L, 0L, strings.shop2MovesTitle) },
+                        tag = "shop_diamond_buy_moves",
+                        buttonColor = diamondTeal
                     )
 
                     OutlinedButton(
@@ -1307,7 +1411,8 @@ private fun ShopRow(
     ptsUnit: String,
     canAfford: Boolean,
     onBuy: () -> Unit,
-    tag: String
+    tag: String,
+    buttonColor: Color = GoldBurnished
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -1340,7 +1445,7 @@ private fun ShopRow(
                     onBuy()
                 },
                 enabled = canAfford,
-                colors = ButtonDefaults.buttonColors(containerColor = GoldBurnished, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = buttonColor, contentColor = Color.White),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .height(48.dp)

@@ -372,6 +372,17 @@ fun BuilderWorkshopScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (isMax) {
+                            "Palier 3/3 atteint • +${spec.completionDiamonds} 💎 reçus"
+                        } else {
+                            "Achèvement Palier 3/3 : +${spec.completionDiamonds} 💎"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF00A896),
+                        fontWeight = FontWeight.SemiBold
+                    )
 
                     if (!isUnlocked && prevSpec != null) {
                         Spacer(modifier = Modifier.height(10.dp))

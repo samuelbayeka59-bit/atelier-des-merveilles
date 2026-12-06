@@ -11,21 +11,30 @@ import com.example.R
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 
 enum class MusicTrackChoice(
     val id: String,
     val title: String,
     val subtitle: String,
-    @RawRes val rawRes: Int?
+    @RawRes val rawRes: Int?,
+    val isSynthesizedFantastic: Boolean = false
 ) {
     AUTO("AUTO", "Automatique (Selon les mondes)", "Musiques adaptées à chaque monde", null),
     ATELIER_ROYAL("ATELIER_ROYAL", "Atelier Royal", "Harpe & célesta apaisants", R.raw.music_atelier_royal),
-    SYRACUSE_DAWN("SYRACUSE_DAWN", "Aube de Syracuse", "Marimba méditerranéen (Mondes 1-25)", R.raw.music_syracuse_dawn),
-    BABYLONE_GARDENS("BABYLONE_GARDENS", "Jardins de Babylone", "Mélodie exotique suspendue (Mondes 26-50)", R.raw.music_babylone_gardens),
-    CITES_DOR("CITES_DOR", "Cités d'Or", "Célesta lumineux & rythme enjoué (Mondes 51-75)", R.raw.music_cites_dor),
-    SOMMETS_CELESTES("SOMMETS_CELESTES", "Sommets Célestes", "Cloches cristallines & hauteurs (Mondes 76-100)", R.raw.music_sommets_celestes),
+    SYRACUSE_DAWN("SYRACUSE_DAWN", "Aube de Syracuse", "Marimba méditerranéen (Mondes 1-200)", R.raw.music_syracuse_dawn),
+    BABYLONE_GARDENS("BABYLONE_GARDENS", "Jardins de Babylone", "Mélodie exotique suspendue (Mondes 201-400)", R.raw.music_babylone_gardens),
+    CITES_DOR("CITES_DOR", "Cités d'Or", "Célesta lumineux & rythme enjoué (Mondes 401-600)", R.raw.music_cites_dor),
+    SOMMETS_CELESTES("SOMMETS_CELESTES", "Sommets Célestes", "Cloches cristallines & hauteurs (Mondes 601-800)", R.raw.music_sommets_celestes),
+    FANTASTIC_ABYSS("FANTASTIC_ABYSS", "Abysses Fantastiques", "Synthé cosmique exclusif (Mondes 801-1000)", null, isSynthesizedFantastic = true),
     BOSS_CITADELLE("BOSS_CITADELLE", "Citadelle du Boss", "Thème héroïque et intense", R.raw.music_boss_citadelle);
 
     companion object {
@@ -33,7 +42,7 @@ enum class MusicTrackChoice(
             entries.firstOrNull { it.id == raw } ?: AUTO
 
         val playableTracks: List<MusicTrackChoice> =
-            entries.filter { it.rawRes != null }
+            entries.filter { it.rawRes != null || it.isSynthesizedFantastic }
     }
 }
 
@@ -85,7 +94,7 @@ class AtelierAudioManager(context: Context) {
 
     private var mediaPlayer: MediaPlayer? = null
     private var mediaPlayerPrepared: Boolean = false
-    private var activeRawRes: Int? = null
+    private var activeTrackId: String? = null
     private var isPausedByLifecycle: Boolean = false
     private var isDuckedByAd: Boolean = false
     private var isDuckedByVoice: Boolean = false
@@ -186,12 +195,13 @@ class AtelierAudioManager(context: Context) {
 
     private fun resolveAutoTrack(activeLevel: Int?, isBossLevel: Boolean, activeTabRoute: String?): MusicTrackChoice {
         if (activeLevel != null) {
+            if (activeLevel >= 40_001) return MusicTrackChoice.FANTASTIC_ABYSS
             if (isBossLevel) return MusicTrackChoice.BOSS_CITADELLE
             val world = ((activeLevel - 1) / 50) + 1
             return when {
-                world <= 25 -> MusicTrackChoice.SYRACUSE_DAWN
-                world <= 50 -> MusicTrackChoice.BABYLONE_GARDENS
-                world <= 75 -> MusicTrackChoice.CITES_DOR
+                world <= 200 -> MusicTrackChoice.SYRACUSE_DAWN
+                world <= 400 -> MusicTrackChoice.BABYLONE_GARDENS
+                world <= 600 -> MusicTrackChoice.CITES_DOR
                 else -> MusicTrackChoice.SOMMETS_CELESTES
             }
         }
@@ -292,13 +302,74 @@ class AtelierAudioManager(context: Context) {
         }
     }
 
+    private fun ensureFantasticLoopFile(): File {
+        val file = File(appContext.cacheDir, "music_fantastic_abyss_v1.wav")
+        if (file.exists() && file.length() > 10_000L) return file
+
+        val sampleRate = 22050
+        val durationSec = 16
+        val totalSamples = sampleRate * durationSec
+        val pcmBytes = ByteArray(totalSamples * 2)
+        // Lush arcane synth arpeggio in D Dorian / Phrygian cosmic shimmer
+        val chordRoots = doubleArrayOf(146.83, 174.61, 130.81, 164.81) // D3, F3, C3, E3
+        val arpMultipliers = doubleArrayOf(1.0, 1.5, 2.0, 2.25, 3.0, 2.25, 2.0, 1.5)
+        val buffer = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+
+        for (i in 0 until totalSamples) {
+            val t = i.toDouble() / sampleRate
+            val barIdx = ((t / 4.0).toInt()) % chordRoots.size
+            val root = chordRoots[barIdx]
+            val stepT = t % 0.5
+            val stepIdx = ((t / 0.5).toInt()) % arpMultipliers.size
+            val arpFreq = root * arpMultipliers[stepIdx]
+
+            val pad = 0.24 * sin(2.0 * PI * (root * 0.5) * t) +
+                0.18 * sin(2.0 * PI * (root * 1.498) * t) +
+                0.12 * sin(2.0 * PI * (root * 2.0) * t)
+            val env = exp(-4.8 * stepT) * (1.0 - exp(-90.0 * stepT))
+            val arp = 0.28 * env * (
+                sin(2.0 * PI * arpFreq * t) +
+                    0.35 * sin(2.0 * PI * arpFreq * 2.0 * t)
+                )
+            // Smooth crossfade on loop boundaries (0.3s fade in/out)
+            val fade = when {
+                t < 0.3 -> t / 0.3
+                t > durationSec - 0.3 -> (durationSec - t) / 0.3
+                else -> 1.0
+            }.coerceIn(0.0, 1.0)
+            val sample = ((pad + arp) * fade * 22000.0).toInt().coerceIn(-32767, 32767).toShort()
+            buffer.putShort(sample)
+        }
+
+        val dataSize = pcmBytes.size
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray())
+            putInt(36 + dataSize)
+            put("WAVE".toByteArray())
+            put("fmt ".toByteArray())
+            putInt(16)
+            putShort(1.toShort()) // PCM
+            putShort(1.toShort()) // Mono
+            putInt(sampleRate)
+            putInt(sampleRate * 2)
+            putShort(2.toShort())
+            putShort(16.toShort())
+            put("data".toByteArray())
+            putInt(dataSize)
+        }
+        FileOutputStream(file).use { out ->
+            out.write(header.array())
+            out.write(pcmBytes)
+        }
+        return file
+    }
+
     private fun syncMediaPlayer(track: MusicTrackChoice) {
-        val rawRes = track.rawRes ?: R.raw.music_atelier_royal
         if (!_settings.value.musicEnabled || isPausedByLifecycle || isDuckedByAd) {
             refreshSystemStatus()
             return
         }
-        if (activeRawRes == rawRes && mediaPlayer != null) {
+        if (activeTrackId == track.id && mediaPlayer != null) {
             if (mediaPlayerPrepared) {
                 runCatching {
                     if (mediaPlayer?.isPlaying == false) {
@@ -311,25 +382,51 @@ class AtelierAudioManager(context: Context) {
         }
 
         releaseMediaPlayer()
-        runCatching {
-            val afd = appContext.resources.openRawResourceFd(rawRes) ?: return@runCatching
-            val mp = MediaPlayer()
+        val targetTrackId = track.id
+        if (track.isSynthesizedFantastic) {
+            activeTrackId = targetTrackId
+            sfxExecutor.execute {
+                val wavFile = runCatching { ensureFantasticLoopFile() }.getOrNull() ?: return@execute
+                startMediaPlayerFromSource(targetTrackId) { mp ->
+                    mp.setDataSource(wavFile.absolutePath)
+                }
+            }
+            refreshSystemStatus()
+            return
+        }
+
+        val rawRes = track.rawRes ?: R.raw.music_atelier_royal
+        activeTrackId = targetTrackId
+        startMediaPlayerFromSource(targetTrackId) { mp ->
+            val afd = appContext.resources.openRawResourceFd(rawRes)
+                ?: throw IllegalStateException("Missing raw music resource")
             try {
-                mp.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                        .build()
-                )
                 mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             } finally {
                 runCatching { afd.close() }
             }
+        }
+        refreshSystemStatus()
+    }
+
+    private fun startMediaPlayerFromSource(
+        targetTrackId: String,
+        configureSource: (MediaPlayer) -> Unit
+    ) {
+        runCatching {
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            configureSource(mp)
             mp.isLooping = true
             val vol = currentMusicVolume()
             mp.setVolume(vol, vol)
             mp.setOnPreparedListener { preparedPlayer ->
-                if (mediaPlayer === preparedPlayer && activeRawRes == rawRes) {
+                if (mediaPlayer === preparedPlayer && activeTrackId == targetTrackId) {
                     mediaPlayerPrepared = true
                     if (_settings.value.musicEnabled && !isPausedByLifecycle && !isDuckedByAd) {
                         runCatching {
@@ -352,21 +449,25 @@ class AtelierAudioManager(context: Context) {
                 }
                 true
             }
+            if (activeTrackId != targetTrackId) {
+                runCatching { mp.release() }
+                return
+            }
             mediaPlayer = mp
             mediaPlayerPrepared = false
-            activeRawRes = rawRes
             mp.prepareAsync()
         }.onFailure {
-            releaseMediaPlayer()
+            if (activeTrackId == targetTrackId) {
+                releaseMediaPlayer()
+            }
         }
-        refreshSystemStatus()
     }
 
     private fun releaseMediaPlayer() {
         val old = mediaPlayer
         mediaPlayer = null
         mediaPlayerPrepared = false
-        activeRawRes = null
+        activeTrackId = null
         if (old != null) {
             runCatching { old.reset() }
             runCatching { old.release() }
@@ -393,6 +494,20 @@ class AtelierAudioManager(context: Context) {
     fun playHint() = playSfx(hintSoundId, 0.95f, 1.0f)
     fun playError() = playSfx(errorSoundId, 0.92f, 1.0f)
     fun playFireworks() = playSfx(fireworksSoundId, 1.0f, 1.0f)
+
+    /**
+     * Distinct melodic pitches and SFX per gameplay emoticon reaction tier.
+     */
+    fun playEmoticonSfx(tier: Int) {
+        when (tier) {
+            0 -> playSfx(hintSoundId, 0.88f, 1.15f)
+            1 -> playSfx(gainSoundId, 0.95f, 1.12f)
+            2 -> playSfx(gainSoundId, 1.0f, 1.32f)
+            3 -> playSfx(jackpotSoundId, 0.96f, 1.08f)
+            4 -> playSfx(errorSoundId, 0.85f, 0.88f)
+            else -> playSfx(fireworksSoundId, 0.96f, 1.20f)
+        }
+    }
 
     fun release() {
         runCatching { sfxExecutor.shutdownNow() }

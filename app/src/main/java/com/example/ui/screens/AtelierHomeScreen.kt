@@ -54,10 +54,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.audio.LocalAtelierAudio
+import com.example.data.model.DailyChallengeSpec
 import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.components.DailyMiniChallengesCard
+import com.example.ui.components.DailyOnlineStreakCard
 import com.example.ui.components.MatchStatsCard
 import com.example.ui.theme.AmberStar
 import com.example.ui.theme.EmeraldBuilt
@@ -79,7 +82,10 @@ fun AtelierHomeScreen(
     onOpenLanguagePicker: () -> Unit,
     onShareGame: () -> Unit,
     onRateStore: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isOnline: Boolean = false,
+    dailyChallengeProgress: Map<String, Int> = emptyMap(),
+    onClaimDailyChallenge: (DailyChallengeSpec) -> Unit = {}
 ) {
     val audio = LocalAtelierAudio.current
     val strings = LocalAtelierStrings.current
@@ -215,6 +221,20 @@ fun AtelierHomeScreen(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                 )
                             }
+                            if (currentWorld.isFantastic) {
+                                Surface(
+                                    color = Color(0xFF00C2A8),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = strings.fantasticBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
                             if (isNextBoss) {
                                 Surface(
                                     color = RubyHeart,
@@ -273,6 +293,31 @@ fun AtelierHomeScreen(
                     }
                 }
             }
+        }
+
+        // Daily Online Streak Card (7-day connection bonus +25 Diamonds)
+        item {
+            DailyOnlineStreakCard(
+                profile = profile,
+                isOnline = isOnline,
+                todayEpochDay = todayDay,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+            )
+        }
+
+        // Daily Diamond Mini-Challenges Card
+        item {
+            DailyMiniChallengesCard(
+                profile = profile,
+                progressMap = dailyChallengeProgress,
+                todayEpochDay = todayDay,
+                onClaimChallenge = onClaimDailyChallenge,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+            )
         }
 
         // Daily Fortune Wheel Prominent Card

@@ -60,7 +60,9 @@ data class PuzzleCell(
     val isLocked: Boolean = false,
     val isPartOfSolution: Boolean = false,
     val hasCrystal: Boolean = false,
-    val isPowered: Boolean = false
+    val isPowered: Boolean = false,
+    val isMandatoryCrystal: Boolean = false,
+    val isFixedAnchor: Boolean = false
 ) {
     fun connections(): Set<Direction> = type.connectionsAt(rotation)
 }
@@ -69,6 +71,7 @@ data class PuzzleLevel(
     val levelNumber: Int,
     val worldNumber: Int,
     val isBossLevel: Boolean,
+    val isFantasticLevel: Boolean = false,
     val title: String,
     val gridSize: Int,
     val parMoves: Int,
@@ -107,65 +110,104 @@ object PuzzleEngine {
         val clampedLevel = levelNumber.coerceIn(1, WorldCatalog.TOTAL_LEVELS)
         val worldNumber = WorldCatalog.worldForLevel(clampedLevel).number
         val isBoss = WorldCatalog.isBossLevel(clampedLevel)
+        val isFantastic = WorldCatalog.isFantasticLevel(clampedLevel)
+
+        // Level 1: interactive finger-guided onboarding (5x5, approachable start, +4 moves margin)
+        if (clampedLevel == 1) {
+            return generateOnboardingLevel(clampedLevel, worldNumber)
+        }
+
+        if (isFantastic) {
+            val fantasticIndex = clampedLevel - WorldCatalog.FANTASTIC_START_LEVEL + 1
+            val fGridSize = if (fantasticIndex <= 2_000) 11 else 12
+            val fSanctuaries = 6
+            val fMinTreeNodes = if (fGridSize == 11) 31 else 35
+            val fMinMoves = if (isBoss) {
+                if (fGridSize == 11) 46 else 52
+            } else {
+                if (fGridSize == 11) 48 else 56
+            }
+            val fCrystalTarget = when {
+                fantasticIndex <= 2_500 -> 3
+                fantasticIndex <= 6_000 -> 4
+                fantasticIndex <= 8_500 -> 5
+                else -> 6
+            }
+            val fFixedAnchors = if (fantasticIndex <= 4_000) 2 else 3
+            return generateProLabyrinthLevel(
+                clampedLevel = clampedLevel,
+                worldNumber = worldNumber,
+                isBoss = isBoss,
+                isFantastic = true,
+                gridSize = fGridSize,
+                targetSanctuaries = fSanctuaries,
+                minTreeNodes = fMinTreeNodes,
+                maxObstacles = 0,
+                minMoves = fMinMoves,
+                moveMargin = if (isBoss) 1 else 0,
+                mandatoryCrystalTarget = fCrystalTarget,
+                fixedAnchorTarget = fFixedAnchors
+            )
+        }
 
         if (isBoss) {
+            // Boss of World W prepares the player for World W+1 normal levels:
+            // Boss W keeps moveMargin = 1 (vs World W+1 normal moveMargin = 0) and a calibrated parMoves!
             val bossIndex = (clampedLevel / WorldCatalog.LEVELS_PER_WORLD).coerceAtLeast(1)
             val bossGridSize: Int
             val bossSanctuaries: Int
             val bossMinTreeNodes: Int
             val bossMinMoves: Int
             when {
-                bossIndex <= 2 -> {
+                bossIndex == 1 -> {
+                    bossGridSize = 8
+                    bossSanctuaries = 4
+                    bossMinTreeNodes = 18
+                    bossMinMoves = 26
+                }
+                bossIndex <= 4 -> {
                     bossGridSize = 9
                     bossSanctuaries = 4
-                    bossMinTreeNodes = 22
-                    bossMinMoves = 30
+                    bossMinTreeNodes = 21
+                    bossMinMoves = 30 + (bossIndex - 2)
                 }
-                bossIndex <= 5 -> {
+                bossIndex <= 24 -> {
                     bossGridSize = 10
-                    bossSanctuaries = 4
+                    bossSanctuaries = 5
                     bossMinTreeNodes = 25
-                    bossMinMoves = 34
+                    bossMinMoves = 34 + (bossIndex - 5) / 4
                 }
-                bossIndex <= 12 -> {
+                bossIndex <= 119 -> {
                     bossGridSize = 11
                     bossSanctuaries = 5
-                    bossMinTreeNodes = 28
-                    bossMinMoves = 38
-                }
-                bossIndex <= 29 -> {
-                    bossGridSize = 12
-                    bossSanctuaries = 5
-                    bossMinTreeNodes = 31
-                    bossMinMoves = 42
+                    bossMinTreeNodes = 29
+                    bossMinMoves = 40 + (bossIndex - 25) / 16
                 }
                 else -> {
                     bossGridSize = 12
                     bossSanctuaries = 6
-                    bossMinTreeNodes = 34
-                    bossMinMoves = 46
+                    bossMinTreeNodes = 33
+                    bossMinMoves = 47 + ((bossIndex - 120) / 120).coerceAtMost(6)
                 }
             }
             return generateProLabyrinthLevel(
                 clampedLevel = clampedLevel,
                 worldNumber = worldNumber,
                 isBoss = true,
+                isFantastic = false,
                 gridSize = bossGridSize,
                 targetSanctuaries = bossSanctuaries,
                 minTreeNodes = bossMinTreeNodes,
                 maxObstacles = 0,
                 minMoves = bossMinMoves,
-                moveMargin = 0
+                moveMargin = 1,
+                mandatoryCrystalTarget = 0,
+                fixedAnchorTarget = 0
             )
         }
 
-        // Level 1: interactive finger-guided onboarding (5x5, approachable start, +5 moves margin)
-        if (clampedLevel == 1) {
-            return generateOnboardingLevel(clampedLevel, worldNumber)
-        }
-
-        // Start gentle (Levels 2-3 on 5x5) to hook the player, then escalate into
-        // dense 0-obstacle multi-fake-path labyrinths where the single true route is very hard to spot.
+        // Progressive campaign difficulty (Worlds 1..800):
+        // Gentle intro in levels 2..9, then true thinking puzzles (zero spare move margin from World 2+)
         val gridSize: Int
         val targetSanctuaries: Int
         val minTreeNodes: Int
@@ -194,12 +236,47 @@ object PuzzleEngine {
                 minMoves = 20
                 moveMargin = 1
             }
-            else -> {
+            clampedLevel < 50 -> {
                 gridSize = 8
                 targetSanctuaries = 4
                 minTreeNodes = 17
-                minMoves = 26
+                minMoves = 24
                 moveMargin = 1
+            }
+            worldNumber == 2 -> {
+                gridSize = 8
+                targetSanctuaries = 4
+                minTreeNodes = 19
+                minMoves = 28
+                moveMargin = 0
+            }
+            worldNumber <= 5 -> {
+                gridSize = 9
+                targetSanctuaries = 5
+                minTreeNodes = 23
+                minMoves = 34
+                moveMargin = 0
+            }
+            worldNumber <= 25 -> {
+                gridSize = 10
+                targetSanctuaries = 5
+                minTreeNodes = 26
+                minMoves = 40
+                moveMargin = 0
+            }
+            worldNumber <= 120 -> {
+                gridSize = 11
+                targetSanctuaries = 6
+                minTreeNodes = 30
+                minMoves = 46
+                moveMargin = 0
+            }
+            else -> {
+                gridSize = 12
+                targetSanctuaries = 6
+                minTreeNodes = 34
+                minMoves = 52
+                moveMargin = 0
             }
         }
 
@@ -207,12 +284,15 @@ object PuzzleEngine {
             clampedLevel = clampedLevel,
             worldNumber = worldNumber,
             isBoss = false,
+            isFantastic = false,
             gridSize = gridSize,
             targetSanctuaries = targetSanctuaries,
             minTreeNodes = minTreeNodes,
             maxObstacles = 0,
             minMoves = minMoves,
-            moveMargin = moveMargin
+            moveMargin = moveMargin,
+            mandatoryCrystalTarget = 0,
+            fixedAnchorTarget = 0
         )
     }
 
@@ -232,11 +312,14 @@ object PuzzleEngine {
             clampedLevel = clampedLevel,
             worldNumber = worldNumber,
             isBoss = false,
+            isFantastic = false,
             gridSize = gridSize,
             bp = bp,
             minMoves = 7,
             moveMargin = 4,
-            isGuidedLevel1 = true
+            isGuidedLevel1 = true,
+            mandatoryCrystalTarget = 0,
+            fixedAnchorTarget = 0
         )
     }
 
@@ -244,18 +327,21 @@ object PuzzleEngine {
         clampedLevel: Int,
         worldNumber: Int,
         isBoss: Boolean,
+        isFantastic: Boolean,
         gridSize: Int,
         targetSanctuaries: Int,
         minTreeNodes: Int,
         maxObstacles: Int,
         minMoves: Int,
-        moveMargin: Int
+        moveMargin: Int,
+        mandatoryCrystalTarget: Int,
+        fixedAnchorTarget: Int
     ): PuzzleLevel {
         val maxAttempts = when {
-            gridSize >= 11 -> 64
-            gridSize >= 9 -> 56
-            isBoss || gridSize >= 8 -> 48
-            else -> 40
+            gridSize >= 11 -> 36
+            gridSize >= 9 -> 32
+            isBoss || gridSize >= 8 -> 30
+            else -> 26
         }
         val bp = findBestLabyrinthBlueprint(
             seedBase = clampedLevel * 104729L + 7919L,
@@ -264,18 +350,21 @@ object PuzzleEngine {
             minTreeNodes = minTreeNodes,
             maxObstacles = maxObstacles,
             minMoves = minMoves,
-            isBoss = isBoss,
+            isBoss = isBoss || isFantastic,
             maxAttempts = maxAttempts
         )
         return materializeLevel(
             clampedLevel = clampedLevel,
             worldNumber = worldNumber,
             isBoss = isBoss,
+            isFantastic = isFantastic,
             gridSize = gridSize,
             bp = bp,
             minMoves = minMoves,
             moveMargin = moveMargin,
-            isGuidedLevel1 = false
+            isGuidedLevel1 = false,
+            mandatoryCrystalTarget = mandatoryCrystalTarget,
+            fixedAnchorTarget = fixedAnchorTarget
         )
     }
 
@@ -369,11 +458,14 @@ object PuzzleEngine {
         clampedLevel: Int,
         worldNumber: Int,
         isBoss: Boolean,
+        isFantastic: Boolean,
         gridSize: Int,
         bp: LabyrinthBlueprint,
         minMoves: Int,
         moveMargin: Int,
-        isGuidedLevel1: Boolean
+        isGuidedLevel1: Boolean,
+        mandatoryCrystalTarget: Int,
+        fixedAnchorTarget: Int
     ): PuzzleLevel {
         val rng = Random(clampedLevel * 131071L + 9973L)
         val sourceNeighbors = Direction.entries.mapNotNull { d ->
@@ -381,6 +473,33 @@ object PuzzleEngine {
             val nc = bp.source.c + d.dCol
             if (nr in 0 until gridSize && nc in 0 until gridSize) Coord(nr, nc) else null
         }.toSet()
+
+        // Fantastic Mode unique mechanics:
+        // 1. Fixed Arcane Anchors: 2-3 intermediate solution conduits are pre-aligned and sealed in obsidian runes.
+        // 2. Mandatory Arcane Crystal Relays: 3-6 solution nodes hold energy crystals that must ALL be powered!
+        val intermediateSolutionCoords = bp.treeNodes
+            .filter { it != bp.source && it !in bp.sanctuaries && it !in sourceNeighbors }
+            .shuffled(rng)
+        val fixedAnchorCoords: Set<Coord> = if (isFantastic && fixedAnchorTarget > 0) {
+            intermediateSolutionCoords
+                .filter { coord ->
+                    val dirs = bp.adj[coord] ?: emptySet()
+                    resolveTileForDirections(dirs).first.isRotatable
+                }
+                .take(fixedAnchorTarget)
+                .toSet()
+        } else {
+            emptySet()
+        }
+        val mandatoryCrystalCoords: Set<Coord> = if (isFantastic && mandatoryCrystalTarget > 0) {
+            intermediateSolutionCoords
+                .filter { it !in fixedAnchorCoords }
+                .ifEmpty { intermediateSolutionCoords }
+                .take(mandatoryCrystalTarget)
+                .toSet()
+        } else {
+            emptySet()
+        }
 
         val decoyLookup = mutableMapOf<Coord, Pair<DecoyComponent, Pair<TileType, Int>>>()
         for (comp in bp.decoyComponents) {
@@ -435,15 +554,19 @@ object PuzzleEngine {
                 coord in bp.treeNodes -> {
                     val dirs = bp.adj[coord] ?: emptySet()
                     val (tileType, solvedRot) = resolveTileForDirections(dirs)
+                    val isAnchor = coord in fixedAnchorCoords
+                    val isCrystal = coord in mandatoryCrystalCoords
                     PuzzleCell(
                         row = r,
                         col = c,
                         type = tileType,
                         rotation = solvedRot,
                         solvedRotation = solvedRot,
-                        isLocked = !tileType.isRotatable,
+                        isLocked = !tileType.isRotatable || isAnchor,
                         isPartOfSolution = true,
-                        hasCrystal = false
+                        hasCrystal = isCrystal,
+                        isMandatoryCrystal = isCrystal,
+                        isFixedAnchor = isAnchor
                     )
                 }
                 else -> {
@@ -451,11 +574,6 @@ object PuzzleEngine {
                     val (decoyType, alignedRot) = info?.second ?: (TileType.CORNER to rng.nextInt(4))
                     val compAnchor = info?.first?.anchor
 
-                    // Coherent & deceptive decoy camouflage:
-                    // - On SOURCE decoy arms, mix ~55% pre-lit and ~45% unlit arms so glowing vs unlit
-                    //   arms from SOURCE look indistinguishable!
-                    // - Deeper decoy networks start mostly scrambled (~85% misaligned, ~15% aligned),
-                    //   matching the solution scramble ratio so nothing looks pre-sorted!
                     val startRot = if (decoyType.isRotatable) {
                         when {
                             compAnchor == bp.source && coord in sourceNeighbors -> {
@@ -484,14 +602,13 @@ object PuzzleEngine {
             }
         }
 
-        // Scramble solution tiles
+        // Scramble non-locked rotatable solution tiles
         for (i in cells.indices) {
             val cell = cells[i]
-            if (!cell.isPartOfSolution || !cell.type.isRotatable) continue
+            if (!cell.isPartOfSolution || !cell.type.isRotatable || cell.isLocked) continue
             val coord = Coord(cell.row, cell.col)
             if (coord in sourceNeighbors) {
                 if (coord == sourceSolutionArmToLight) {
-                    // Keep this 1 tile aligned so a true branch can start partially glowing too
                     cells[i] = cell.copy(rotation = cell.solvedRotation)
                 } else {
                     val dirToSource = directionBetween(coord, bp.source)
@@ -520,14 +637,16 @@ object PuzzleEngine {
 
         // Guarantee required move complexity & ensure puzzle NEVER starts solved
         var exactMinMoves = cells.sumOf { c ->
-            if (c.isPartOfSolution && c.type.isRotatable) {
+            if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked) {
                 rotationsToMatch(c.rotation, c.solvedRotation, c.type)
             } else 0
         }
         if (exactMinMoves < minMoves) {
             for (i in cells.indices) {
                 val c = cells[i]
-                if (c.isPartOfSolution && c.type.isRotatable && rotationsToMatch(c.rotation, c.solvedRotation, c.type) == 0) {
+                if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked &&
+                    rotationsToMatch(c.rotation, c.solvedRotation, c.type) == 0
+                ) {
                     val steps = 1 // 1 CW step for STRAIGHT, 3 CW taps needed for CORNER/TEE!
                     cells[i] = c.copy(rotation = (c.solvedRotation + steps) % 4)
                     exactMinMoves += rotationsToMatch(cells[i].rotation, c.solvedRotation, c.type)
@@ -538,7 +657,7 @@ object PuzzleEngine {
         if (exactMinMoves < minMoves) {
             for (i in cells.indices) {
                 val c = cells[i]
-                if (c.isPartOfSolution && (c.type == TileType.CORNER || c.type == TileType.TEE)) {
+                if (c.isPartOfSolution && !c.isLocked && (c.type == TileType.CORNER || c.type == TileType.TEE)) {
                     val curNeed = rotationsToMatch(c.rotation, c.solvedRotation, c.type)
                     if (curNeed < 3) {
                         val newRot = (c.solvedRotation + 1) % 4
@@ -552,7 +671,10 @@ object PuzzleEngine {
 
         var evaluated = evaluateConnectivity(gridSize, cells)
         var disconnectPass = 0
-        while (countPoweredSanctuaries(evaluated) > 0 && disconnectPass++ < 8) {
+        while ((countPoweredSanctuaries(evaluated) > 0 ||
+                (mandatoryCrystalCoords.isNotEmpty() && countPoweredCrystals(evaluated) == mandatoryCrystalCoords.size)) &&
+            disconnectPass++ < 8
+        ) {
             var changed = false
             for (sIdx in evaluated.indices) {
                 val sCell = evaluated[sIdx]
@@ -596,14 +718,14 @@ object PuzzleEngine {
             if (!changed) break
         }
         exactMinMoves = cells.sumOf { c ->
-            if (c.isPartOfSolution && c.type.isRotatable) {
+            if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked) {
                 rotationsToMatch(c.rotation, c.solvedRotation, c.type)
             } else 0
         }
         if (isSolved(evaluated)) {
             for (i in cells.indices) {
                 val c = cells[i]
-                if (c.isPartOfSolution && c.type.isRotatable) {
+                if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked) {
                     val altRot = (c.solvedRotation + 1) % 4
                     if (c.rotation != altRot) {
                         cells[i] = c.copy(rotation = altRot)
@@ -613,26 +735,34 @@ object PuzzleEngine {
                 }
             }
             exactMinMoves = cells.sumOf { c ->
-                if (c.isPartOfSolution && c.type.isRotatable) {
+                if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked) {
                     rotationsToMatch(c.rotation, c.solvedRotation, c.type)
                 } else 0
             }
         }
 
         val maxMoves = (exactMinMoves + moveMargin).coerceAtLeast(exactMinMoves)
-        val baseReward = (120L + (clampedLevel * 12L)) * if (isBoss) 2L else 1L
+        // Strictly calibrated level base reward so total points (base + bonuses <= 700 pts max!)
+        val scaledWorldBase = 120L + ((worldNumber - 1L).coerceIn(0L, 999L) * 210L) / 999L
+        val baseReward = when {
+            isBoss && isFantastic -> 440L
+            isFantastic -> 340L
+            isBoss -> (scaledWorldBase + 100L).coerceAtMost(430L)
+            else -> scaledWorldBase.coerceAtMost(330L)
+        }
 
         return PuzzleLevel(
             levelNumber = clampedLevel,
             worldNumber = worldNumber,
             isBossLevel = isBoss,
+            isFantasticLevel = isFantastic,
             title = WorldCatalog.levelTitle(clampedLevel),
             gridSize = gridSize,
             parMoves = exactMinMoves,
             maxMoves = maxMoves,
             baseRewardPoints = baseReward,
             sanctuaryCount = bp.sanctuaries.size,
-            crystalCount = 0,
+            crystalCount = evaluated.count { it.hasCrystal },
             initialCells = evaluated
         )
     }
@@ -2363,14 +2493,16 @@ object PuzzleEngine {
 
     fun isSolved(cells: List<PuzzleCell>): Boolean {
         val sanctuaries = cells.filter { it.type == TileType.SANCTUARY }
-        return sanctuaries.isNotEmpty() && sanctuaries.all { it.isPowered }
+        if (sanctuaries.isEmpty() || !sanctuaries.all { it.isPowered }) return false
+        val mandatoryCrystals = cells.filter { it.isMandatoryCrystal }
+        return mandatoryCrystals.all { it.isPowered }
     }
 
     fun countPoweredSanctuaries(cells: List<PuzzleCell>): Int =
         cells.count { it.type == TileType.SANCTUARY && it.isPowered }
 
     fun countPoweredCrystals(cells: List<PuzzleCell>): Int =
-        cells.count { it.hasCrystal && it.isPowered }
+        cells.count { (it.hasCrystal || it.isMandatoryCrystal) && it.isPowered }
 
     fun rotateTile(gridSize: Int, cells: List<PuzzleCell>, index: Int): List<PuzzleCell>? {
         val target = cells.getOrNull(index) ?: return null

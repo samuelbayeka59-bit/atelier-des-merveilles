@@ -89,6 +89,7 @@ import com.example.audio.LocalAtelierAudio
 import com.example.audio.LocalAtelierVoice
 import com.example.data.AtelierDataSource
 import com.example.data.firebase.GameRepository
+import com.example.data.local.DailyChallengeTracker
 import com.example.data.local.LocalGameRepository
 import com.example.data.local.RealLeaderboardStore
 import com.example.data.model.ThemeMode
@@ -118,6 +119,7 @@ import com.example.ui.components.OutOfBonusMovesDialog
 import com.example.ui.components.OutOfHintsDialog
 import com.example.ui.components.OutOfLivesDialog
 import com.example.ui.components.PseudoRegistrationDialog
+import com.example.ui.components.RankUpCrownDialog
 import com.example.ui.components.RewardedAdLoadingOverlay
 import com.example.ui.screens.AtelierHomeScreen
 import com.example.ui.screens.BuilderWorkshopScreen
@@ -394,7 +396,8 @@ private fun AtelierAppSession(
                     connectivityObserver = ConnectivityObserver(app),
                     currentUserId = currentUserId,
                     displayNameHint = displayNameHint,
-                    isCloudMode = isCloudMode
+                    isCloudMode = isCloudMode,
+                    challengeTracker = DailyChallengeTracker(app)
                 )
             }
         }
@@ -404,6 +407,9 @@ private fun AtelierAppSession(
     val isOnline by viewModel.isDeviceOnline.collectAsStateWithLifecycle()
     val shouldShowBannerAd by viewModel.shouldShowBannerAd.collectAsStateWithLifecycle()
     val puzzleSession by viewModel.puzzleSession.collectAsStateWithLifecycle()
+    val emoticonEvent by viewModel.emoticonEvent.collectAsStateWithLifecycle()
+    val rankUpEvent by viewModel.rankUpEvent.collectAsStateWithLifecycle()
+    val dailyChallengeProgress by viewModel.dailyChallengeProgress.collectAsStateWithLifecycle()
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
     val adErrorDialogState by viewModel.adErrorDialogState.collectAsStateWithLifecycle()
     val wheelState by viewModel.wheelState.collectAsStateWithLifecycle()
@@ -471,6 +477,12 @@ private fun AtelierAppSession(
             if (update != null) {
                 availableAppUpdate = update
             }
+        }
+    }
+
+    LaunchedEffect(isOnline, currentDash?.profile?.userId) {
+        if (isOnline && currentDash != null) {
+            viewModel.checkDailyOnlineStreak()
         }
     }
 
@@ -749,6 +761,7 @@ private fun AtelierAppSession(
                                         profile = dash.profile,
                                         nowMs = System.currentTimeMillis(),
                                         nowMsFlow = viewModel.nowMs,
+                                        emoticonEvent = emoticonEvent,
                                         onTapTile = { idx -> viewModel.tapTile(idx) },
                                         onUndo = { viewModel.undoLastMove() },
                                         onHint = { viewModel.useHint() },
@@ -771,6 +784,9 @@ private fun AtelierAppSession(
                                         composable("home") {
                                             AtelierHomeScreen(
                                                 state = dash,
+                                                isOnline = isOnline,
+                                                dailyChallengeProgress = dailyChallengeProgress,
+                                                onClaimDailyChallenge = { spec -> viewModel.claimDailyChallenge(spec) },
                                                 onPlayLevel = { lvl -> viewModel.requestStartLevel(lvl) },
                                                 onOpenWorlds = {
                                                     safeNavigate(navController, "worlds")
@@ -823,8 +839,16 @@ private fun AtelierAppSession(
                                                 state = dash,
                                                 nowMsFlow = viewModel.nowMs,
                                                 onOpenWheel = { viewModel.openFortuneWheel() },
-                                                onPurchaseItem = { cost, lives, hints, moves, label ->
-                                                    viewModel.purchaseShopItem(cost, lives, hints, moves, label)
+                                                onPurchaseItem = { costPoints, costDiamonds, lives, hints, moves, unlimitedMs, label ->
+                                                    viewModel.purchaseShopItem(
+                                                        costPoints = costPoints,
+                                                        costDiamonds = costDiamonds,
+                                                        addLives = lives,
+                                                        addHints = hints,
+                                                        addBonusMoves = moves,
+                                                        unlimitedDurationMs = unlimitedMs,
+                                                        label = label
+                                                    )
                                                 },
                                                 onUpdatePreferences = { large, haptics, theme ->
                                                     viewModel.updatePreferences(large, haptics, theme)
@@ -955,6 +979,14 @@ private fun AtelierAppSession(
                     okLabel = strings.okReady,
                     isOffline = adErrState.isOffline,
                     onDismiss = { viewModel.dismissAdErrorDialog() }
+                )
+            }
+
+            val rankUp = rankUpEvent
+            if (rankUp != null) {
+                RankUpCrownDialog(
+                    rank = rankUp,
+                    onDismiss = { viewModel.dismissRankUpEvent() }
                 )
             }
 

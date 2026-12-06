@@ -278,6 +278,9 @@ private fun PuzzleTileView(
         isHinted -> EmeraldBuilt
         cell.type == TileType.SOURCE -> worldTheme.sourceColor
         cell.type == TileType.SANCTUARY && cell.isPowered -> worldTheme.borderSanctuaryPowered
+        cell.isFixedAnchor -> Color(0xFFFF2A85).copy(alpha = 0.85f)
+        cell.isMandatoryCrystal && cell.isPowered -> Color(0xFF00F5D4)
+        cell.isMandatoryCrystal -> worldTheme.crystalColor.copy(alpha = 0.85f)
         cell.isLocked && cell.type.isRotatable -> EmeraldBuilt.copy(alpha = 0.78f)
         cell.isPowered -> worldTheme.borderPowered.copy(alpha = 0.82f)
         worldTheme.isGhostBoss -> worldTheme.borderUnpowered.copy(alpha = ghostShimmer * 0.85f)
@@ -291,11 +294,13 @@ private fun PuzzleTileView(
         label = "tileRotation"
     )
 
-    val tileDescription = when (cell.type) {
-        TileType.SOURCE -> "Source d'énergie"
-        TileType.SANCTUARY -> if (cell.isPowered) "Sanctuaire illuminé" else "Sanctuaire à relier"
-        TileType.OBSTACLE -> "Pilier de pierre fixe"
-        TileType.EMPTY -> "Case décorative"
+    val tileDescription = when {
+        cell.type == TileType.SOURCE -> "Source d'énergie"
+        cell.type == TileType.SANCTUARY -> if (cell.isPowered) "Sanctuaire illuminé" else "Sanctuaire à relier"
+        cell.type == TileType.OBSTACLE -> "Pilier de pierre fixe"
+        cell.type == TileType.EMPTY -> "Case décorative"
+        cell.isFixedAnchor -> "Ancre d'obsidienne figée, ligne ${cell.row + 1} colonne ${cell.col + 1}"
+        cell.isMandatoryCrystal -> "Relais cristal obligatoire, ligne ${cell.row + 1} colonne ${cell.col + 1}"
         else -> "Conduit orientable, ligne ${cell.row + 1} colonne ${cell.col + 1}"
     }
 
@@ -304,7 +309,7 @@ private fun PuzzleTileView(
             .clip(tileShape)
             .background(tileBackground)
             .border(
-                width = if (isGuided || isHinted || cell.type == TileType.SOURCE || (cell.type == TileType.SANCTUARY && cell.isPowered)) 2.5.dp else 1.dp,
+                width = if (isGuided || isHinted || cell.type == TileType.SOURCE || (cell.type == TileType.SANCTUARY && cell.isPowered) || cell.isFixedAnchor || cell.isMandatoryCrystal) 2.5.dp else 1.dp,
                 color = borderColor,
                 shape = tileShape
             )
@@ -445,8 +450,15 @@ private fun PuzzleTileView(
                         }
                     }
 
-                    if (cell.hasCrystal) {
-                        val r = size.minDimension * 0.16f
+                    if (cell.hasCrystal || cell.isMandatoryCrystal) {
+                        val r = size.minDimension * if (cell.isMandatoryCrystal) 0.22f else 0.16f
+                        if (cell.isMandatoryCrystal) {
+                            drawCircle(
+                                color = (if (cell.isPowered) Color(0xFF00F5D4) else worldTheme.crystalColor).copy(alpha = 0.28f),
+                                radius = r * 1.35f * pulse,
+                                center = center
+                            )
+                        }
                         val crystalPath = Path().apply {
                             moveTo(center.x, center.y - r)
                             lineTo(center.x + r * 0.8f, center.y)
@@ -456,13 +468,31 @@ private fun PuzzleTileView(
                         }
                         drawPath(
                             path = crystalPath,
-                            color = if (cell.isPowered) worldTheme.crystalColor else worldTheme.crystalColor.copy(alpha = 0.65f)
+                            color = if (cell.isPowered) {
+                                if (cell.isMandatoryCrystal) Color(0xFF00F5D4) else worldTheme.crystalColor
+                            } else {
+                                worldTheme.crystalColor.copy(alpha = 0.72f)
+                            }
                         )
                         drawPath(
                             path = crystalPath,
                             color = Color.White,
-                            style = Stroke(width = 2.2f)
+                            style = Stroke(width = if (cell.isMandatoryCrystal) 2.8f else 2.2f)
                         )
+                    }
+
+                    if (cell.isFixedAnchor) {
+                        val pinR = size.minDimension * 0.10f
+                        val pinOffset = size.minDimension * 0.28f
+                        listOf(
+                            Offset(center.x - pinOffset, center.y - pinOffset),
+                            Offset(center.x + pinOffset, center.y - pinOffset),
+                            Offset(center.x - pinOffset, center.y + pinOffset),
+                            Offset(center.x + pinOffset, center.y + pinOffset)
+                        ).forEach { corner ->
+                            drawCircle(color = Color(0xFFFF2A85), radius = pinR * 0.55f, center = corner)
+                            drawCircle(color = Color.White, radius = pinR * 0.22f, center = corner)
+                        }
                     }
                 }
             }

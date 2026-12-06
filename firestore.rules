@@ -44,12 +44,12 @@ service cloud.firestore {
              data.unlimitedLivesUntilMs is int && data.unlimitedLivesUntilMs >= 0 && data.unlimitedLivesUntilMs <= 9999999999999 &&
              data.hints is int && data.hints >= 0 && data.hints <= 99999 &&
              data.bonusMoves is int && data.bonusMoves >= 0 && data.bonusMoves <= 99999 &&
-             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 5000 &&
-             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 5000 &&
+             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 50000 &&
+             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 50000 &&
              (!('gamesWonCount' in data) || (data.gamesWonCount is int && data.gamesWonCount >= 0 && data.gamesWonCount <= 100000000)) &&
              (!('gamesLostCount' in data) || (data.gamesLostCount is int && data.gamesLostCount >= 0 && data.gamesLostCount <= 100000000)) &&
-             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 15000 &&
-             data.monumentsBuiltCount is int && data.monumentsBuiltCount >= 0 && data.monumentsBuiltCount <= 500 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 150000 &&
+             data.monumentsBuiltCount is int && data.monumentsBuiltCount >= 0 && data.monumentsBuiltCount <= 5000 &&
              data.adsWatchedCount is int && data.adsWatchedCount >= 0 && data.adsWatchedCount <= 10000000 &&
              data.dailyBonusCount is int && data.dailyBonusCount >= 0 && data.dailyBonusCount <= 1000000 &&
              data.lastDailyClaimDay is int && data.lastDailyClaimDay >= 0 && data.lastDailyClaimDay <= 10000000 &&
@@ -59,6 +59,15 @@ service cloud.firestore {
              data.seniorLargeText is bool &&
              data.hapticsEnabled is bool &&
              data.themeMode is string && data.themeMode in ['AUTO', 'LIGHT', 'DARK'] &&
+             (!('diamonds' in data) || (data.diamonds is int && data.diamonds >= 0 && data.diamonds <= 100000000)) &&
+             (!('loginStreakDays' in data) || (data.loginStreakDays is int && data.loginStreakDays >= 0 && data.loginStreakDays <= 100000)) &&
+             (!('lastLoginStreakDay' in data) || (data.lastLoginStreakDay is int && data.lastLoginStreakDay >= 0 && data.lastLoginStreakDay <= 10000000)) &&
+             (!('weeklyStreakRewardDay' in data) || (data.weeklyStreakRewardDay is int && data.weeklyStreakRewardDay >= 0 && data.weeklyStreakRewardDay <= 10000000)) &&
+             (!('bestComboStreak' in data) || (data.bestComboStreak is int && data.bestComboStreak >= 0 && data.bestComboStreak <= 1000000)) &&
+             (!('fantasticLevelsCompleted' in data) || (data.fantasticLevelsCompleted is int && data.fantasticLevelsCompleted >= 0 && data.fantasticLevelsCompleted <= 10000)) &&
+             (!('dailyChallengesCompletedToday' in data) || (data.dailyChallengesCompletedToday is int && data.dailyChallengesCompletedToday >= 0 && data.dailyChallengesCompletedToday <= 20)) &&
+             (!('dailyChallengeDay' in data) || (data.dailyChallengeDay is int && data.dailyChallengeDay >= 0 && data.dailyChallengeDay <= 10000000)) &&
+             (!('claimedChallengeIds' in data) || (data.claimedChallengeIds is string && data.claimedChallengeIds.size() <= 240)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -76,10 +85,10 @@ service cloud.firestore {
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
              data.points is int && data.points >= 0 && data.points <= 1000000000 &&
              data.totalPointsEarned is int && data.totalPointsEarned >= 0 && data.totalPointsEarned <= 1000000000 &&
-             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 5000 &&
-             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 5000 &&
-             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 15000 &&
-             data.monumentsBuiltCount is int && data.monumentsBuiltCount >= 0 && data.monumentsBuiltCount <= 500 &&
+             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 50000 &&
+             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 50000 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 150000 &&
+             data.monumentsBuiltCount is int && data.monumentsBuiltCount >= 0 && data.monumentsBuiltCount <= 5000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
@@ -88,8 +97,8 @@ service cloud.firestore {
       return data.userId is string &&
              data.userId == userId &&
              data.userId == request.auth.uid &&
-             data.levelNumber is int && data.levelNumber >= 1 && data.levelNumber <= 5000 &&
-             data.worldNumber is int && data.worldNumber >= 1 && data.worldNumber <= 100 &&
+             data.levelNumber is int && data.levelNumber >= 1 && data.levelNumber <= 50000 &&
+             data.worldNumber is int && data.worldNumber >= 1 && data.worldNumber <= 1000 &&
              data.stars is int && data.stars >= 0 && data.stars <= 3 &&
              data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 100000000 &&
              data.bestMovesUsed is int && data.bestMovesUsed >= 0 && data.bestMovesUsed <= 2000 &&
@@ -104,7 +113,7 @@ service cloud.firestore {
              data.userId == request.auth.uid &&
              data.monumentId is string && data.monumentId.size() >= 1 && data.monumentId.size() <= 64 &&
              data.monumentId.matches('^[a-zA-Z0-9_\\-]+$') &&
-             data.worldNumber is int && data.worldNumber >= 1 && data.worldNumber <= 100 &&
+             data.worldNumber is int && data.worldNumber >= 1 && data.worldNumber <= 1000 &&
              data.tier is int && data.tier >= 1 && data.tier <= 3 &&
              data.pointsInvested is int && data.pointsInvested >= 0 && data.pointsInvested <= 1000000000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
@@ -117,9 +126,9 @@ service cloud.firestore {
              data.userId == request.auth.uid &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
              data.totalPointsEarned is int && data.totalPointsEarned >= 0 && data.totalPointsEarned <= 1000000000 &&
-             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 5000 &&
-             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 5000 &&
-             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 15000 &&
+             data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 50000 &&
+             data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 50000 &&
+             data.totalStars is int && data.totalStars >= 0 && data.totalStars <= 150000 &&
              (!('gamesWonCount' in data) || (data.gamesWonCount is int && data.gamesWonCount >= 0 && data.gamesWonCount <= 100000000)) &&
              (!('gamesLostCount' in data) || (data.gamesLostCount is int && data.gamesLostCount >= 0 && data.gamesLostCount <= 100000000)) &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
@@ -150,7 +159,10 @@ service cloud.firestore {
                          'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',
                          'wheelFreeUsedDay', 'wheelExtraAdsToday', 'seniorLargeText', 'hapticsEnabled',
-                         'themeMode', 'createdAt', 'updatedAt'
+                         'themeMode', 'diamonds', 'loginStreakDays', 'lastLoginStreakDay',
+                         'weeklyStreakRewardDay', 'bestComboStreak', 'fantasticLevelsCompleted',
+                         'dailyChallengesCompletedToday', 'dailyChallengeDay', 'claimedChallengeIds',
+                         'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserProfile(incoming(), userId);
 
@@ -168,7 +180,10 @@ service cloud.firestore {
                          'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',
                          'wheelFreeUsedDay', 'wheelExtraAdsToday', 'seniorLargeText', 'hapticsEnabled',
-                         'themeMode', 'updatedAt'
+                         'themeMode', 'diamonds', 'loginStreakDays', 'lastLoginStreakDay',
+                         'weeklyStreakRewardDay', 'bestComboStreak', 'fantasticLevelsCompleted',
+                         'dailyChallengesCompletedToday', 'dailyChallengeDay', 'claimedChallengeIds',
+                         'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(userId);

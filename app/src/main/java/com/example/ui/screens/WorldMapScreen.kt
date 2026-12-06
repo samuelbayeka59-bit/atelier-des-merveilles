@@ -65,6 +65,7 @@ import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.RubyHeart
 import com.example.ui.theme.SapphireDeep
+import com.example.ui.theme.WorldThemes
 import com.example.ui.viewmodel.AtelierDashboardState
 
 @Composable
@@ -79,6 +80,7 @@ fun WorldMapScreen(
     val initialWorld = WorldCatalog.worldForLevel(highestUnlocked).number
     var selectedWorldNum by rememberSaveable { mutableIntStateOf(initialWorld) }
     val selectedWorld = WorldCatalog.worldForNumber(selectedWorldNum)
+    val selectedWorldTheme = WorldThemes.themeFor(selectedWorld.number, isBoss = false, isFantastic = selectedWorld.isFantastic)
     val worldLevels = selectedWorld.levelRange.toList()
     val worldRowState = rememberLazyListState()
 
@@ -160,7 +162,42 @@ fun WorldMapScreen(
             }
         }
 
-        // World Tabs Carousel across all 100 worlds
+        // Quick Jump across 1,000 worlds (Classic 1..800 & Fantastic 801..1000)
+        item {
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val quickJumps = listOf(
+                    1 to "M1 Classique",
+                    initialWorld to "Actuel (M$initialWorld)",
+                    WorldCatalog.FANTASTIC_START_WORLD to "M801 Fantastique",
+                    WorldCatalog.TOTAL_WORLDS to "M1000 Final"
+                ).distinctBy { it.first }
+                items(quickJumps, key = { "jump_${it.first}" }) { (targetWorld, label) ->
+                    val isFantJump = targetWorld >= WorldCatalog.FANTASTIC_START_WORLD
+                    FilterChip(
+                        selected = selectedWorldNum == targetWorld,
+                        onClick = {
+                            audio?.playClick()
+                            selectedWorldNum = targetWorld
+                        },
+                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = if (isFantJump) Color(0xFF00C2A8) else MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("world_jump_$targetWorld")
+                    )
+                }
+            }
+        }
+
+        // World Tabs Carousel across all 1,000 worlds
         item {
             LazyRow(
                 state = worldRowState,
@@ -184,8 +221,8 @@ fun WorldMapScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            selectedContainerColor = selectedWorldTheme.bannerAccent,
+                            selectedLabelColor = Color.White
                         ),
                         modifier = Modifier
                             .height(48.dp)
@@ -206,6 +243,7 @@ fun WorldMapScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
+                    .border(2.dp, selectedWorldTheme.boardBorder.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Image(
@@ -222,7 +260,10 @@ fun WorldMapScreen(
                             .height(175.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    colors = listOf(Color(0x220B1422), Color(0xE60B1422))
+                                    colors = listOf(
+                                        selectedWorldTheme.boardBgStart.copy(alpha = 0.25f),
+                                        selectedWorldTheme.boardBgEnd.copy(alpha = 0.92f)
+                                    )
                                 )
                             )
                     )
@@ -231,12 +272,28 @@ fun WorldMapScreen(
                             .align(Alignment.BottomStart)
                             .padding(18.dp)
                     ) {
-                        Text(
-                            text = selectedWorld.subtitle.uppercase(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = GoldBright,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (selectedWorld.isFantastic) {
+                                Surface(color = Color(0xFF00C2A8), shape = RoundedCornerShape(8.dp)) {
+                                    Text(
+                                        text = strings.fantasticBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = selectedWorld.subtitle.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = selectedWorldTheme.energyGlow,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                         Text(
                             text = selectedWorld.name,
                             style = MaterialTheme.typography.headlineSmall,
