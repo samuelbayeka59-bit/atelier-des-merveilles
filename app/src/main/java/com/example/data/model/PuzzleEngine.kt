@@ -122,11 +122,11 @@ object PuzzleEngine {
             val fantasticIndex = clampedLevel - WorldCatalog.FANTASTIC_START_LEVEL + 1
             val fGridSize = if (fantasticIndex <= 2_000) 11 else 12
             val fSanctuaries = 6
-            val fMinTreeNodes = if (fGridSize == 11) 31 else 35
+            val fMinTreeNodes = if (fGridSize == 11) 38 else 43
             val fMinMoves = if (isBoss) {
-                if (fGridSize == 11) 46 else 52
+                if (fGridSize == 11) 56 else 64
             } else {
-                if (fGridSize == 11) 48 else 56
+                if (fGridSize == 11) 58 else 66
             }
             val fCrystalTarget = when {
                 fantasticIndex <= 2_500 -> 3
@@ -153,7 +153,7 @@ object PuzzleEngine {
 
         if (isBoss) {
             // Boss of World W prepares the player for World W+1 normal levels:
-            // Boss W keeps moveMargin = 1 (vs World W+1 normal moveMargin = 0) and a calibrated parMoves!
+            // Boss W keeps moveMargin = 1 with deep winding labyrinths and multi-trap deception!
             val bossIndex = (clampedLevel / WorldCatalog.LEVELS_PER_WORLD).coerceAtLeast(1)
             val bossGridSize: Int
             val bossSanctuaries: Int
@@ -162,33 +162,33 @@ object PuzzleEngine {
             when {
                 bossIndex == 1 -> {
                     bossGridSize = 8
-                    bossSanctuaries = 4
-                    bossMinTreeNodes = 18
-                    bossMinMoves = 26
+                    bossSanctuaries = 5
+                    bossMinTreeNodes = 22
+                    bossMinMoves = 33
                 }
                 bossIndex <= 4 -> {
                     bossGridSize = 9
-                    bossSanctuaries = 4
-                    bossMinTreeNodes = 21
-                    bossMinMoves = 30 + (bossIndex - 2)
+                    bossSanctuaries = 5
+                    bossMinTreeNodes = 27
+                    bossMinMoves = 40 + (bossIndex - 2) * 2
                 }
                 bossIndex <= 24 -> {
                     bossGridSize = 10
                     bossSanctuaries = 5
-                    bossMinTreeNodes = 25
-                    bossMinMoves = 34 + (bossIndex - 5) / 4
+                    bossMinTreeNodes = 32
+                    bossMinMoves = 46 + (bossIndex - 5) / 4
                 }
                 bossIndex <= 119 -> {
                     bossGridSize = 11
                     bossSanctuaries = 5
-                    bossMinTreeNodes = 29
-                    bossMinMoves = 40 + (bossIndex - 25) / 16
+                    bossMinTreeNodes = 37
+                    bossMinMoves = 54 + (bossIndex - 25) / 16
                 }
                 else -> {
                     bossGridSize = 12
                     bossSanctuaries = 6
-                    bossMinTreeNodes = 33
-                    bossMinMoves = 47 + ((bossIndex - 120) / 120).coerceAtMost(6)
+                    bossMinTreeNodes = 42
+                    bossMinMoves = 62 + ((bossIndex - 120) / 100).coerceAtMost(8)
                 }
             }
             return generateProLabyrinthLevel(
@@ -208,7 +208,7 @@ object PuzzleEngine {
         }
 
         // Progressive campaign difficulty (Worlds 1..800):
-        // Normal levels keep a fair move margin (2 to 5 extra moves) so deceptive Sanctuary routes create strategic traps without instant deadlock.
+        // High tree density, winding routes, and deceptive Sanctuary traps require minutes of deep deduction.
         val gridSize: Int
         val targetSanctuaries: Int
         val minTreeNodes: Int
@@ -218,65 +218,65 @@ object PuzzleEngine {
         when {
             clampedLevel <= 3 -> {
                 gridSize = 5
-                targetSanctuaries = 2
-                minTreeNodes = 9
-                minMoves = 8
+                targetSanctuaries = 3
+                minTreeNodes = 10
+                minMoves = 13
                 moveMargin = 4
             }
             clampedLevel <= 9 -> {
                 gridSize = 6
                 targetSanctuaries = 3
-                minTreeNodes = 12
-                minMoves = 14
+                minTreeNodes = 14
+                minMoves = 18
                 moveMargin = 4
             }
             clampedLevel <= 24 -> {
                 gridSize = 7
                 targetSanctuaries = 4
-                minTreeNodes = 15
-                minMoves = 20
+                minTreeNodes = 18
+                minMoves = 25
                 moveMargin = 3
             }
             clampedLevel < 50 -> {
                 gridSize = 8
                 targetSanctuaries = 4
-                minTreeNodes = 17
-                minMoves = 24
+                minTreeNodes = 22
+                minMoves = 32
                 moveMargin = 3
             }
             worldNumber == 2 -> {
                 gridSize = 8
-                targetSanctuaries = 4
-                minTreeNodes = 19
-                minMoves = 28
+                targetSanctuaries = 5
+                minTreeNodes = 23
+                minMoves = 35
                 moveMargin = 3
             }
             worldNumber <= 5 -> {
                 gridSize = 9
                 targetSanctuaries = 5
-                minTreeNodes = 23
-                minMoves = 34
+                minTreeNodes = 28
+                minMoves = 42
                 moveMargin = 3
             }
             worldNumber <= 25 -> {
                 gridSize = 10
                 targetSanctuaries = 5
-                minTreeNodes = 26
-                minMoves = 40
+                minTreeNodes = 32
+                minMoves = 48
                 moveMargin = 2
             }
             worldNumber <= 120 -> {
                 gridSize = 11
                 targetSanctuaries = 6
-                minTreeNodes = 30
-                minMoves = 46
+                minTreeNodes = 38
+                minMoves = 56
                 moveMargin = 2
             }
             else -> {
                 gridSize = 12
                 targetSanctuaries = 6
-                minTreeNodes = 34
-                minMoves = 52
+                minTreeNodes = 43
+                minMoves = 64
                 moveMargin = 2
             }
         }
@@ -339,10 +339,10 @@ object PuzzleEngine {
         fixedAnchorTarget: Int
     ): PuzzleLevel {
         val maxAttempts = when {
-            gridSize >= 11 -> 36
-            gridSize >= 9 -> 32
-            isBoss || gridSize >= 8 -> 30
-            else -> 26
+            gridSize >= 11 -> 24
+            gridSize >= 9 -> 22
+            isBoss || gridSize >= 8 -> 20
+            else -> 18
         }
         val bp = findBestLabyrinthBlueprint(
             seedBase = clampedLevel * 104729L + 7919L,
@@ -382,12 +382,12 @@ object PuzzleEngine {
         maxAttempts: Int
     ): LabyrinthBlueprint {
         var bestBlueprint: LabyrinthBlueprint? = null
-        val desiredTees = if (isBoss || gridSize >= 7) 2 else 1
+        val desiredTees = if (isBoss || gridSize >= 8) 3 else if (targetSanctuaries >= 3) 2 else 1
         val requiredPossibleMoves = if (isBoss) minMoves else (minMoves - 2).coerceAtLeast(0)
         val counts = IntArray(8)
 
-        // Pass 1: Fast zero-obstacle trees directly from pocket & ray partitioning
-        val pass1Cap = maxAttempts.coerceAtMost(20)
+        // Pass 1: Deep winding trees (uses strict pinch first, then relaxes & repairs with STRAIGHT shields)
+        val pass1Cap = maxAttempts.coerceAtMost(16)
         for (attempt in 0 until pass1Cap) {
             val rng = Random(seedBase + attempt * 4999L)
             val candidate = tryBuildLabyrinthBlueprint(
@@ -395,12 +395,12 @@ object PuzzleEngine {
                 targetSanctuaries = targetSanctuaries,
                 minTreeNodes = minTreeNodes,
                 maxObstaclesHardCap = maxObstacles,
-                minTeeCount = if (isBoss) 2 else 0,
+                minTeeCount = if (isBoss || gridSize >= 7) 2 else 1,
                 minPossibleMoves = requiredPossibleMoves,
                 useOppositeBranching = (attempt % 2 == 0),
                 useEdgeAnchoredSource = (attempt % 3 == 1),
-                strictPinchGuard = (attempt < pass1Cap * 3 / 4),
-                allowZeroObstacleRepair = false,
+                strictPinchGuard = (attempt < pass1Cap / 4),
+                allowZeroObstacleRepair = (attempt >= pass1Cap / 4),
                 debugCounts = counts,
                 rng = rng
             ) ?: continue
@@ -409,13 +409,14 @@ object PuzzleEngine {
                 bestBlueprint = candidate
             }
 
-            if (candidate.obstacles.isEmpty() &&
+            if (attempt >= 4 &&
+                candidate.obstacles.isEmpty() &&
                 candidate.sanctuaries.size >= targetSanctuaries &&
                 candidate.teeCount >= desiredTees &&
-                candidate.maxStraightRun <= 4 &&
+                candidate.maxStraightRun <= 3 &&
                 candidate.treeNodes.size >= minTreeNodes
             ) {
-                return candidate
+                return bestBlueprint
             }
         }
 
@@ -423,8 +424,8 @@ object PuzzleEngine {
         if (bestBlueprint == null || bestBlueprint.obstacles.isNotEmpty() || bestBlueprint.sanctuaries.size < targetSanctuaries) {
             val minRequiredForGrid = 1 + targetSanctuaries + (if (gridSize <= 5) 5 else 8)
             val targetNodes = minTreeNodes.coerceAtLeast(minRequiredForGrid)
-            val requiredTees = if (isBoss) 2 else if (targetSanctuaries >= 3) 1 else 0
-            for (rescue in 0 until 28) {
+            val requiredTees = if (isBoss || gridSize >= 7) 2 else if (targetSanctuaries >= 3) 1 else 0
+            for (rescue in 0 until 12) {
                 val rng = Random(seedBase + (maxAttempts + rescue) * 7919L)
                 val candidate = tryBuildIncrementalUniqueTree(
                     gridSize = gridSize,
@@ -441,11 +442,12 @@ object PuzzleEngine {
                 ) {
                     bestBlueprint = candidate
                 }
-                if (candidate.obstacles.isEmpty() &&
+                if (rescue >= 2 &&
+                    candidate.obstacles.isEmpty() &&
                     candidate.sanctuaries.size >= targetSanctuaries &&
                     candidate.teeCount >= desiredTees
                 ) {
-                    return candidate
+                    return bestBlueprint
                 }
             }
         }
@@ -509,14 +511,8 @@ object PuzzleEngine {
             }
         }
 
-        // Occasionally leave ONE SOURCE true-path neighbor pre-lit on non-guided multi-branch levels
-        // so players can never assume "already-lit branch from SOURCE == fake decoy"!
-        val allowOneLitSourceSolutionArm = !isGuidedLevel1 &&
-            (bp.adj[bp.source]?.size ?: 0) >= 2 &&
-            rng.nextInt(100) < 35
-        val sourceSolutionArmToLight: Coord? = if (allowOneLitSourceSolutionArm) {
-            sourceNeighbors.firstOrNull { it in bp.treeNodes && it !in bp.sanctuaries }
-        } else null
+        // Never give away a free solved SOURCE arm on real puzzles (levels >= 2)!
+        val sourceSolutionArmToLight: Coord? = null
 
         val cells = MutableList(gridSize * gridSize) { idx ->
             val r = idx / gridSize
@@ -575,19 +571,19 @@ object PuzzleEngine {
                     val (decoyType, alignedRot) = info?.second ?: (TileType.CORNER to rng.nextInt(4))
                     val compAnchor = info?.first?.anchor
 
-                    val hardDecoys = clampedLevel >= 15
+                    val hardDecoys = clampedLevel >= 2
                     val startRot = if (decoyType.isRotatable) {
                         when {
                             compAnchor == bp.source && coord in sourceNeighbors -> {
-                                val pct = if (hardDecoys) 62 else 55
+                                val pct = if (hardDecoys) 78 else 55
                                 if (rng.nextInt(100) < pct) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                             compAnchor == bp.source -> {
-                                val pct = if (hardDecoys) 50 else 42
+                                val pct = if (hardDecoys) 68 else 42
                                 if (rng.nextInt(100) < pct) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                             else -> {
-                                val pct = if (hardDecoys) 28 else 18
+                                val pct = if (hardDecoys) 46 else 24
                                 if (rng.nextInt(100) < pct) alignedRot else (alignedRot + rng.nextInt(1, 4)) % 4
                             }
                         }
@@ -607,8 +603,8 @@ object PuzzleEngine {
             }
         }
 
-        // Scramble non-locked rotatable solution tiles
-        val scrambleChance = if (clampedLevel >= 50) 96 else 92
+        // Scramble non-locked rotatable solution tiles aggressively to force multi-minute deduction
+        val scrambleChance = if (isGuidedLevel1) 90 else 98
         for (i in cells.indices) {
             val cell = cells[i]
             if (!cell.isPartOfSolution || !cell.type.isRotatable || cell.isLocked) continue
@@ -631,11 +627,11 @@ object PuzzleEngine {
             } else if (rng.nextInt(100) < scrambleChance) {
                 val scrambleSteps = when (cell.type) {
                     TileType.STRAIGHT -> 1
-                    else -> if (clampedLevel >= 25) {
+                    else -> if (!isGuidedLevel1) {
                         when (rng.nextInt(6)) {
-                            0, 1 -> 3
-                            2, 3 -> 2
-                            else -> 1
+                            0, 1, 2 -> 1 // 3 CW taps required!
+                            3, 4 -> 2    // 2 CW taps required!
+                            else -> 3    // 1 CW tap required
                         }
                     } else {
                         when (rng.nextInt(6)) {
@@ -649,12 +645,18 @@ object PuzzleEngine {
             }
         }
 
-        if (clampedLevel >= 10 && !isGuidedLevel1) {
+        if (clampedLevel >= 2 && !isGuidedLevel1) {
+            val desiredTraps = when {
+                gridSize <= 5 -> 1
+                gridSize <= 7 -> 2
+                gridSize <= 9 -> 3
+                else -> 4
+            }
             injectDeceptiveSanctuaryRoutes(
                 gridSize = gridSize,
                 bp = bp,
                 cells = cells,
-                targetTrapCount = if (clampedLevel >= 151 || isFantastic) 2 else 1
+                targetTrapCount = desiredTraps
             )
         }
 
@@ -696,7 +698,7 @@ object PuzzleEngine {
         var disconnectPass = 0
         while ((countPoweredSanctuaries(evaluated) > 0 ||
                 (mandatoryCrystalCoords.isNotEmpty() && countPoweredCrystals(evaluated) == mandatoryCrystalCoords.size)) &&
-            disconnectPass++ < 8
+            disconnectPass++ < 10
         ) {
             var changed = false
             for (sIdx in evaluated.indices) {
@@ -737,6 +739,50 @@ object PuzzleEngine {
                     }
                 }
                 if (countPoweredSanctuaries(evaluated) == 0) break
+            }
+            if (!changed) {
+                val currentLit = countPoweredSanctuaries(evaluated)
+                val currentCrystals = countPoweredCrystals(evaluated)
+                val litSancts = evaluated.filter { it.type == TileType.SANCTUARY && it.isPowered }
+                val candidates = evaluated.indices
+                    .filter { idx ->
+                        val c = evaluated[idx]
+                        c.isPowered && c.type.isRotatable && !c.isLocked
+                    }
+                    .sortedBy { idx ->
+                        val c = evaluated[idx]
+                        litSancts.minOfOrNull { s -> abs(c.row - s.row) + abs(c.col - s.col) } ?: 99
+                    }
+                for (cIdx in candidates) {
+                    val orig = cells[cIdx]
+                    val bestRot = (0..3)
+                        .filter { it != orig.rotation }
+                        .minWithOrNull(
+                            compareBy<Int> { r ->
+                                cells[cIdx] = orig.copy(rotation = r)
+                                countPoweredSanctuaries(evaluateConnectivity(gridSize, cells))
+                            }.thenBy { r ->
+                                cells[cIdx] = orig.copy(rotation = r)
+                                countPoweredCrystals(evaluateConnectivity(gridSize, cells))
+                            }.thenByDescending { r ->
+                                if (orig.isPartOfSolution) rotationsToMatch(r, orig.solvedRotation, orig.type) else 0
+                            }
+                        )
+                    cells[cIdx] = orig
+                    if (bestRot != null) {
+                        cells[cIdx] = orig.copy(rotation = bestRot)
+                        val nextEval = evaluateConnectivity(gridSize, cells)
+                        if (countPoweredSanctuaries(nextEval) < currentLit ||
+                            (currentLit == 0 && countPoweredCrystals(nextEval) < currentCrystals)
+                        ) {
+                            evaluated = nextEval
+                            changed = true
+                            break
+                        } else {
+                            cells[cIdx] = orig
+                        }
+                    }
+                }
             }
             if (!changed) break
         }
@@ -802,6 +848,7 @@ object PuzzleEngine {
      * Builds up to [targetTrapCount] false-friend routes from a 2-port CORNER solution anchor
      * through decoy tiles to a Sanctuary. Taking that path genuinely lights the Sanctuary,
      * but turning the CORNER anchor toward the decoy cuts off at least one other required Sanctuary.
+     * Seals sideways decoy leaks around the bridge using STRAIGHT tiles so zero unintended bypasses are created.
      */
     private fun injectDeceptiveSanctuaryRoutes(
         gridSize: Int,
@@ -844,6 +891,7 @@ object PuzzleEngine {
 
         val usedTrapCells = mutableSetOf<Coord>()
         val trappedSanctuaries = mutableSetOf<Coord>()
+        val maxBridgeLen = if (gridSize >= 8) 9 else 7
         var created = 0
 
         for (anchor in bfsOrder) {
@@ -907,7 +955,7 @@ object PuzzleEngine {
                             p = prevMap[p]
                         }
                         path.reverse()
-                        if (path.size in 1..6) {
+                        if (path.size in 1..maxBridgeLen) {
                             chosenPath = path
                             chosenSanctuary = targetSanctuary
                         }
@@ -922,7 +970,7 @@ object PuzzleEngine {
                         depth++
                         walk = prevMap[walk]
                     }
-                    if (depth >= 6) continue
+                    if (depth >= maxBridgeLen) continue
 
                     for (d in Direction.entries) {
                         val nr = cur.r + d.dRow
@@ -940,20 +988,24 @@ object PuzzleEngine {
 
             val bridge = chosenPath ?: continue
             val targetSanctuary = chosenSanctuary ?: continue
+            val bridgeSet = bridge.toSet()
 
-            // Temporarily write bridge cells and verify that in the entire non-tree graph
-            // (with STRAIGHT tiles restricted to 1 axis and decoys/CORNERs 4-way),
-            // this bridge touches ONLY {anchor, targetSanctuary} and NO third treeNode!
-            val backupCells = bridge.map { c -> (c.r * gridSize + c.c) to cells[c.r * gridSize + c.c] }
+            // Collect bridge cells + off-bridge sideways neighbors that need STRAIGHT orientation sealing
+            val modifiedBackup = mutableMapOf<Int, PuzzleCell>()
             for (i in bridge.indices) {
                 val c = bridge[i]
+                val idx = c.r * gridSize + c.c
+                modifiedBackup[idx] = cells[idx]
                 val inDir = if (i == 0) directionBetween(c, anchor) else directionBetween(c, bridge[i - 1])
                 val outDir = if (i == bridge.lastIndex) directionBetween(c, targetSanctuary) else directionBetween(c, bridge[i + 1])
                 val (trapType, alignedRot) = resolveTileForDirections(setOf(inDir, outDir))
-                val startRot = if (i == bridge.lastIndex) {
-                    if (trapType == TileType.CORNER) (alignedRot + 2) % 4 else (alignedRot + 1) % 4
-                } else alignedRot
-                val idx = c.r * gridSize + c.c
+                // First trap starts pre-aligned so turning anchor lights the false sanctuary right away!
+                // Subsequent traps start 0 or 1 tap away so decoy discovery stays rich across the level.
+                val startRot = when {
+                    created == 0 -> alignedRot
+                    i == bridge.lastIndex -> (alignedRot + 3) % 4
+                    else -> alignedRot
+                }
                 cells[idx] = PuzzleCell(
                     row = c.r,
                     col = c.c,
@@ -966,11 +1018,75 @@ object PuzzleEngine {
                 )
             }
 
-            if (!isBridgeStrictlyIsolatedToAnchorAndTarget(gridSize, bp, cells, bridge, anchor, targetSanctuary)) {
-                for ((idx, oldCell) in backupCells) {
+            // Seal non-port neighbors of CORNER bridge cells with perpendicular STRAIGHT pipes
+            // so energy entering a CORNER bridge tile can never bleed sideways into another treeNode!
+            var sealFailed = false
+            val bridgePortMap = mutableMapOf<Coord, Set<Direction>>()
+            for (i in bridge.indices) {
+                val c = bridge[i]
+                val inDir = if (i == 0) directionBetween(c, anchor) else directionBetween(c, bridge[i - 1])
+                val outDir = if (i == bridge.lastIndex) directionBetween(c, targetSanctuary) else directionBetween(c, bridge[i + 1])
+                val portDirs = setOf(inDir, outDir)
+                bridgePortMap[c] = portDirs
+                val cType = cells[c.r * gridSize + c.c].type
+                if (cType == TileType.STRAIGHT) continue
+                for (d in Direction.entries) {
+                    if (d in portDirs) continue
+                    val nr = c.r + d.dRow
+                    val nc = c.c + d.dCol
+                    if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
+                    val nb = Coord(nr, nc)
+                    if (nb in bridgeSet || nb == anchor || nb == targetSanctuary) continue
+                    if (nb in bp.treeNodes) {
+                        val sDirs = bp.adj[nb].orEmpty()
+                        val sType = resolveTileForDirections(sDirs).first
+                        if (sType != TileType.STRAIGHT || d.opposite() in sDirs) {
+                            sealFailed = true
+                            break
+                        }
+                        continue
+                    }
+                    if (nb in usedTrapCells) {
+                        sealFailed = true
+                        break
+                    }
+                    val nIdx = nb.r * gridSize + nb.c
+                    if (cells[nIdx].type != TileType.STRAIGHT) {
+                        modifiedBackup.putIfAbsent(nIdx, cells[nIdx])
+                        val perpDirs = setOf(d.rotateCW(1), d.rotateCW(3))
+                        val (_, perpRot) = resolveTileForDirections(perpDirs)
+                        cells[nIdx] = PuzzleCell(
+                            row = nb.r,
+                            col = nb.c,
+                            type = TileType.STRAIGHT,
+                            rotation = perpRot,
+                            solvedRotation = perpRot,
+                            isLocked = false,
+                            isPartOfSolution = false,
+                            hasCrystal = false
+                        )
+                    }
+                }
+                if (sealFailed) break
+            }
+
+            val decoyLeft = cells.count { !it.isPartOfSolution && it.type.isRotatable }
+            if (sealFailed ||
+                decoyLeft < gridSize ||
+                !isBridgeStrictlyIsolatedToAnchorAndTarget(gridSize, bp, cells, bridge, bridgePortMap, anchor, targetSanctuary) ||
+                !passesCornerPortUniquenessOracle(gridSize, cells)
+            ) {
+                for ((idx, oldCell) in modifiedBackup) {
                     cells[idx] = oldCell
                 }
                 continue
+            }
+
+            // Bias anchor rotation so player discovers the tempting false route CW right before the true turn!
+            val (_, trapAnchorRot) = resolveTileForDirections(setOf(dParent, dTrap))
+            val preTrapRot = (trapAnchorRot + 3) % 4
+            if (preTrapRot != anchorCell.solvedRotation) {
+                cells[anchorIdx] = anchorCell.copy(rotation = preTrapRot)
             }
 
             usedTrapCells.addAll(bridge)
@@ -979,11 +1095,94 @@ object PuzzleEngine {
         }
     }
 
+    private fun passesCornerPortUniquenessOracle(
+        gridSize: Int,
+        cells: List<PuzzleCell>
+    ): Boolean {
+        val sourceIdx = cells.indexOfFirst { it.type == TileType.SOURCE }
+        if (sourceIdx == -1) return false
+        val sanctIndices = cells.indices.filter { cells[it].type == TileType.SANCTUARY }
+        if (sanctIndices.isEmpty()) return false
+        val intermediateIndices = cells.indices.filter { idx ->
+            val c = cells[idx]
+            c.isPartOfSolution && c.type != TileType.SOURCE && c.type != TileType.SANCTUARY
+        }
+        val cornerAnchors = intermediateIndices.filter { cells[it].type == TileType.CORNER }
+        for (cutIdx in intermediateIndices) {
+            if (canReachAllSanctuariesOracle(gridSize, cells, sourceIdx, sanctIndices, cutIdx, -1, 0)) {
+                val blocked = cornerAnchors.any { anchorIdx ->
+                    anchorIdx != cutIdx && (0..3).none { rot ->
+                        canReachAllSanctuariesOracle(gridSize, cells, sourceIdx, sanctIndices, cutIdx, anchorIdx, rot)
+                    }
+                }
+                if (!blocked) return false
+            }
+        }
+        return true
+    }
+
+    private fun canReachAllSanctuariesOracle(
+        gridSize: Int,
+        cells: List<PuzzleCell>,
+        sourceIdx: Int,
+        sanctIndices: List<Int>,
+        cutIdx: Int,
+        fixedAnchorIdx: Int,
+        fixedAnchorRot: Int
+    ): Boolean {
+        if (sourceIdx == cutIdx) return false
+        val visited = BooleanArray(cells.size * 2)
+        val queue = ArrayDeque<Int>()
+        visited[sourceIdx * 2] = true
+        queue.add(sourceIdx * 2)
+
+        while (queue.isNotEmpty()) {
+            val state = queue.removeFirst()
+            val idx = state / 2
+            val channel = state % 2
+            if (idx == cutIdx) continue
+            val cell = cells[idx]
+            val exitDirs = if (idx == fixedAnchorIdx) {
+                cell.type.connectionsAt(fixedAnchorRot)
+            } else {
+                when (cell.type) {
+                    TileType.OBSTACLE, TileType.EMPTY, TileType.SANCTUARY -> emptyList()
+                    TileType.STRAIGHT -> if (channel == 0) {
+                        listOf(Direction.UP, Direction.DOWN)
+                    } else {
+                        listOf(Direction.LEFT, Direction.RIGHT)
+                    }
+                    else -> Direction.entries
+                }
+            }
+            for (dir in exitDirs) {
+                val nr = cell.row + dir.dRow
+                val nc = cell.col + dir.dCol
+                if (nr !in 0 until gridSize || nc !in 0 until gridSize) continue
+                val nIdx = nr * gridSize + nc
+                if (nIdx == cutIdx) continue
+                val nCell = cells[nIdx]
+                if (nCell.type == TileType.OBSTACLE || nCell.type == TileType.EMPTY) continue
+                if (nIdx == fixedAnchorIdx && dir.opposite() !in nCell.type.connectionsAt(fixedAnchorRot)) continue
+                val nextChan = if (nCell.type == TileType.STRAIGHT) {
+                    if (dir.opposite() == Direction.UP || dir.opposite() == Direction.DOWN) 0 else 1
+                } else 0
+                val nextState = nIdx * 2 + nextChan
+                if (!visited[nextState]) {
+                    visited[nextState] = true
+                    queue.add(nextState)
+                }
+            }
+        }
+        return sanctIndices.all { sIdx -> visited[sIdx * 2] || visited[sIdx * 2 + 1] }
+    }
+
     private fun isBridgeStrictlyIsolatedToAnchorAndTarget(
         gridSize: Int,
         bp: LabyrinthBlueprint,
         cells: List<PuzzleCell>,
         bridge: List<Coord>,
+        bridgePortMap: Map<Coord, Set<Direction>>,
         anchor: Coord,
         targetSanctuary: Coord
     ): Boolean {
@@ -992,8 +1191,16 @@ object PuzzleEngine {
         val queue = ArrayDeque<Int>()
         for (c in bridge) {
             val idx = c.r * gridSize + c.c
-            for (ch in 0..1) {
+            if (cells[idx].type == TileType.STRAIGHT) {
+                val pDirs = bridgePortMap[c].orEmpty()
+                val ch = if (Direction.UP in pDirs || Direction.DOWN in pDirs) 0 else 1
                 val st = idx * 2 + ch
+                if (!visited[st]) {
+                    visited[st] = true
+                    queue.add(st)
+                }
+            } else {
+                val st = idx * 2
                 if (!visited[st]) {
                     visited[st] = true
                     queue.add(st)
@@ -1027,6 +1234,11 @@ object PuzzleEngine {
                 val nIdx = nr * gridSize + nc
                 val nCell = cells[nIdx]
                 if (nCell.type == TileType.OBSTACLE || nCell.type == TileType.EMPTY) continue
+                if (Coord(nr, nc) in bp.treeNodes && nCell.type == TileType.STRAIGHT) {
+                    // Tree STRAIGHT only leaks along its solved axis!
+                    val axis = bp.adj[Coord(nr, nc)].orEmpty()
+                    if (dir.opposite() !in axis) continue
+                }
                 val nextChan = if (nCell.type == TileType.STRAIGHT) {
                     if (dir.opposite() == Direction.UP || dir.opposite() == Direction.DOWN) 0 else 1
                 } else 0
@@ -1273,7 +1485,7 @@ object PuzzleEngine {
         }
 
         var round = 0
-        while (heads.any { it.remaining > 0 } && round < gridSize * 8) {
+        while (heads.any { it.remaining > 0 } && round < gridSize * 10) {
             round++
             for (head in heads.toList()) {
                 if (head.remaining <= 0) continue
@@ -1293,7 +1505,7 @@ object PuzzleEngine {
 
                 val deg = treeAdj[chosen]?.size ?: 0
                 val depth = depthMap[chosen] ?: 0
-                if (heads.size < targetSanctuaries + 4 && deg < 3 && depth in 2..(gridSize + 1) && rng.nextInt(100) < 68) {
+                if (heads.size < targetSanctuaries + 6 && deg < 3 && depth in 2..(gridSize * 2) && rng.nextInt(100) < 72) {
                     val forkCands = neighborsOf(chosen).filter { canExtend(chosen, it) }
                     if (forkCands.isNotEmpty()) {
                         val forkTarget = corners[(heads.size + rng.nextInt(4)) % corners.size]
@@ -1303,25 +1515,25 @@ object PuzzleEngine {
                         treeAdj.getOrPut(forkNext) { linkedSetOf() }.add(chosen)
                         parentMap[forkNext] = chosen
                         depthMap[forkNext] = depth + 1
-                        heads.add(ActiveHead(forkNext, forkTarget, rng.nextInt(4, gridSize + 5)))
+                        heads.add(ActiveHead(forkNext, forkTarget, rng.nextInt(5, gridSize * 2 + 4)))
                     }
                 }
             }
         }
 
-        repeat(if (gridSize >= 8 || targetSanctuaries >= 3) 26 else 14) {
+        repeat(if (gridSize >= 8 || targetSanctuaries >= 3) 24 else 16) {
             val leafCount = treeNodes.count { it != source && (treeAdj[it]?.size ?: 0) == 1 }
-            if (leafCount < targetSanctuaries || treeNodes.size < minTreeNodes + 4) {
+            if (leafCount < targetSanctuaries || treeNodes.size < minTreeNodes + 2) {
                 val branchCandidates = treeNodes.filter { node ->
                     val deg = treeAdj[node]?.size ?: 0
                     val depth = depthMap[node] ?: 0
-                    deg < 3 && depth in 2..(gridSize + 4) && neighborsOf(node).any { canExtend(node, it) }
+                    deg < 3 && depth in 2..(gridSize * 2 + 4) && neighborsOf(node).any { canExtend(node, it) }
                 }
                 if (branchCandidates.isNotEmpty()) {
                     val root = branchCandidates[rng.nextInt(branchCandidates.size)]
                     val forkTarget = corners[rng.nextInt(corners.size)]
                     var curr = root
-                    repeat(rng.nextInt(4, gridSize + 4)) {
+                    repeat(rng.nextInt(5, gridSize * 2 + 2)) {
                         val cands = neighborsOf(curr).filter { canExtend(curr, it) }
                         if (cands.isEmpty()) return@repeat
                         val chosen = cands.maxByOrNull { scoreStep(curr, it, forkTarget) }!!
@@ -2428,7 +2640,7 @@ object PuzzleEngine {
             return Triple(tees, possibleMoves, sanctSet.size)
         }
 
-        val maxSteps = gridSize * 14
+        val maxSteps = gridSize * 12
         var stagnation = 0
         for (iter in 0 until maxSteps) {
             val (tees, possibleMoves, leafCount) = computeMetrics()
@@ -2489,7 +2701,7 @@ object PuzzleEngine {
             }
 
             if (!progressed) {
-                if (++stagnation >= 3) break
+                if (++stagnation >= 4) break
             } else {
                 stagnation = 0
             }
@@ -2596,7 +2808,7 @@ object PuzzleEngine {
         rng: Random
     ): LabyrinthBlueprint {
         val minRequiredNodes = (gridSize * 2).coerceAtLeast(1 + targetSanctuaries + (if (gridSize <= 5) 5 else 8))
-        for (attempt in 0 until 80) {
+        for (attempt in 0 until 24) {
             val candidate = tryBuildIncrementalUniqueTree(
                 gridSize = gridSize,
                 targetSanctuaries = targetSanctuaries,
@@ -2629,23 +2841,23 @@ object PuzzleEngine {
         linkChain((0..gridSize - 1).map { c -> Coord(midR, c) })
         linkChain((midR downTo 0).map { r -> Coord(r, midC) })
         val sanctList = mutableListOf(Coord(0, midC), Coord(midR, gridSize - 1))
-        if (targetSanctuaries >= 3 && gridSize >= 6) {
-            val downC = (midC - 2).coerceAtLeast(1)
+        if (targetSanctuaries >= 3) {
+            val downC = (midC - 1).coerceAtLeast(1)
             linkChain((midR..gridSize - 1).map { r -> Coord(r, downC) })
             sanctList.add(Coord(gridSize - 1, downC))
         }
-        if (targetSanctuaries >= 4 && gridSize >= 8) {
-            val rightUpC = (midC + 2).coerceAtMost(gridSize - 2)
+        if (targetSanctuaries >= 4 && gridSize >= 6) {
+            val rightUpC = (midC + 1).coerceAtMost(gridSize - 2)
             linkChain((midR downTo 0).map { r -> Coord(r, rightUpC) })
             sanctList.add(Coord(0, rightUpC))
         }
-        if (targetSanctuaries >= 5 && gridSize >= 10) {
-            val rightDownC = (midC + 3).coerceAtMost(gridSize - 2)
+        if (targetSanctuaries >= 5 && gridSize >= 8) {
+            val rightDownC = (midC + 2).coerceAtMost(gridSize - 2)
             linkChain((midR..gridSize - 1).map { r -> Coord(r, rightDownC) })
             sanctList.add(Coord(gridSize - 1, rightDownC))
         }
-        if (targetSanctuaries >= 6 && gridSize >= 12) {
-            val leftUpC = (midC - 3).coerceAtLeast(2)
+        if (targetSanctuaries >= 6 && gridSize >= 10) {
+            val leftUpC = (midC - 2).coerceAtLeast(1)
             linkChain((midR downTo 0).map { r -> Coord(r, leftUpC) })
             sanctList.add(Coord(0, leftUpC))
         }

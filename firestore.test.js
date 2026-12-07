@@ -31,6 +31,7 @@ function validProfilePayload(uid, now, email = "alice@example.com") {
     unlimitedLivesUntilMs: 0,
     hints: 3,
     bonusMoves: 2,
+    undos: 30,
     highestUnlockedLevel: 1,
     levelsCompletedCount: 0,
     gamesWonCount: 0,
@@ -161,6 +162,7 @@ test("Owner can create and update UserProfile and per-game progress", async () =
     gamesLostCount: 3,
     totalStars: 14000,
     lives: 4,
+    undos: 27,
     wheelExtraAdsToday: 5,
     seniorLargeText: true,
     linkedGames: ["atelier_des_merveilles", "puzzle_nexus_2"],
@@ -172,12 +174,17 @@ test("Owner can create and update UserProfile and per-game progress", async () =
   await assertSucceeds(gameRef.get());
 
   await assertFails(profileRef.update({
+    undos: -1,
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+
+  await assertFails(profileRef.update({
     wheelExtraAdsToday: 6,
     updatedAt: new Date(Date.now() - 1000),
   }));
 
   await assertFails(profileRef.update({
-    highestUnlockedLevel: 5001,
+    highestUnlockedLevel: 50001,
     updatedAt: new Date(Date.now() - 1000),
   }));
 });

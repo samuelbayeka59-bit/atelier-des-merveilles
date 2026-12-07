@@ -397,7 +397,8 @@ class PuzzleEngineTest {
     @Test
     fun `deceptive sanctuary routes light a sanctuary without letting the player solve all sanctuaries`() {
         var foundTrapAcrossSample = 0
-        for (lvl in listOf(12, 25, 55, 120, 220, 1505, 40_005)) {
+        var foundEarlyTrap = 0
+        for (lvl in listOf(2, 3, 5, 8, 12, 25, 55, 120, 220, 1505, 40_005)) {
             val level = PuzzleEngine.generateLevel(lvl)
             // Align decoy tiles only, then test turning each non-locked CORNER solution anchor away from its solvedRotation
             val decoyAligned = level.initialCells.map { c ->
@@ -407,6 +408,7 @@ class PuzzleEngineTest {
             val fullyAlignedBase = decoyAligned.map { c ->
                 if (c.isPartOfSolution && c.type.isRotatable && !c.isLocked) c.copy(rotation = c.solvedRotation) else c
             }
+            var lvlHasTrap = false
             for (anchorIdx in fullyAlignedBase.indices) {
                 val anchor = fullyAlignedBase[anchorIdx]
                 if (!anchor.isPartOfSolution || anchor.isLocked || anchor.type != TileType.CORNER) continue
@@ -418,12 +420,17 @@ class PuzzleEngineTest {
                     val lit = PuzzleEngine.countPoweredSanctuaries(eval)
                     if (lit in 1 until level.sanctuaryCount) {
                         foundTrapAcrossSample++
+                        lvlHasTrap = true
                         assertFalse("Turning CORNER anchor away from solution must NOT solve the level", PuzzleEngine.isSolved(eval))
                         break
                     }
                 }
             }
+            if (lvl <= 12 && lvlHasTrap) {
+                foundEarlyTrap++
+            }
         }
+        assertTrue("Expected deceptive trap routes across early levels 2..12", foundEarlyTrap > 0)
         assertTrue("Expected deceptive trap routes across sampled levels", foundTrapAcrossSample > 0)
     }
 

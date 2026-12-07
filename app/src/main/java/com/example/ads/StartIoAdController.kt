@@ -21,6 +21,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.startapp.sdk.ads.banner.Banner
+import com.startapp.sdk.ads.banner.BannerBase
 import com.startapp.sdk.ads.banner.BannerListener
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
@@ -38,6 +41,7 @@ import com.startapp.sdk.adsbase.StartAppSDK
 import com.startapp.sdk.adsbase.adlisteners.AdDisplayListener
 import com.startapp.sdk.adsbase.adlisteners.AdEventListener
 import com.startapp.sdk.adsbase.adlisteners.VideoListener
+import com.startapp.sdk.adsbase.model.AdPreferences
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +69,7 @@ object StartIoAdController {
     )
 
     private var isInitialized = false
+    private var hasRemoteSdkCallback = false
     private val _isSdkReady = MutableStateFlow(false)
     val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
 
@@ -73,6 +78,14 @@ object StartIoAdController {
 
     private val _bannerRetryTrigger = MutableStateFlow(0)
     val bannerRetryTrigger: StateFlow<Int> = _bannerRetryTrigger.asStateFlow()
+
+    @Volatile
+    var lastRewardedErrorMessage: String? = null
+        private set
+
+    @Volatile
+    var lastBannerErrorMessage: String? = null
+        private set
 
     private var rewardedAd: StartAppAd? = null
     private var loadedAdMode: StartAppAd.AdMode? = null
@@ -89,6 +102,10 @@ object StartIoAdController {
         _bannerStatus.value = status
     }
 
+    internal fun updateBannerError(reason: String?) {
+        lastBannerErrorMessage = reason
+    }
+
     fun requestBannerRetry() {
         _bannerRetryTrigger.value += 1
     }
@@ -97,7 +114,25 @@ object StartIoAdController {
         val appCtx = context.applicationContext
         if (!isInitialized) {
             initialize(appCtx)
-        } else if (_isSdkReady.value) {
+            return
+        }
+        if (!hasRemoteSdkCallback) {
+            runCatching {
+                StartAppSDK.initParams(appCtx, BuildConfig.STARTIO_APP_ID)
+                    .setReturnAdsEnabled(false)
+                    .setCallback {
+                        hasRemoteSdkCallback = true
+                        _isSdkReady.value = true
+                        adScope.launch(Dispatchers.Main) {
+                            requestBannerRetry()
+                            preloadRewardedAd(appCtx)
+                        }
+                    }
+                    .init()
+                StartAppSDK.startNewSession(appCtx)
+            }
+        }
+        if (_isSdkReady.value) {
             requestBannerRetry()
             adScope.launch(Dispatchers.Main) {
                 preloadRewardedAd(appCtx)
@@ -116,9 +151,11 @@ object StartIoAdController {
                 StartAppSDK.initParams(appCtx, BuildConfig.STARTIO_APP_ID)
                     .setReturnAdsEnabled(false)
                     .setCallback {
-                        if (!_isSdkReady.value) {
-                            _isSdkReady.value = true
-                            adScope.launch(Dispatchers.Main) {
+                        hasRemoteSdkCallback = true
+                        val becameReadyNow = !_isSdkReady.value
+                        _isSdkReady.value = true
+                        adScope.launch(Dispatchers.Main) {
+                            if (becameReadyNow || !hasReadyRewardedAd()) {
                                 requestBannerRetry()
                                 preloadRewardedAd(appCtx)
                             }
@@ -126,7 +163,7 @@ object StartIoAdController {
                     }
                     .init()
 
-                // Safety net in case the SDK callback completes synchronously or is suppressed in test harnesses
+                // Safety net in case the SDK callback completes synchronously or offline at startup
                 delay(2500L)
                 if (!_isSdkReady.value) {
                     _isSdkReady.value = true
@@ -177,12 +214,15 @@ object StartIoAdController {
         }
 
         loadingStartedAtMs = System.currentTimeMillis()
+        lastRewardedErrorMessage = null
         val modes = listOf(
             StartAppAd.AdMode.REWARDED_VIDEO,
             StartAppAd.AdMode.VIDEO,
-            StartAppAd.AdMode.AUTOMATIC
+            StartAppAd.AdMode.AUTOMATIC,
+            StartAppAd.AdMode.FULLPAGE
         )
         loadWithModeFallback(
+            adContext = context,
             appCtx = appCtx,
             modes = modes,
             modeIndex = 0
@@ -190,6 +230,7 @@ object StartIoAdController {
     }
 
     private fun loadWithModeFallback(
+        adContext: Context,
         appCtx: Context,
         modes: List<StartAppAd.AdMode>,
         modeIndex: Int
@@ -207,27 +248,34 @@ object StartIoAdController {
         isLoadingRewarded = true
         isRewardedReady = false
         runCatching {
-            val adInstance = StartAppAd(appCtx)
+            val adInstance = StartAppAd(adContext)
             rewardedAd = adInstance
             loadedAdMode = targetMode
             adInstance.loadAd(
                 targetMode,
+                AdPreferences(),
                 object : AdEventListener {
                     override fun onReceiveAd(ad: Ad) {
                         isLoadingRewarded = false
                         isRewardedReady = true
                         loadedAdMode = targetMode
+                        lastRewardedErrorMessage = null
                         dispatchPreloadSuccess()
                     }
 
                     override fun onFailedToReceiveAd(ad: Ad?) {
-                        Log.w(TAG, "Start.io ad mode $targetMode failed: ${ad?.errorMessage}")
+                        val reason = ad?.errorMessage?.takeIf { it.isNotBlank() }
+                        if (reason != null) {
+                            lastRewardedErrorMessage = "$targetMode: $reason"
+                        }
+                        Log.w(TAG, "Start.io ad mode $targetMode failed: $reason")
                         if (rewardedAd === adInstance) {
                             rewardedAd = null
                             loadedAdMode = null
                         }
                         if (modeIndex + 1 < modes.size) {
                             loadWithModeFallback(
+                                adContext = adContext,
                                 appCtx = appCtx,
                                 modes = modes,
                                 modeIndex = modeIndex + 1
@@ -241,9 +289,11 @@ object StartIoAdController {
                 }
             )
         }.onFailure { err ->
+            lastRewardedErrorMessage = "$targetMode: ${err.message ?: err::class.simpleName}"
             Log.w(TAG, "StartAppAd.loadAd($targetMode) failed", err)
             if (modeIndex + 1 < modes.size) {
                 loadWithModeFallback(
+                    adContext = adContext,
                     appCtx = appCtx,
                     modes = modes,
                     modeIndex = modeIndex + 1
@@ -288,7 +338,7 @@ object StartIoAdController {
 
         var settled = false
         preloadRewardedAd(
-            context = activity.applicationContext,
+            context = activity,
             onLoaded = {
                 if (!settled) {
                     val freshAd = rewardedAd
@@ -467,12 +517,17 @@ fun AtelierBannerAd(
                                 override fun onReceiveAd(banner: View?) {
                                     adLoaded = true
                                     awaitingRetry = false
+                                    StartIoAdController.updateBannerError(null)
                                     StartIoAdController.updateBannerStatus("Bannière Start.io active")
                                 }
 
                                 override fun onFailedToReceiveAd(banner: View?) {
-                                    Log.w("AtelierStartIo", "Start.io banner failed to receive ad (attempt $retryAttempt)")
-                                    StartIoAdController.updateBannerStatus("Recherche de bannière Start.io...")
+                                    val reason = (banner as? BannerBase)?.errorMessage?.takeIf { it.isNotBlank() }
+                                    StartIoAdController.updateBannerError(reason)
+                                    Log.w("AtelierStartIo", "Start.io banner failed (attempt $retryAttempt): $reason")
+                                    StartIoAdController.updateBannerStatus(
+                                        if (reason != null) "Bannière indisponible ($reason)" else "Recherche de bannière Start.io..."
+                                    )
                                     adLoaded = false
                                     awaitingRetry = true
                                 }
@@ -486,15 +541,25 @@ fun AtelierBannerAd(
                 }.getOrNull()
             }
 
-            // Load banner on mount and on explicit retry without destroying/detaching the Banner view
+            // Load banner on mount (via attach/showBanner) and on explicit retry without destroying the view
             LaunchedEffect(bannerView, manualRetryTrigger, retryAttempt) {
-                if (bannerView != null && !adLoaded) {
+                if (bannerView != null && !adLoaded && (manualRetryTrigger > 0 || retryAttempt > 0)) {
                     StartIoAdController.updateBannerStatus("Chargement bannière Start.io...")
                     bannerView.post {
                         runCatching {
                             bannerView.showBanner()
                             bannerView.loadAd(widthDp, bannerHeightPxDp)
                         }
+                    }
+                }
+            }
+
+            // Watchdog in case initial attach load stalls silently without firing a listener callback
+            LaunchedEffect(bannerView, adLoaded, awaitingRetry) {
+                if (bannerView != null && !adLoaded && !awaitingRetry) {
+                    delay(7_000L)
+                    if (!adLoaded && !awaitingRetry) {
+                        awaitingRetry = true
                     }
                 }
             }
@@ -515,11 +580,23 @@ fun AtelierBannerAd(
             }
 
             if (bannerView != null) {
+                // Measure at full banner height so Start.io Banner gets real 320x50+ dimensions,
+                // while visually taking 0dp until an actual banner fills (no empty bar at bottom).
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(bannerHeightDp)
+                        .alpha(if (adLoaded) 1f else 0f)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val displayedHeight = if (adLoaded) placeable.height else 0
+                            layout(placeable.width, displayedHeight) {
+                                if (adLoaded) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                        }
                 ) {
                     AndroidView(
                         factory = { bannerView },

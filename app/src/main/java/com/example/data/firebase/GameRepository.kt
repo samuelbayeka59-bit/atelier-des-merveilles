@@ -127,20 +127,19 @@ class GameRepository(
                     trySend(fallback)
                 }
                 .collect { snapshot ->
-                    if (snapshot.exists()) {
-                        val remote = snapshot.toObject(
-                            UserProfile::class.java,
-                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-                        )
-                        if (remote != null) {
-                            val local = mirror?.getCachedProfileSnapshot()
-                            val shouldMirror = local == null ||
-                                !snapshot.metadata.isFromCache ||
-                                remote.totalPointsEarned >= local.totalPointsEarned
-                            if (shouldMirror) {
-                                mirror?.mirrorCloudProfile(remote)
-                                trySend(remote)
-                            }
+                    val mergedPair = resolveMergedProfile(snapshot, mirror)
+                    if (mergedPair != null) {
+                        val (merged, needsUndoSync) = mergedPair
+                        if (needsUndoSync && isOnlineNow()) {
+                            launch { pushPendingUndosToCloud(uid, merged) }
+                        }
+                        val local = mirror?.getCachedProfileSnapshot()
+                        val shouldMirror = local == null ||
+                            !snapshot.metadata.isFromCache ||
+                            merged.totalPointsEarned >= local.totalPointsEarned
+                        if (shouldMirror) {
+                            mirror?.mirrorCloudProfile(merged)
+                            trySend(merged)
                         }
                     } else if (mirror?.getCachedProfileSnapshot() == null) {
                         trySend(null)
@@ -398,7 +397,9 @@ class GameRepository(
                     monumentsBuiltCount = 0L
                 )
             } else {
-                val existing = snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                val mergedPair = resolveMergedProfile(snap, mirror)
+                val existing = mergedPair?.first
+                val needsUndoSync = mergedPair?.second == true || mirror?.hasPendingUndoSync() == true
                 val existingLinked = existing?.linkedGames.orEmpty()
                 val updatedLinked = (existingLinked + UserProfile.CURRENT_GAME_NAME)
                     .filter { it.isNotBlank() }
@@ -424,6 +425,10 @@ class GameRepository(
                 )
                 if (resolvedEmail.isNotBlank()) {
                     updateMap["email"] = resolvedEmail
+                }
+                if (needsUndoSync && existing != null) {
+                    updateMap["undos"] = existing.undos.coerceIn(0L, 99999L)
+                    updateMap["adsWatchedCount"] = existing.adsWatchedCount.coerceIn(0L, 10_000_000L)
                 }
                 awaitCloudWrite(docRef.update(updateMap))
                 val effectiveProfile = mirror?.getCachedProfileSnapshot() ?: existing
@@ -487,9 +492,15 @@ class GameRepository(
             if (email.isNotBlank()) {
                 payload["email"] = email
             }
+            val cachedBeforeUpdate = mirror?.getCachedProfileSnapshot()
+            if (cachedBeforeUpdate != null &&
+                (mirror.hasPendingUndoSync() || cachedBeforeUpdate.undos < UserProfile.DEFAULT_INITIAL_UNDOS)
+            ) {
+                payload["undos"] = cachedBeforeUpdate.undos.coerceIn(0L, 99999L)
+            }
             awaitCloudWrite(userRef.update(payload))
-            val userSnap = getDocOfflineSafe(userRef)
-                ?.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            val docSnap = getDocOfflineSafe(userRef)
+            val userSnap = docSnap?.let { resolveMergedProfile(it, mirror)?.first }
                 ?: mirror?.getCachedProfileSnapshot()
             if (userSnap != null) {
                 upsertLeaderboard(
@@ -818,15 +829,22 @@ class GameRepository(
     ): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
-        localMirror(uid)?.grantRewardedAdUndos(currentProfile, count, adsWatchedDelta)
+        val updatedLocal = localMirror(uid)?.grantRewardedAdUndosAndGetProfile(
+            currentProfile = currentProfile,
+            count = count,
+            adsWatchedDelta = adsWatchedDelta
+        )
         val userRef = db.collection("users").document(uid)
         return try {
-            val nextUndos = (currentProfile.undos + count.coerceAtLeast(1L)).coerceAtMost(99999L)
+            val nextUndos = updatedLocal?.undos
+                ?: (currentProfile.undos + count.coerceAtLeast(1L)).coerceAtMost(99999L)
+            val nextAds = updatedLocal?.adsWatchedCount
+                ?: (currentProfile.adsWatchedCount + adsWatchedDelta.coerceAtLeast(1L)).coerceAtMost(10_000_000L)
             awaitCloudWrite(
                 userRef.update(
                     mapOf(
                         "undos" to nextUndos,
-                        "adsWatchedCount" to (currentProfile.adsWatchedCount + adsWatchedDelta.coerceAtLeast(1L)).coerceAtMost(10_000_000L),
+                        "adsWatchedCount" to nextAds,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -912,10 +930,14 @@ class GameRepository(
     override suspend fun consumeUndoToken(currentUndos: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
-        localMirror(uid)?.consumeUndoToken(currentUndos)
+        val mirror = localMirror(uid)
+        val updatedLocal = if (mirror != null) {
+            mirror.consumeUndoTokenAndGetProfile(currentUndos)
+                ?: return Result.failure(IllegalStateException("Plus d'annulations disponibles."))
+        } else null
         val userRef = db.collection("users").document(uid)
         return try {
-            val nextUndos = (currentUndos - 1L).coerceAtLeast(0L)
+            val nextUndos = updatedLocal?.undos ?: (currentUndos - 1L).coerceAtLeast(0L)
             awaitCloudWrite(
                 userRef.update(
                     mapOf(
@@ -929,6 +951,65 @@ class GameRepository(
             throw e
         } catch (_: Exception) {
             Result.success(Unit)
+        }
+    }
+
+    private fun resolveMergedProfile(
+        snapshot: DocumentSnapshot,
+        mirror: LocalGameRepository?
+    ): Pair<UserProfile, Boolean>? {
+        if (!snapshot.exists()) return null
+        val raw = snapshot.toObject(
+            UserProfile::class.java,
+            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+        ) ?: return null
+        val local = mirror?.getCachedProfileSnapshot()
+        val serverHasUndos = snapshot.contains("undos")
+        val serverUndos = if (serverHasUndos) snapshot.getLong("undos") ?: raw.undos else null
+        val hasPendingUndo = mirror?.hasPendingUndoSync() == true
+        val isServerAck = !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()
+
+        val decision = UndoSyncPolicy.resolve(
+            rawServerUndos = raw.undos,
+            serverHasUndos = serverHasUndos,
+            serverUndos = serverUndos,
+            serverAdsWatched = raw.adsWatchedCount,
+            localUndos = local?.undos,
+            localAdsWatched = local?.adsWatchedCount ?: 0L,
+            hasPendingUndoSync = hasPendingUndo,
+            isServerAck = isServerAck
+        )
+        if (mirror != null) {
+            if (decision.shouldClearPendingSync) {
+                mirror.clearPendingUndoSync()
+            } else if (decision.shouldMarkPendingSync) {
+                mirror.markPendingUndoSync()
+            }
+        }
+
+        val merged = if (decision.resolvedUndos != raw.undos) {
+            raw.copy(undos = decision.resolvedUndos)
+        } else {
+            raw
+        }
+        return merged to decision.needsCloudUndoSync
+    }
+
+    private suspend fun pushPendingUndosToCloud(uid: String, profile: UserProfile) {
+        if (!isOnlineNow()) return
+        try {
+            val userRef = db.collection("users").document(uid)
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "undos" to profile.undos.coerceIn(0L, 99999L),
+                        "adsWatchedCount" to profile.adsWatchedCount.coerceIn(0L, 10_000_000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            )
+        } catch (_: Exception) {
+            // Pending sync flag remains set until server ack confirms match
         }
     }
 
@@ -1479,3 +1560,65 @@ class GameRepository(
         }
     }
 }
+
+internal data class UndoMergeDecision(
+    val resolvedUndos: Long,
+    val needsCloudUndoSync: Boolean,
+    val shouldMarkPendingSync: Boolean,
+    val shouldClearPendingSync: Boolean
+)
+
+internal object UndoSyncPolicy {
+    fun resolve(
+        rawServerUndos: Long,
+        serverHasUndos: Boolean,
+        serverUndos: Long?,
+        serverAdsWatched: Long,
+        localUndos: Long?,
+        localAdsWatched: Long,
+        hasPendingUndoSync: Boolean,
+        isServerAck: Boolean
+    ): UndoMergeDecision {
+        var needsCloudUndoSync = false
+        var shouldMark = false
+        var shouldClear = false
+
+        val resolvedUndos: Long = when {
+            localUndos != null && hasPendingUndoSync -> {
+                if (isServerAck && serverHasUndos && serverUndos == localUndos) {
+                    shouldClear = true
+                } else if (isServerAck) {
+                    needsCloudUndoSync = true
+                }
+                localUndos
+            }
+            !serverHasUndos -> {
+                val kept = localUndos ?: UserProfile.DEFAULT_INITIAL_UNDOS
+                if (localUndos != null && kept != UserProfile.DEFAULT_INITIAL_UNDOS) {
+                    shouldMark = true
+                }
+                needsCloudUndoSync = true
+                kept
+            }
+            localUndos != null && serverUndos != null && serverUndos > localUndos &&
+                (!isServerAck || (serverUndos == UserProfile.DEFAULT_INITIAL_UNDOS && serverAdsWatched <= localAdsWatched)) -> {
+                if (isServerAck) {
+                    shouldMark = true
+                    needsCloudUndoSync = true
+                }
+                localUndos
+            }
+            else -> {
+                serverUndos ?: rawServerUndos
+            }
+        }
+
+        return UndoMergeDecision(
+            resolvedUndos = resolvedUndos,
+            needsCloudUndoSync = needsCloudUndoSync,
+            shouldMarkPendingSync = shouldMark,
+            shouldClearPendingSync = shouldClear
+        )
+    }
+}
+

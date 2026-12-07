@@ -29,6 +29,7 @@ class LocalGameRepository(
     private val prefsName: String = NexusAccountManager.sanitizeAccountPrefsName(accountId)
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+    private val pendingUndoSyncKey: String = "has_pending_undo_sync_v1"
     private val mutex = Mutex()
 
     private val isVisitorMode: Boolean = accountId == NexusAccountManager.GUEST_SESSION_ID
@@ -229,6 +230,16 @@ class LocalGameRepository(
 
     fun getCachedMonumentsSnapshot(): List<BuiltMonument> = _monuments.value
 
+    fun hasPendingUndoSync(): Boolean = prefs.getBoolean(pendingUndoSyncKey, false)
+
+    fun markPendingUndoSync() {
+        prefs.edit().putBoolean(pendingUndoSyncKey, true).commit()
+    }
+
+    fun clearPendingUndoSync() {
+        prefs.edit().putBoolean(pendingUndoSyncKey, false).commit()
+    }
+
     suspend fun mirrorCloudProfile(profile: UserProfile) = mutex.withLock {
         val normalized = profile.copy(id = accountId, userId = accountId)
         saveProfile(normalized)
@@ -287,14 +298,32 @@ class LocalGameRepository(
         count: Long,
         adsWatchedDelta: Long
     ): Result<Unit> = mutex.withLock {
+        grantRewardedAdUndosAndGetProfileLocked(currentProfile, count, adsWatchedDelta)
+        Result.success(Unit)
+    }
+
+    suspend fun grantRewardedAdUndosAndGetProfile(
+        currentProfile: UserProfile,
+        count: Long,
+        adsWatchedDelta: Long
+    ): UserProfile = mutex.withLock {
+        grantRewardedAdUndosAndGetProfileLocked(currentProfile, count, adsWatchedDelta)
+    }
+
+    private fun grantRewardedAdUndosAndGetProfileLocked(
+        currentProfile: UserProfile,
+        count: Long,
+        adsWatchedDelta: Long
+    ): UserProfile {
         val base = _profile.value ?: currentProfile
         val updated = base.copy(
             undos = (base.undos + count.coerceAtLeast(1L)).coerceAtMost(99999L),
             adsWatchedCount = (base.adsWatchedCount + adsWatchedDelta.coerceAtLeast(1L)).coerceAtMost(10_000_000L)
         )
+        prefs.edit().putBoolean(pendingUndoSyncKey, true).commit()
         saveProfile(updated)
         _profile.value = updated
-        Result.success(Unit)
+        return updated
     }
 
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> = mutex.withLock {
@@ -311,7 +340,7 @@ class LocalGameRepository(
 
     override suspend fun consumeHintToken(currentHints: Long): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: return@withLock Result.success(Unit)
-        val updated = base.copy(hints = (currentHints - 1L).coerceAtLeast(0L))
+        val updated = base.copy(hints = (base.hints - 1L).coerceAtLeast(0L))
         saveProfile(updated)
         _profile.value = updated
         Result.success(Unit)
@@ -319,18 +348,35 @@ class LocalGameRepository(
 
     override suspend fun consumeBonusMoveToken(currentMoves: Long): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: return@withLock Result.success(Unit)
-        val updated = base.copy(bonusMoves = (currentMoves - 1L).coerceAtLeast(0L))
+        val updated = base.copy(bonusMoves = (base.bonusMoves - 1L).coerceAtLeast(0L))
         saveProfile(updated)
         _profile.value = updated
         Result.success(Unit)
     }
 
     override suspend fun consumeUndoToken(currentUndos: Long): Result<Unit> = mutex.withLock {
-        val base = _profile.value ?: return@withLock Result.success(Unit)
-        val updated = base.copy(undos = (currentUndos - 1L).coerceAtLeast(0L))
-        saveProfile(updated)
+        val updated = consumeUndoTokenAndGetProfileLocked(currentUndos)
+            ?: return@withLock Result.failure(IllegalStateException("Plus d'annulations disponibles."))
         _profile.value = updated
         Result.success(Unit)
+    }
+
+    suspend fun consumeUndoTokenAndGetProfile(fallbackUndos: Long): UserProfile? = mutex.withLock {
+        consumeUndoTokenAndGetProfileLocked(fallbackUndos)
+    }
+
+    private fun consumeUndoTokenAndGetProfileLocked(fallbackUndos: Long): UserProfile? {
+        val base = _profile.value ?: UserProfile(
+            id = accountId,
+            userId = accountId,
+            undos = fallbackUndos.coerceAtLeast(0L)
+        )
+        if (base.undos <= 0L) return null
+        val updated = base.copy(undos = (base.undos - 1L).coerceAtLeast(0L))
+        prefs.edit().putBoolean(pendingUndoSyncKey, true).commit()
+        saveProfile(updated)
+        _profile.value = updated
+        return updated
     }
 
     override suspend fun buildOrUpgradeMonument(
@@ -599,7 +645,7 @@ class LocalGameRepository(
             put("dailyChallengeDay", profile.dailyChallengeDay)
             put("claimedChallengeIds", profile.claimedChallengeIds)
         }
-        prefs.edit().putString("profile_json", obj.toString()).apply()
+        prefs.edit().putString("profile_json", obj.toString()).commit()
     }
 
     private fun loadProfile(): UserProfile? {

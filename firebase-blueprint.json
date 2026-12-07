@@ -19,6 +19,7 @@
         "unlimitedLivesUntilMs": { "type": "integer", "description": "Epoch ms when unlimited lives pass expires." },
         "hints": { "type": "integer", "description": "Available hint tokens." },
         "bonusMoves": { "type": "integer", "description": "Available extra-move tokens." },
+        "undos": { "type": "integer", "description": "Available undo move tokens (starts at 30, never resets)." },
         "highestUnlockedLevel": { "type": "integer", "description": "Highest unlocked puzzle level (1 to 50000)." },
         "levelsCompletedCount": { "type": "integer", "description": "Count of completed levels (0 to 50000)." },
         "gamesWonCount": { "type": "integer", "description": "Total games won across all attempts including replays." },
