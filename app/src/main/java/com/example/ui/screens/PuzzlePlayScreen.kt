@@ -724,7 +724,7 @@ fun PuzzlePlayScreen(
                     onUndo()
                 },
                 enabled = session.undoStack.isNotEmpty(),
-                contentPadding = PaddingValues(horizontal = 8.dp),
+                contentPadding = PaddingValues(horizontal = 6.dp),
                 modifier = Modifier
                     .weight(1f)
                     .height(50.dp)
@@ -732,7 +732,7 @@ fun PuzzlePlayScreen(
             ) {
                 Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("${strings.undoBtn} (${session.undoStack.size}/3)", maxLines = 1)
+                Text("${strings.undoBtn} (${profile.undos})", maxLines = 1)
             }
 
             FilledTonalButton(

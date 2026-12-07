@@ -40,9 +40,15 @@ interface AtelierDataSource {
     suspend fun grantRewardedAdLife(currentProfile: UserProfile, nowMs: Long): Result<Unit>
     suspend fun grantRewardedAdHint(currentProfile: UserProfile): Result<Unit>
     suspend fun grantRewardedAdBonusMoves(currentProfile: UserProfile): Result<Unit>
+    suspend fun grantRewardedAdUndos(
+        currentProfile: UserProfile,
+        count: Long = UserProfile.UNDOS_REWARD_PER_AD,
+        adsWatchedDelta: Long = 1L
+    ): Result<Unit>
     suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit>
     suspend fun consumeHintToken(currentHints: Long): Result<Unit>
     suspend fun consumeBonusMoveToken(currentMoves: Long): Result<Unit>
+    suspend fun consumeUndoToken(currentUndos: Long): Result<Unit>
 
     suspend fun buildOrUpgradeMonument(
         spec: MonumentSpec,

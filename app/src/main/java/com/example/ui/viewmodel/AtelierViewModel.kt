@@ -19,6 +19,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WheelRewardSpec
 import com.example.data.model.WorldCatalog
 import com.example.data.network.ConnectivityObserver
+import com.example.ui.components.EmoticonMotion
 import com.example.ui.components.EmoticonPopupEvent
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -47,7 +48,8 @@ enum class RewardedAdPurpose {
     EXTRA_LIFE,
     WHEEL_SPIN,
     HINT_TOKEN,
-    BONUS_MOVES_TOKEN
+    BONUS_MOVES_TOKEN,
+    UNDO_PACK
 }
 
 data class VictorySummary(
@@ -252,6 +254,9 @@ class AtelierViewModel(
     private val _outOfBonusMovesPrompt = MutableStateFlow(false)
     val outOfBonusMovesPrompt: StateFlow<Boolean> = _outOfBonusMovesPrompt.asStateFlow()
 
+    private val _outOfUndosPrompt = MutableStateFlow(false)
+    val outOfUndosPrompt: StateFlow<Boolean> = _outOfUndosPrompt.asStateFlow()
+
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
@@ -292,10 +297,10 @@ class AtelierViewModel(
                 ) {
                     val nextSec = (activeSession.remainingTimeSeconds - 1).coerceAtLeast(0)
                     if (nextSec == 20) {
-                        emitEmoticon("⏳", "20s restantes !", tier = 4, accentHex = 0xFFFF758F)
+                        emitEmoticon("⏳", "20s restantes !", tier = 4, accentHex = 0xFFFF758F, motion = EmoticonMotion.WOBBLE)
                     }
                     if (nextSec <= 0) {
-                        emitEmoticon("⏰", "Temps écoulé !", tier = 4, accentHex = 0xFFFF6B6B)
+                        emitEmoticon("⏰", "Temps écoulé !", tier = 4, accentHex = 0xFFFF6B6B, motion = EmoticonMotion.WOBBLE)
                         val shouldRecordLoss = !activeSession.hasRecordedLossForAttempt
                         _puzzleSession.value = activeSession.copy(
                             remainingTimeSeconds = 0,
@@ -343,7 +348,13 @@ class AtelierViewModel(
         _rankUpEvent.value = null
     }
 
-    private fun emitEmoticon(emoji: String, label: String, tier: Int, accentHex: Long) {
+    private fun emitEmoticon(
+        emoji: String,
+        label: String,
+        tier: Int,
+        accentHex: Long,
+        motion: EmoticonMotion = EmoticonMotion.BOUNCE
+    ) {
         emoticonDismissJob?.cancel()
         emoticonSeqCounter += 1L
         _emoticonEvent.value = EmoticonPopupEvent(
@@ -351,10 +362,11 @@ class AtelierViewModel(
             emoji = emoji,
             label = label,
             tier = tier,
-            accentHex = accentHex
+            accentHex = accentHex,
+            motion = motion
         )
         emoticonDismissJob = viewModelScope.launch {
-            delay(1650L)
+            delay(1850L)
             _emoticonEvent.value = null
         }
     }
@@ -428,6 +440,15 @@ class AtelierViewModel(
     fun startRewardedAdForBonusMoves() {
         _outOfBonusMovesPrompt.value = false
         startRewardedAd(purpose = RewardedAdPurpose.BONUS_MOVES_TOKEN)
+    }
+
+    fun dismissOutOfUndosPrompt() {
+        _outOfUndosPrompt.value = false
+    }
+
+    fun startRewardedAdForUndos() {
+        _outOfUndosPrompt.value = false
+        startRewardedAd(purpose = RewardedAdPurpose.UNDO_PACK)
     }
 
     fun registerPseudo(pseudo: String) {
@@ -508,7 +529,7 @@ class AtelierViewModel(
 
         val rotatedCells = PuzzleEngine.rotateTile(session.level.gridSize, session.cells, index) ?: return
         val nextMoves = session.movesUsed + 1
-        val updatedUndo = (session.undoStack + listOf(session.cells)).takeLast(3)
+        val updatedUndo = (session.undoStack + listOf(session.cells)).takeLast(10)
 
         val newSanctuaries = PuzzleEngine.countPoweredSanctuaries(rotatedCells)
         val newMandatoryCrystals = rotatedCells.count { it.isMandatoryCrystal && it.isPowered }
@@ -531,10 +552,17 @@ class AtelierViewModel(
         )
 
         if (PuzzleEngine.isSolved(rotatedCells)) {
-            emitEmoticon("🤩", "Légendaire !", tier = 5, accentHex = 0xFFF2CB63)
+            when {
+                session.level.isBossLevel ->
+                    emitEmoticon("👑", "Boss Terrassé !", tier = 5, accentHex = 0xFFF2CB63, motion = EmoticonMotion.CELEBRATE)
+                nextCombo >= 3 ->
+                    emitEmoticon("🥳", "Triomphe Royal !", tier = 5, accentHex = 0xFFF2CB63, motion = EmoticonMotion.CELEBRATE)
+                else ->
+                    emitEmoticon("🤩", "Légendaire !", tier = 5, accentHex = 0xFFF2CB63, motion = EmoticonMotion.CELEBRATE)
+            }
             finalizeVictory(updatedSession)
         } else if (nextMoves >= session.maxMovesAllowed) {
-            emitEmoticon("😅", "Oups !", tier = 4, accentHex = 0xFFFF6B6B)
+            emitEmoticon("😅", "Oups ! Plus de coups", tier = 4, accentHex = 0xFFFF6B6B, motion = EmoticonMotion.WOBBLE)
             val shouldRecordLoss = !session.hasRecordedLossForAttempt
             _puzzleSession.value = updatedSession.copy(
                 isOutOfMoves = true,
@@ -549,18 +577,48 @@ class AtelierViewModel(
         } else {
             _puzzleSession.value = updatedSession
             when {
-                nextCombo >= 4 || newSanctuaries >= prevSanctuaries + 2 ->
-                    emitEmoticon("🤯", "Génial x$nextCombo !", tier = 3, accentHex = 0xFFFFD166)
+                nextCombo >= 4 || newSanctuaries >= prevSanctuaries + 2 -> {
+                    val reaction = when (nextCombo % 3) {
+                        0 -> Triple("🤯", "Génial x$nextCombo !", EmoticonMotion.CELEBRATE)
+                        1 -> Triple("🏆", "Incroyable x$nextCombo !", EmoticonMotion.CELEBRATE)
+                        else -> Triple("🙌", "Bravissimo x$nextCombo !", EmoticonMotion.CLAP)
+                    }
+                    emitEmoticon(reaction.first, reaction.second, tier = 3, accentHex = 0xFFFFD166, motion = reaction.third)
+                }
                 newMandatoryCrystals > prevMandatoryCrystals ->
-                    emitEmoticon("💎", "Relais Cristal !", tier = 2, accentHex = 0xFF38BDF8)
-                newSanctuaries > prevSanctuaries ->
-                    emitEmoticon("🔥", "Sanctuaire !", tier = 2, accentHex = 0xFFFF9F1C)
-                powerJump >= 4 ->
-                    emitEmoticon("😎", "Bien joué !", tier = 1, accentHex = 0xFF00F5D4)
+                    emitEmoticon("💎", "Relais Cristal !", tier = 2, accentHex = 0xFF38BDF8, motion = EmoticonMotion.BOUNCE)
+                newSanctuaries > prevSanctuaries -> {
+                    val reaction = when ((newSanctuaries + nextMoves) % 4) {
+                        0 -> Triple("👏", "Bravo ! Sanctuaire", EmoticonMotion.CLAP)
+                        1 -> Triple("🔥", "Sanctuaire illuminé !", EmoticonMotion.BOUNCE)
+                        2 -> Triple("🙌", "Superbe lumière !", EmoticonMotion.CLAP)
+                        else -> Triple("🎯", "En plein dans le mille !", EmoticonMotion.BOUNCE)
+                    }
+                    emitEmoticon(reaction.first, reaction.second, tier = 2, accentHex = 0xFFFF9F1C, motion = reaction.third)
+                }
+                powerJump >= 4 -> {
+                    val reaction = when (nextMoves % 3) {
+                        0 -> Triple("👏", "Magnifique !", EmoticonMotion.CLAP)
+                        1 -> Triple("⚡", "Éclair de génie !", EmoticonMotion.BOUNCE)
+                        else -> Triple("💪", "Puissant !", EmoticonMotion.CLAP)
+                    }
+                    emitEmoticon(reaction.first, reaction.second, tier = 1, accentHex = 0xFF00F5D4, motion = reaction.third)
+                }
                 updatedSession.remainingMoves == 1 ->
-                    emitEmoticon("😰", "Dernier coup !", tier = 4, accentHex = 0xFFFF758F)
-                powerJump >= 2 && nextMoves % 3 == 0 ->
-                    emitEmoticon("🤔", "Bien vu...", tier = 0, accentHex = 0xFFA8DADC)
+                    emitEmoticon("😱", "Dernier coup !", tier = 4, accentHex = 0xFFFF758F, motion = EmoticonMotion.WOBBLE)
+                updatedSession.remainingMoves == 2 ->
+                    emitEmoticon("😰", "Attention, 2 coups !", tier = 4, accentHex = 0xFFFF9F1C, motion = EmoticonMotion.WOBBLE)
+                powerJump >= 2 -> {
+                    val reaction = when (nextMoves % 4) {
+                        0 -> Triple("👏", "Bien joué !", EmoticonMotion.CLAP)
+                        1 -> Triple("😎", "Maîtrise !", EmoticonMotion.PULSE)
+                        2 -> Triple("🌟", "Lumineux !", EmoticonMotion.BOUNCE)
+                        else -> Triple("✨", "Joli coup !", EmoticonMotion.PULSE)
+                    }
+                    emitEmoticon(reaction.first, reaction.second, tier = 0, accentHex = 0xFF38BDF8, motion = reaction.third)
+                }
+                nextMoves % 5 == 0 ->
+                    emitEmoticon("🤔", "Réfléchissons bien...", tier = 0, accentHex = 0xFFA8DADC, motion = EmoticonMotion.WOBBLE)
             }
         }
     }
@@ -569,11 +627,25 @@ class AtelierViewModel(
         val session = _puzzleSession.value ?: return
         if (session.victorySummary != null || session.isDefeated) return
         val prev = session.undoStack.lastOrNull() ?: return
-        // Undo restores the previous tile state WITHOUT refunding movesUsed.
-        _puzzleSession.value = session.copy(
-            cells = prev,
-            undoStack = session.undoStack.dropLast(1)
-        )
+        val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
+        if (currentDash.profile.undos <= 0L) {
+            _outOfUndosPrompt.value = true
+            return
+        }
+        viewModelScope.launch {
+            dataSource.consumeUndoToken(currentDash.profile.undos)
+                .onSuccess {
+                    _puzzleSession.value = session.copy(
+                        cells = prev,
+                        movesUsed = (session.movesUsed - 1).coerceAtLeast(0),
+                        undoStack = session.undoStack.dropLast(1)
+                    )
+                    emitEmoticon("⏪", "Coup rendu !", tier = 1, accentHex = 0xFF38BDF8, motion = EmoticonMotion.PULSE)
+                }
+                .onFailure {
+                    _feedbackMessage.value = it.localizedMessage ?: "Impossible d'annuler ce coup."
+                }
+        }
     }
 
     fun useHint() {
@@ -792,9 +864,29 @@ class AtelierViewModel(
                 dataSource.grantRewardedAdBonusMoves(currentDash.profile)
                     .onSuccess {
                         _feedbackMessage.value = "+1 Jeton (+4 coups) obtenu ! Bon jeu !"
+                        emitEmoticon("💪", "+4 Coups !", tier = 2, accentHex = 0xFF00F5D4, motion = EmoticonMotion.CLAP)
                     }
                     .onFailure {
                         _feedbackMessage.value = it.localizedMessage ?: "Erreur lors de l'attribution du jeton."
+                    }
+            }
+            return
+        }
+
+        if (purpose == RewardedAdPurpose.UNDO_PACK) {
+            _outOfUndosPrompt.value = false
+            viewModelScope.launch {
+                dataSource.grantRewardedAdUndos(
+                    currentProfile = currentDash.profile,
+                    count = UserProfile.UNDOS_REWARD_PER_AD,
+                    adsWatchedDelta = 1L
+                )
+                    .onSuccess {
+                        _feedbackMessage.value = "+2 Annulations débloquées ! Bon jeu !"
+                        emitEmoticon("🙌", "+2 Annulations !", tier = 3, accentHex = 0xFF00F5D4, motion = EmoticonMotion.CLAP)
+                    }
+                    .onFailure {
+                        _feedbackMessage.value = it.localizedMessage ?: "Erreur lors de l'attribution des annulations."
                     }
             }
             return
@@ -823,8 +915,12 @@ class AtelierViewModel(
     }
 
     fun onRealRewardedAdDismissedWithoutReward(message: String) {
+        val dismissedPurpose = _rewardedAdState.value.purpose
         _rewardedAdState.value = RewardedAdState()
         _feedbackMessage.value = message
+        if (dismissedPurpose == RewardedAdPurpose.UNDO_PACK) {
+            _outOfUndosPrompt.value = true
+        }
     }
 
     fun onRealRewardedAdUnavailable(message: String, isOffline: Boolean) {

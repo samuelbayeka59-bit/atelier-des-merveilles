@@ -77,6 +77,10 @@ class AppStabilityTest {
         assertEquals(7_500L, UserProfile.PRICE_BONUS_MOVES_POINTS)
         assertEquals(500L, UserProfile.PRICE_LIFE_1_DIAMONDS)
         assertEquals(1_300L, UserProfile.PRICE_LIVES_3_DIAMONDS)
+        assertEquals(30L, UserProfile().undos)
+        assertEquals(2L, UserProfile.UNDOS_REWARD_PER_AD)
+        val fantasticTracks = com.example.audio.MusicTrackChoice.playableTracks.filter { it.isSynthesizedFantastic }
+        assertTrue("Expected at least 4 Fantastic Mode music tracks", fantasticTracks.size >= 4)
         val fr = stringsForLanguage(AppLanguage.FR)
         assertTrue(fr.shopPassNavBtn.contains("💎"))
     }

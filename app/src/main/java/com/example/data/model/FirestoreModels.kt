@@ -36,6 +36,7 @@ data class UserProfile(
     val unlimitedLivesUntilMs: Long = 0L,
     val hints: Long = 1L,
     val bonusMoves: Long = 1L,
+    val undos: Long = DEFAULT_INITIAL_UNDOS,
     val highestUnlockedLevel: Long = 1L,
     val levelsCompletedCount: Long = 0L,
     val gamesWonCount: Long = 0L,
@@ -133,6 +134,8 @@ data class UserProfile(
         const val PRICE_PASS_48H_DIAMONDS = 2_500L
         const val PRICE_HINT_DIAMONDS = 300L
         const val PRICE_BONUS_MOVES_DIAMONDS = 250L
+        const val DEFAULT_INITIAL_UNDOS = 30L
+        const val UNDOS_REWARD_PER_AD = 2L
         const val WEEKLY_STREAK_BONUS_DIAMONDS = 25L
     }
 }

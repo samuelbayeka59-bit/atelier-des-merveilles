@@ -1,6 +1,13 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +27,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Diamond
@@ -46,17 +55,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -779,6 +793,282 @@ fun OutOfBonusMovesDialog(
 }
 
 @Composable
+fun OutOfUndosDialog(
+    onWatchAd: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAtelierStrings.current
+    val audio = LocalAtelierAudio.current
+    val pulseTransition = rememberInfiniteTransition(label = "undoDialogPulse")
+    val emblemPulse by pulseTransition.animateFloat(
+        initialValue = 0.93f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(950, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "emblemPulse"
+    )
+    val haloAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "haloAlpha"
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = SapphireDeep,
+            border = BorderStroke(2.dp, GoldBright),
+            shadowElevation = 22.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 420.dp)
+                .testTag("out_of_undos_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF1D3557),
+                                SapphireDeep,
+                                Color(0xFF0A1628)
+                            )
+                        )
+                    )
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = GoldBright.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, GoldBright.copy(alpha = 0.65f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = GoldBright,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = strings.undoPackRewardBadge,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                color = GoldBright,
+                                letterSpacing = 1.sp
+                            )
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier.size(92.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(92.dp)) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF38BDF8).copy(alpha = haloAlpha * 0.55f),
+                                    GoldBright.copy(alpha = haloAlpha * 0.25f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = size.minDimension * 0.50f
+                            ),
+                            radius = size.minDimension * 0.50f,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF0F2942),
+                        border = BorderStroke(2.5.dp, GoldBright),
+                        modifier = Modifier
+                            .size(68.dp)
+                            .graphicsLayer {
+                                scaleX = emblemPulse
+                                scaleY = emblemPulse
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = null,
+                                tint = Color(0xFF38BDF8),
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = strings.outOfUndosDialogTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = strings.outOfUndosDialogMsg,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color.White.copy(alpha = 0.86f)
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // 1-Video -> +2 Undos Showcase Card
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = GoldBright.copy(alpha = 0.13f),
+                    border = BorderStroke(1.5.dp, GoldBright.copy(alpha = 0.78f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayCircle,
+                                contentDescription = null,
+                                tint = GoldBright,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = strings.undoSingleVideoLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            )
+                        }
+                        Text(
+                            text = "➜",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                color = GoldBright
+                            )
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Undo,
+                                contentDescription = null,
+                                tint = Color(0xFF00F5D4),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = strings.undoSingleRewardValue,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF00F5D4)
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = strings.undoSingleVideoHint,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF00F5D4)
+                    ),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Button(
+                    onClick = {
+                        audio?.playClick()
+                        onWatchAd()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBright,
+                        contentColor = SapphireDeep
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("watch_ad_undo_step_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PlayCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = strings.watchAdUndoBtn,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                TextButton(
+                    onClick = {
+                        audio?.playClick()
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .minimumInteractiveComponentSize()
+                        .testTag("out_of_undos_cancel_button")
+                ) {
+                    Text(
+                        text = strings.cancelBtn,
+                        color = Color.White.copy(alpha = 0.78f),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun RewardedAdLoadingOverlay(
     adState: RewardedAdState,
     onCancel: () -> Unit
@@ -790,6 +1080,7 @@ fun RewardedAdLoadingOverlay(
         RewardedAdPurpose.WHEEL_SPIN -> strings.rewardPlusWheel
         RewardedAdPurpose.HINT_TOKEN -> strings.rewardPlusHint
         RewardedAdPurpose.BONUS_MOVES_TOKEN -> strings.rewardPlusMovesToken
+        RewardedAdPurpose.UNDO_PACK -> strings.undoPackRewardBadge
         RewardedAdPurpose.EXTRA_LIFE -> strings.rewardPlusLife
     }
 

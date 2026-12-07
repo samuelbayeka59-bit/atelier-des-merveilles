@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.example.audio.LocalAtelierAudio
 import com.example.data.model.ArchitectRank
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.SapphireDeep
@@ -58,12 +60,21 @@ import com.example.ui.theme.SapphireRoyal
 import kotlin.math.cos
 import kotlin.math.sin
 
+enum class EmoticonMotion {
+    CLAP,
+    CELEBRATE,
+    BOUNCE,
+    WOBBLE,
+    PULSE
+}
+
 data class EmoticonPopupEvent(
     val id: Long,
     val emoji: String,
     val label: String,
     val tier: Int,
-    val accentHex: Long
+    val accentHex: Long,
+    val motion: EmoticonMotion = EmoticonMotion.BOUNCE
 )
 
 @Composable
@@ -71,49 +82,190 @@ fun GameplayEmoticonOverlay(
     event: EmoticonPopupEvent?,
     modifier: Modifier = Modifier
 ) {
-    val scaleBounce = remember { Animatable(0.75f) }
+    val audio = LocalAtelierAudio.current
+    val entryScale = remember { Animatable(0.55f) }
     LaunchedEffect(event?.id) {
         if (event != null) {
-            scaleBounce.snapTo(0.68f)
-            scaleBounce.animateTo(
+            audio?.playEmoticonSfx(event.tier)
+            entryScale.snapTo(0.52f)
+            entryScale.animateTo(
                 targetValue = 1.0f,
-                animationSpec = spring(dampingRatio = 0.48f, stiffness = 420f)
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = 420f)
             )
         }
     }
 
+    val motionTransition = rememberInfiniteTransition(label = "emoticonActionMotion")
+    val clapScale by motionTransition.animateFloat(
+        initialValue = 0.90f,
+        targetValue = 1.24f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(250, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "clapScale"
+    )
+    val tiltSwing by motionTransition.animateFloat(
+        initialValue = -16f,
+        targetValue = 16f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(290, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "tiltSwing"
+    )
+    val hopOffset by motionTransition.animateFloat(
+        initialValue = -11f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(320, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "hopOffset"
+    )
+    val wobbleX by motionTransition.animateFloat(
+        initialValue = -7f,
+        targetValue = 7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(180, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wobbleX"
+    )
+    val sparkAngle by motionTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sparkAngle"
+    )
+
     AnimatedVisibility(
         visible = event != null,
-        enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.72f),
-        exit = fadeOut(tween(240)) + scaleOut(targetScale = 0.85f),
+        enter = fadeIn(tween(130)) + scaleIn(initialScale = 0.65f),
+        exit = fadeOut(tween(240)) + scaleOut(targetScale = 0.82f),
         modifier = modifier
     ) {
         if (event != null) {
             val accent = Color(event.accentHex)
+            val emojiScaleX: Float
+            val emojiScaleY: Float
+            val emojiRotation: Float
+            val emojiTransX: Float
+            val emojiTransY: Float
+
+            when (event.motion) {
+                EmoticonMotion.CLAP -> {
+                    emojiScaleX = clapScale
+                    emojiScaleY = 2.08f - clapScale * 0.92f
+                    emojiRotation = tiltSwing * 0.95f
+                    emojiTransX = wobbleX * 0.45f
+                    emojiTransY = hopOffset * 0.7f
+                }
+                EmoticonMotion.CELEBRATE -> {
+                    emojiScaleX = clapScale * 1.04f
+                    emojiScaleY = clapScale * 1.04f
+                    emojiRotation = tiltSwing * 1.15f
+                    emojiTransX = 0f
+                    emojiTransY = hopOffset * 1.15f
+                }
+                EmoticonMotion.BOUNCE -> {
+                    emojiScaleX = if (hopOffset < -3f) 0.94f else 1.12f
+                    emojiScaleY = if (hopOffset < -3f) 1.14f else 0.92f
+                    emojiRotation = tiltSwing * 0.35f
+                    emojiTransX = 0f
+                    emojiTransY = hopOffset
+                }
+                EmoticonMotion.WOBBLE -> {
+                    emojiScaleX = 1.05f
+                    emojiScaleY = 1.05f
+                    emojiRotation = tiltSwing * 0.85f
+                    emojiTransX = wobbleX
+                    emojiTransY = 0f
+                }
+                EmoticonMotion.PULSE -> {
+                    emojiScaleX = 0.96f + (clapScale - 0.90f) * 0.65f
+                    emojiScaleY = 0.96f + (clapScale - 0.90f) * 0.65f
+                    emojiRotation = tiltSwing * 0.25f
+                    emojiTransX = 0f
+                    emojiTransY = hopOffset * 0.35f
+                }
+            }
+
             Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = SapphireDeep.copy(alpha = 0.90f),
-                border = BorderStroke(1.5.dp, accent.copy(alpha = 0.85f)),
-                shadowElevation = 8.dp,
+                shape = RoundedCornerShape(28.dp),
+                color = SapphireDeep.copy(alpha = 0.94f),
+                border = BorderStroke(2.dp, accent.copy(alpha = 0.92f)),
+                shadowElevation = 14.dp,
                 modifier = Modifier
                     .graphicsLayer {
-                        scaleX = scaleBounce.value
-                        scaleY = scaleBounce.value
+                        scaleX = entryScale.value
+                        scaleY = entryScale.value
                     }
                     .testTag("gameplay_emoticon_popup")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.20f),
+                                    SapphireRoyal.copy(alpha = 0.92f),
+                                    SapphireDeep.copy(alpha = 0.96f)
+                                )
+                            )
+                        )
+                        .padding(horizontal = 18.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = event.emoji,
-                        fontSize = 26.sp
-                    )
+                    Box(
+                        modifier = Modifier.size(60.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.size(60.dp)) {
+                            val cx = size.width / 2f
+                            val cy = size.height / 2f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(accent.copy(alpha = 0.42f), Color.Transparent),
+                                    center = Offset(cx, cy),
+                                    radius = size.minDimension * 0.50f
+                                ),
+                                radius = size.minDimension * 0.50f,
+                                center = Offset(cx, cy)
+                            )
+                            val sparkCount = if (event.motion == EmoticonMotion.CELEBRATE || event.motion == EmoticonMotion.CLAP) 6 else 4
+                            for (i in 0 until sparkCount) {
+                                val rad = ((sparkAngle + i * (360f / sparkCount)) * Math.PI / 180.0)
+                                val dist = size.minDimension * 0.41f
+                                val sx = cx + (cos(rad) * dist).toFloat()
+                                val sy = cy + (sin(rad) * dist).toFloat()
+                                drawCircle(
+                                    color = if (i % 2 == 0) GoldBright else accent,
+                                    radius = if (i % 2 == 0) 2.8.dp.toPx() else 2.dp.toPx(),
+                                    center = Offset(sx, sy)
+                                )
+                            }
+                        }
+                        Text(
+                            text = event.emoji,
+                            fontSize = 42.sp,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = emojiScaleX
+                                scaleY = emojiScaleY
+                                rotationZ = emojiRotation
+                                translationX = emojiTransX * density
+                                translationY = emojiTransY * density
+                            }
+                        )
+                    }
                     Text(
                         text = event.label,
-                        style = MaterialTheme.typography.titleSmall.copy(
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = accent
                         )

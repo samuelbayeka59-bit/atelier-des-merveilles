@@ -44,6 +44,7 @@ service cloud.firestore {
              data.unlimitedLivesUntilMs is int && data.unlimitedLivesUntilMs >= 0 && data.unlimitedLivesUntilMs <= 9999999999999 &&
              data.hints is int && data.hints >= 0 && data.hints <= 99999 &&
              data.bonusMoves is int && data.bonusMoves >= 0 && data.bonusMoves <= 99999 &&
+             (!('undos' in data) || (data.undos is int && data.undos >= 0 && data.undos <= 99999)) &&
              data.highestUnlockedLevel is int && data.highestUnlockedLevel >= 1 && data.highestUnlockedLevel <= 50000 &&
              data.levelsCompletedCount is int && data.levelsCompletedCount >= 0 && data.levelsCompletedCount <= 50000 &&
              (!('gamesWonCount' in data) || (data.gamesWonCount is int && data.gamesWonCount >= 0 && data.gamesWonCount <= 100000000)) &&
@@ -154,7 +155,7 @@ service cloud.firestore {
                          'userId', 'email', 'displayName', 'hasRegisteredPseudo',
                          'currentGameId', 'currentGameName', 'linkedGames',
                          'points', 'totalPointsEarned',
-                         'lives', 'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
+                         'lives', 'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves', 'undos',
                          'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
                          'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',
@@ -175,7 +176,7 @@ service cloud.firestore {
                          'email', 'displayName', 'hasRegisteredPseudo',
                          'currentGameId', 'currentGameName', 'linkedGames',
                          'points', 'totalPointsEarned', 'lives',
-                         'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves',
+                         'lastLifeUpdateMs', 'unlimitedLivesUntilMs', 'hints', 'bonusMoves', 'undos',
                          'highestUnlockedLevel', 'levelsCompletedCount', 'gamesWonCount', 'gamesLostCount',
                          'totalStars', 'monumentsBuiltCount',
                          'adsWatchedCount', 'dailyBonusCount', 'lastDailyClaimDay', 'wheelLastDay',

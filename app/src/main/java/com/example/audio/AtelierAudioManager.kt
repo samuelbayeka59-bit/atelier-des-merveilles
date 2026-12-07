@@ -34,7 +34,10 @@ enum class MusicTrackChoice(
     BABYLONE_GARDENS("BABYLONE_GARDENS", "Jardins de Babylone", "Mélodie exotique suspendue (Mondes 201-400)", R.raw.music_babylone_gardens),
     CITES_DOR("CITES_DOR", "Cités d'Or", "Célesta lumineux & rythme enjoué (Mondes 401-600)", R.raw.music_cites_dor),
     SOMMETS_CELESTES("SOMMETS_CELESTES", "Sommets Célestes", "Cloches cristallines & hauteurs (Mondes 601-800)", R.raw.music_sommets_celestes),
-    FANTASTIC_ABYSS("FANTASTIC_ABYSS", "Abysses Fantastiques", "Synthé cosmique exclusif (Mondes 801-1000)", null, isSynthesizedFantastic = true),
+    FANTASTIC_ABYSS("FANTASTIC_ABYSS", "Abysses Fantastiques", "Synthé cosmique arcane (Mondes 801-850)", null, isSynthesizedFantastic = true),
+    FANTASTIC_NEBULA("FANTASTIC_NEBULA", "Nébuleuse Astrale", "Harpe stellaire & ondes célestes (Mondes 851-900)", null, isSynthesizedFantastic = true),
+    FANTASTIC_SOLARIS("FANTASTIC_SOLARIS", "Sanctuaire Solaire", "Chœur mystique & pulsations dorées (Mondes 901-950)", null, isSynthesizedFantastic = true),
+    FANTASTIC_APOTHEOSE("FANTASTIC_APOTHEOSE", "Apothéose des Étoiles", "Finale héroïque des mondes Fantastiques (951-1000)", null, isSynthesizedFantastic = true),
     BOSS_CITADELLE("BOSS_CITADELLE", "Citadelle du Boss", "Thème héroïque et intense", R.raw.music_boss_citadelle);
 
     companion object {
@@ -195,7 +198,16 @@ class AtelierAudioManager(context: Context) {
 
     private fun resolveAutoTrack(activeLevel: Int?, isBossLevel: Boolean, activeTabRoute: String?): MusicTrackChoice {
         if (activeLevel != null) {
-            if (activeLevel >= 40_001) return MusicTrackChoice.FANTASTIC_ABYSS
+            if (activeLevel >= 40_001) {
+                if (isBossLevel) return MusicTrackChoice.FANTASTIC_APOTHEOSE
+                val world = ((activeLevel - 1) / 50) + 1
+                return when {
+                    world <= 850 -> MusicTrackChoice.FANTASTIC_ABYSS
+                    world <= 900 -> MusicTrackChoice.FANTASTIC_NEBULA
+                    world <= 950 -> MusicTrackChoice.FANTASTIC_SOLARIS
+                    else -> MusicTrackChoice.FANTASTIC_APOTHEOSE
+                }
+            }
             if (isBossLevel) return MusicTrackChoice.BOSS_CITADELLE
             val world = ((activeLevel - 1) / 50) + 1
             return when {
@@ -302,36 +314,74 @@ class AtelierAudioManager(context: Context) {
         }
     }
 
-    private fun ensureFantasticLoopFile(): File {
-        val file = File(appContext.cacheDir, "music_fantastic_abyss_v1.wav")
+    private fun ensureFantasticLoopFile(track: MusicTrackChoice): File {
+        val file = File(appContext.cacheDir, "music_${track.id.lowercase()}_v1.wav")
         if (file.exists() && file.length() > 10_000L) return file
 
         val sampleRate = 22050
         val durationSec = 16
         val totalSamples = sampleRate * durationSec
         val pcmBytes = ByteArray(totalSamples * 2)
-        // Lush arcane synth arpeggio in D Dorian / Phrygian cosmic shimmer
-        val chordRoots = doubleArrayOf(146.83, 174.61, 130.81, 164.81) // D3, F3, C3, E3
-        val arpMultipliers = doubleArrayOf(1.0, 1.5, 2.0, 2.25, 3.0, 2.25, 2.0, 1.5)
         val buffer = ByteBuffer.wrap(pcmBytes).order(ByteOrder.LITTLE_ENDIAN)
+
+        val chordRoots: DoubleArray
+        val arpMultipliers: DoubleArray
+        val stepDurationSec: Double
+        val decayRate: Double
+        val harmonicWeight: Double
+
+        when (track) {
+            MusicTrackChoice.FANTASTIC_NEBULA -> {
+                // Lydian celestial harp: F3, G3, E3, A3
+                chordRoots = doubleArrayOf(174.61, 196.00, 164.81, 220.00)
+                arpMultipliers = doubleArrayOf(1.0, 1.25, 1.5, 1.875, 2.0, 2.5, 2.0, 1.5)
+                stepDurationSec = 0.4
+                decayRate = 3.6
+                harmonicWeight = 0.42
+            }
+            MusicTrackChoice.FANTASTIC_SOLARIS -> {
+                // Mystical Hijaz / golden sanctuary pulse: A2, Bb2, G2, E2
+                chordRoots = doubleArrayOf(110.00, 116.54, 98.00, 82.41)
+                arpMultipliers = doubleArrayOf(2.0, 2.119, 2.667, 3.0, 4.0, 3.0, 2.667, 2.119)
+                stepDurationSec = 0.3333
+                decayRate = 5.5
+                harmonicWeight = 0.50
+            }
+            MusicTrackChoice.FANTASTIC_APOTHEOSE -> {
+                // Heroic cosmic finale: C3, Ab2, Bb2, G2
+                chordRoots = doubleArrayOf(130.81, 103.83, 116.54, 98.00)
+                arpMultipliers = doubleArrayOf(1.0, 1.5, 2.0, 2.4, 3.0, 4.0, 3.0, 2.0)
+                stepDurationSec = 0.25
+                decayRate = 5.2
+                harmonicWeight = 0.45
+            }
+            else -> {
+                // FANTASTIC_ABYSS: Lush arcane D Dorian cosmic shimmer
+                chordRoots = doubleArrayOf(146.83, 174.61, 130.81, 164.81)
+                arpMultipliers = doubleArrayOf(1.0, 1.5, 2.0, 2.25, 3.0, 2.25, 2.0, 1.5)
+                stepDurationSec = 0.5
+                decayRate = 4.8
+                harmonicWeight = 0.35
+            }
+        }
 
         for (i in 0 until totalSamples) {
             val t = i.toDouble() / sampleRate
             val barIdx = ((t / 4.0).toInt()) % chordRoots.size
             val root = chordRoots[barIdx]
-            val stepT = t % 0.5
-            val stepIdx = ((t / 0.5).toInt()) % arpMultipliers.size
+            val stepT = t % stepDurationSec
+            val stepIdx = ((t / stepDurationSec).toInt()) % arpMultipliers.size
             val arpFreq = root * arpMultipliers[stepIdx]
 
-            val pad = 0.24 * sin(2.0 * PI * (root * 0.5) * t) +
+            val shimmer = 0.85 + 0.15 * sin(2.0 * PI * 1.5 * t)
+            val pad = (0.24 * sin(2.0 * PI * (root * 0.5) * t) +
                 0.18 * sin(2.0 * PI * (root * 1.498) * t) +
-                0.12 * sin(2.0 * PI * (root * 2.0) * t)
-            val env = exp(-4.8 * stepT) * (1.0 - exp(-90.0 * stepT))
+                0.12 * sin(2.0 * PI * (root * 2.0) * t)) * shimmer
+            val env = exp(-decayRate * stepT) * (1.0 - exp(-90.0 * stepT))
             val arp = 0.28 * env * (
                 sin(2.0 * PI * arpFreq * t) +
-                    0.35 * sin(2.0 * PI * arpFreq * 2.0 * t)
+                    harmonicWeight * sin(2.0 * PI * arpFreq * 2.0 * t)
                 )
-            // Smooth crossfade on loop boundaries (0.3s fade in/out)
             val fade = when {
                 t < 0.3 -> t / 0.3
                 t > durationSec - 0.3 -> (durationSec - t) / 0.3
@@ -386,7 +436,7 @@ class AtelierAudioManager(context: Context) {
         if (track.isSynthesizedFantastic) {
             activeTrackId = targetTrackId
             sfxExecutor.execute {
-                val wavFile = runCatching { ensureFantasticLoopFile() }.getOrNull() ?: return@execute
+                val wavFile = runCatching { ensureFantasticLoopFile(track) }.getOrNull() ?: return@execute
                 startMediaPlayerFromSource(targetTrackId) { mp ->
                     mp.setDataSource(wavFile.absolutePath)
                 }

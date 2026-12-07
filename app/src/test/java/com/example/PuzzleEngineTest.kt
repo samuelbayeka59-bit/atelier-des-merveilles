@@ -207,26 +207,26 @@ class PuzzleEngineTest {
         val lvl1 = PuzzleEngine.generateLevel(1)
         assertEquals(5, lvl1.gridSize)
         assertEquals(2, lvl1.sanctuaryCount)
-        assertEquals(lvl1.parMoves + 4, lvl1.maxMoves)
+        assertEquals(lvl1.parMoves + 5, lvl1.maxMoves)
 
         val lvl3 = PuzzleEngine.generateLevel(3)
         assertEquals(5, lvl3.gridSize)
-        assertEquals(lvl3.parMoves + 2, lvl3.maxMoves)
+        assertEquals(lvl3.parMoves + 4, lvl3.maxMoves)
 
         val lvl6 = PuzzleEngine.generateLevel(6)
         assertEquals(6, lvl6.gridSize)
-        assertEquals(lvl6.parMoves + 2, lvl6.maxMoves)
+        assertEquals(lvl6.parMoves + 4, lvl6.maxMoves)
 
         val lvl10 = PuzzleEngine.generateLevel(10)
         assertEquals(1, lvl10.worldNumber)
         assertEquals(7, lvl10.gridSize)
-        assertEquals(lvl10.parMoves + 1, lvl10.maxMoves)
+        assertEquals(lvl10.parMoves + 3, lvl10.maxMoves)
         assertEquals(0, lvl10.crystalCount)
 
         val w2 = PuzzleEngine.generateLevel(55)
         assertEquals(2, w2.worldNumber)
         assertEquals(8, w2.gridSize)
-        assertEquals(w2.parMoves, w2.maxMoves)
+        assertEquals(w2.parMoves + 3, w2.maxMoves)
 
         // Boss 50 prepares for World 2: +1 spare move margin and smaller minMoves than World 2 normal levels
         val boss50 = PuzzleEngine.generateLevel(50)
@@ -268,10 +268,11 @@ class PuzzleEngineTest {
             val level = PuzzleEngine.generateLevel(levelNum)
             val expectedMargin = when {
                 level.isBossLevel -> 1
-                levelNum == 1 -> 4
-                levelNum <= 9 -> 2
-                levelNum < 50 -> 1
-                else -> 0
+                level.isFantasticLevel -> 0
+                levelNum == 1 -> 5
+                levelNum <= 9 -> 4
+                level.worldNumber <= 5 -> 3
+                else -> 2
             }
             assertEquals(level.parMoves + expectedMargin, level.maxMoves)
             assertEquals(
@@ -360,7 +361,7 @@ class PuzzleEngineTest {
     fun `level 1 interactive finger guide solves level 1 step by step in exact parMoves`() {
         val level1 = PuzzleEngine.generateLevel(1)
         assertEquals(5, level1.gridSize)
-        assertEquals(level1.parMoves + 4, level1.maxMoves)
+        assertEquals(level1.parMoves + 5, level1.maxMoves)
 
         var cells = level1.initialCells
         var taps = 0

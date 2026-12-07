@@ -336,6 +336,7 @@ class GameRepository(
                     lives = UserProfile.MAX_LIVES,
                     hints = 3L,
                     bonusMoves = 2L,
+                    undos = UserProfile.DEFAULT_INITIAL_UNDOS,
                     highestUnlockedLevel = 1L
                 )
                 mirror?.mirrorCloudProfile(initialProfile)
@@ -355,6 +356,7 @@ class GameRepository(
                     "unlimitedLivesUntilMs" to 0L,
                     "hints" to 3L,
                     "bonusMoves" to 2L,
+                    "undos" to UserProfile.DEFAULT_INITIAL_UNDOS,
                     "highestUnlockedLevel" to 1L,
                     "levelsCompletedCount" to 0L,
                     "gamesWonCount" to 0L,
@@ -809,6 +811,34 @@ class GameRepository(
         }
     }
 
+    override suspend fun grantRewardedAdUndos(
+        currentProfile: UserProfile,
+        count: Long,
+        adsWatchedDelta: Long
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.grantRewardedAdUndos(currentProfile, count, adsWatchedDelta)
+        val userRef = db.collection("users").document(uid)
+        return try {
+            val nextUndos = (currentProfile.undos + count.coerceAtLeast(1L)).coerceAtMost(99999L)
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "undos" to nextUndos,
+                        "adsWatchedCount" to (currentProfile.adsWatchedCount + adsWatchedDelta.coerceAtLeast(1L)).coerceAtMost(10_000_000L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
+        }
+    }
+
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
@@ -867,6 +897,29 @@ class GameRepository(
                 userRef.update(
                     mapOf(
                         "bonusMoves" to nextMoves,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
+        }
+    }
+
+    override suspend fun consumeUndoToken(currentUndos: Long): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.consumeUndoToken(currentUndos)
+        val userRef = db.collection("users").document(uid)
+        return try {
+            val nextUndos = (currentUndos - 1L).coerceAtLeast(0L)
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "undos" to nextUndos,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )

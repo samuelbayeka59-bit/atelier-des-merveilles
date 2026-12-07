@@ -76,6 +76,7 @@ class LocalGameRepository(
                 unlimitedLivesUntilMs = 0L,
                 hints = 3L,
                 bonusMoves = 2L,
+                undos = UserProfile.DEFAULT_INITIAL_UNDOS,
                 highestUnlockedLevel = 1L
             )
             saveProfile(initial)
@@ -281,6 +282,21 @@ class LocalGameRepository(
         Result.success(Unit)
     }
 
+    override suspend fun grantRewardedAdUndos(
+        currentProfile: UserProfile,
+        count: Long,
+        adsWatchedDelta: Long
+    ): Result<Unit> = mutex.withLock {
+        val base = _profile.value ?: currentProfile
+        val updated = base.copy(
+            undos = (base.undos + count.coerceAtLeast(1L)).coerceAtMost(99999L),
+            adsWatchedCount = (base.adsWatchedCount + adsWatchedDelta.coerceAtLeast(1L)).coerceAtMost(10_000_000L)
+        )
+        saveProfile(updated)
+        _profile.value = updated
+        Result.success(Unit)
+    }
+
     override suspend fun activateUnlimitedLivesPass(expiresAtMs: Long): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: UserProfile(id = accountId, userId = accountId)
         val updated = base.copy(
@@ -304,6 +320,14 @@ class LocalGameRepository(
     override suspend fun consumeBonusMoveToken(currentMoves: Long): Result<Unit> = mutex.withLock {
         val base = _profile.value ?: return@withLock Result.success(Unit)
         val updated = base.copy(bonusMoves = (currentMoves - 1L).coerceAtLeast(0L))
+        saveProfile(updated)
+        _profile.value = updated
+        Result.success(Unit)
+    }
+
+    override suspend fun consumeUndoToken(currentUndos: Long): Result<Unit> = mutex.withLock {
+        val base = _profile.value ?: return@withLock Result.success(Unit)
+        val updated = base.copy(undos = (currentUndos - 1L).coerceAtLeast(0L))
         saveProfile(updated)
         _profile.value = updated
         Result.success(Unit)
@@ -549,6 +573,7 @@ class LocalGameRepository(
             put("unlimitedLivesUntilMs", profile.unlimitedLivesUntilMs)
             put("hints", profile.hints)
             put("bonusMoves", profile.bonusMoves)
+            put("undos", profile.undos)
             put("highestUnlockedLevel", profile.highestUnlockedLevel)
             put("levelsCompletedCount", profile.levelsCompletedCount)
             put("gamesWonCount", profile.gamesWonCount)
@@ -615,6 +640,7 @@ class LocalGameRepository(
                 unlimitedLivesUntilMs = obj.optLong("unlimitedLivesUntilMs", 0L),
                 hints = obj.optLong("hints", 3L),
                 bonusMoves = obj.optLong("bonusMoves", 2L),
+                undos = obj.optLong("undos", UserProfile.DEFAULT_INITIAL_UNDOS),
                 highestUnlockedLevel = obj.optLong("highestUnlockedLevel", 1L),
                 levelsCompletedCount = completedCount,
                 gamesWonCount = storedWins,

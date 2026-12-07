@@ -118,6 +118,7 @@ import com.example.ui.components.OfficialStoreRequiredScreen
 import com.example.ui.components.OutOfBonusMovesDialog
 import com.example.ui.components.OutOfHintsDialog
 import com.example.ui.components.OutOfLivesDialog
+import com.example.ui.components.OutOfUndosDialog
 import com.example.ui.components.PseudoRegistrationDialog
 import com.example.ui.components.RankUpCrownDialog
 import com.example.ui.components.RewardedAdLoadingOverlay
@@ -416,6 +417,7 @@ private fun AtelierAppSession(
     val outOfLivesLevel by viewModel.outOfLivesPromptLevel.collectAsStateWithLifecycle()
     val showOutOfHintsPrompt by viewModel.outOfHintsPrompt.collectAsStateWithLifecycle()
     val showOutOfBonusMovesPrompt by viewModel.outOfBonusMovesPrompt.collectAsStateWithLifecycle()
+    val showOutOfUndosPrompt by viewModel.outOfUndosPrompt.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
 
     val currentDash = (dashboardUiState as? UiState.Success)?.data
@@ -966,6 +968,13 @@ private fun AtelierAppSession(
                 OutOfBonusMovesDialog(
                     onWatchAd = { viewModel.startRewardedAdForBonusMoves() },
                     onDismiss = { viewModel.dismissOutOfBonusMovesPrompt() }
+                )
+            }
+
+            if (showOutOfUndosPrompt) {
+                OutOfUndosDialog(
+                    onWatchAd = { viewModel.startRewardedAdForUndos() },
+                    onDismiss = { viewModel.dismissOutOfUndosPrompt() }
                 )
             }
 

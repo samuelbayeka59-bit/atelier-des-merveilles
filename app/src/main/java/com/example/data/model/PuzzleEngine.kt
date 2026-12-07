@@ -113,7 +113,7 @@ object PuzzleEngine {
         val isBoss = WorldCatalog.isBossLevel(clampedLevel)
         val isFantastic = WorldCatalog.isFantasticLevel(clampedLevel)
 
-        // Level 1: interactive finger-guided onboarding (5x5, approachable start, +4 moves margin)
+        // Level 1: interactive finger-guided onboarding (5x5, approachable start, +5 moves margin)
         if (clampedLevel == 1) {
             return generateOnboardingLevel(clampedLevel, worldNumber)
         }
@@ -208,7 +208,7 @@ object PuzzleEngine {
         }
 
         // Progressive campaign difficulty (Worlds 1..800):
-        // Gentle intro in levels 2..9, then true thinking puzzles (zero spare move margin from World 2+)
+        // Normal levels keep a fair move margin (2 to 5 extra moves) so deceptive Sanctuary routes create strategic traps without instant deadlock.
         val gridSize: Int
         val targetSanctuaries: Int
         val minTreeNodes: Int
@@ -221,63 +221,63 @@ object PuzzleEngine {
                 targetSanctuaries = 2
                 minTreeNodes = 9
                 minMoves = 8
-                moveMargin = 2
+                moveMargin = 4
             }
             clampedLevel <= 9 -> {
                 gridSize = 6
                 targetSanctuaries = 3
                 minTreeNodes = 12
                 minMoves = 14
-                moveMargin = 2
+                moveMargin = 4
             }
             clampedLevel <= 24 -> {
                 gridSize = 7
                 targetSanctuaries = 4
                 minTreeNodes = 15
                 minMoves = 20
-                moveMargin = 1
+                moveMargin = 3
             }
             clampedLevel < 50 -> {
                 gridSize = 8
                 targetSanctuaries = 4
                 minTreeNodes = 17
                 minMoves = 24
-                moveMargin = 1
+                moveMargin = 3
             }
             worldNumber == 2 -> {
                 gridSize = 8
                 targetSanctuaries = 4
                 minTreeNodes = 19
                 minMoves = 28
-                moveMargin = 0
+                moveMargin = 3
             }
             worldNumber <= 5 -> {
                 gridSize = 9
                 targetSanctuaries = 5
                 minTreeNodes = 23
                 minMoves = 34
-                moveMargin = 0
+                moveMargin = 3
             }
             worldNumber <= 25 -> {
                 gridSize = 10
                 targetSanctuaries = 5
                 minTreeNodes = 26
                 minMoves = 40
-                moveMargin = 0
+                moveMargin = 2
             }
             worldNumber <= 120 -> {
                 gridSize = 11
                 targetSanctuaries = 6
                 minTreeNodes = 30
                 minMoves = 46
-                moveMargin = 0
+                moveMargin = 2
             }
             else -> {
                 gridSize = 12
                 targetSanctuaries = 6
                 minTreeNodes = 34
                 minMoves = 52
-                moveMargin = 0
+                moveMargin = 2
             }
         }
 
@@ -317,7 +317,7 @@ object PuzzleEngine {
             gridSize = gridSize,
             bp = bp,
             minMoves = 7,
-            moveMargin = 4,
+            moveMargin = 5,
             isGuidedLevel1 = true,
             mandatoryCrystalTarget = 0,
             fixedAnchorTarget = 0
