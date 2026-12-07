@@ -33,20 +33,22 @@ class ConnectivityObserver(context: Context) {
         refreshRequests.tryEmit(Unit)
     }
 
-    fun isLastConfirmedOnline(): Boolean = isCurrentlyOnline() && lastConfirmedRealInternet
+    fun hasUsableTransport(): Boolean = ExternalLinkOpener.hasActiveTransport(appContext)
+
+    fun isLastConfirmedOnline(): Boolean = hasUsableTransport() && lastConfirmedRealInternet
 
     suspend fun verifyCurrentlyOnline(forceRefresh: Boolean = true): Boolean {
-        if (!isCurrentlyOnline()) {
+        if (!hasUsableTransport()) {
             lastConfirmedRealInternet = false
             lastVerifiedAtMs = System.currentTimeMillis()
             refreshRequests.tryEmit(Unit)
             return false
         }
         val ageMs = System.currentTimeMillis() - lastVerifiedAtMs
-        if (!forceRefresh && ageMs in 0L..1499L) {
-            return lastConfirmedRealInternet && isCurrentlyOnline()
+        if (!forceRefresh && ageMs in 0L..4000L && lastConfirmedRealInternet) {
+            return true
         }
-        val verified = ExternalLinkOpener.verifyRealInternetAccess(appContext) && isCurrentlyOnline()
+        val verified = ExternalLinkOpener.verifyRealInternetAccess(appContext) && hasUsableTransport()
         lastConfirmedRealInternet = verified
         lastVerifiedAtMs = System.currentTimeMillis()
         refreshRequests.tryEmit(Unit)
@@ -62,7 +64,9 @@ class ConnectivityObserver(context: Context) {
             return@callbackFlow
         }
 
-        trySend(false)
+        val initialOsValidated = isCurrentlyOnline()
+        lastConfirmedRealInternet = initialOsValidated
+        trySend(initialOsValidated)
 
         val recheckChannel = Channel<Unit>(Channel.CONFLATED)
         recheckChannel.trySend(Unit)
@@ -74,19 +78,19 @@ class ConnectivityObserver(context: Context) {
         }
 
         val probeJob = launch {
-            recheckChannel.receiveAsFlow().collectLatest {
-                if (!isCurrentlyOnline()) {
+            recheckChannel.receiveAsFlow().collect {
+                if (!hasUsableTransport()) {
                     lastConfirmedRealInternet = false
                     lastVerifiedAtMs = System.currentTimeMillis()
                     trySend(false)
-                    return@collectLatest
+                    return@collect
                 }
                 val ageMs = System.currentTimeMillis() - lastVerifiedAtMs
-                val result = if (ageMs in 0L..1200L) {
-                    lastConfirmedRealInternet && isCurrentlyOnline()
+                val result = if (ageMs in 0L..2500L && lastVerifiedAtMs > 0L) {
+                    lastConfirmedRealInternet && hasUsableTransport()
                 } else {
                     val reachable = ExternalLinkOpener.verifyRealInternetAccess(appContext)
-                    val verified = reachable && isCurrentlyOnline()
+                    val verified = reachable && hasUsableTransport()
                     lastConfirmedRealInternet = verified
                     lastVerifiedAtMs = System.currentTimeMillis()
                     verified
@@ -103,7 +107,7 @@ class ConnectivityObserver(context: Context) {
 
             override fun onLost(network: Network) {
                 lastVerifiedAtMs = 0L
-                if (!isCurrentlyOnline()) {
+                if (!hasUsableTransport()) {
                     lastConfirmedRealInternet = false
                     trySend(false)
                 }
@@ -111,18 +115,26 @@ class ConnectivityObserver(context: Context) {
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
-                lastVerifiedAtMs = 0L
-                if (!ExternalLinkOpener.isUsableInternetCapabilities(networkCapabilities) && !isCurrentlyOnline()) {
+                val transportOk = ExternalLinkOpener.hasUsableTransportCapabilities(networkCapabilities)
+                if (!transportOk && !hasUsableTransport()) {
                     lastConfirmedRealInternet = false
+                    lastVerifiedAtMs = 0L
                     trySend(false)
+                    recheckChannel.trySend(Unit)
+                    return
                 }
-                recheckChannel.trySend(Unit)
+                val ageMs = System.currentTimeMillis() - lastVerifiedAtMs
+                // Avoid spamming HTTPS probes on routine LTE RSSI/bandwidth updates if recently confirmed online
+                if (transportOk && (!lastConfirmedRealInternet || ageMs > 12_000L)) {
+                    lastVerifiedAtMs = 0L
+                    recheckChannel.trySend(Unit)
+                }
             }
 
             override fun onBlockedStatusChanged(network: Network, blocked: Boolean) {
-                lastVerifiedAtMs = 0L
-                if (blocked && !isCurrentlyOnline()) {
+                if (blocked && !hasUsableTransport()) {
                     lastConfirmedRealInternet = false
+                    lastVerifiedAtMs = 0L
                     trySend(false)
                 }
                 recheckChannel.trySend(Unit)
@@ -134,28 +146,34 @@ class ConnectivityObserver(context: Context) {
             true
         }.getOrDefault(false)
 
-        val requestCallback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                lastVerifiedAtMs = 0L
-                recheckChannel.trySend(Unit)
-            }
-
-            override fun onLost(network: Network) {
-                lastVerifiedAtMs = 0L
-                if (!isCurrentlyOnline()) {
-                    lastConfirmedRealInternet = false
-                    trySend(false)
+        var fallbackCallback: ConnectivityManager.NetworkCallback? = null
+        val requestRegistered = if (!defaultRegistered) {
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    lastVerifiedAtMs = 0L
+                    recheckChannel.trySend(Unit)
                 }
-                recheckChannel.trySend(Unit)
+
+                override fun onLost(network: Network) {
+                    lastVerifiedAtMs = 0L
+                    if (!hasUsableTransport()) {
+                        lastConfirmedRealInternet = false
+                        trySend(false)
+                    }
+                    recheckChannel.trySend(Unit)
+                }
             }
+            fallbackCallback = cb
+            runCatching {
+                val req = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build()
+                cm.registerNetworkCallback(req, cb)
+                true
+            }.getOrDefault(false)
+        } else {
+            false
         }
-        val requestRegistered = runCatching {
-            val req = NetworkRequest.Builder()
-                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                .build()
-            cm.registerNetworkCallback(req, requestCallback)
-            true
-        }.getOrDefault(false)
 
         awaitClose {
             refreshJob.cancel()
@@ -164,8 +182,8 @@ class ConnectivityObserver(context: Context) {
             if (defaultRegistered) {
                 runCatching { cm.unregisterNetworkCallback(callback) }
             }
-            if (requestRegistered) {
-                runCatching { cm.unregisterNetworkCallback(requestCallback) }
+            if (requestRegistered && fallbackCallback != null) {
+                runCatching { cm.unregisterNetworkCallback(fallbackCallback) }
             }
         }
     }

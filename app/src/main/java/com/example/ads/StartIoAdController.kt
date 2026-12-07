@@ -78,7 +78,12 @@ object StartIoAdController {
     private var loadedAdMode: StartAppAd.AdMode? = null
     private var isRewardedReady = false
     private var isLoadingRewarded = false
+    private var loadingStartedAtMs: Long = 0L
+    private val pendingLoadedCallbacks = mutableListOf<() -> Unit>()
+    private val pendingFailedCallbacks = mutableListOf<() -> Unit>()
     private var pendingWaitJob: Job? = null
+
+    fun hasReadyRewardedAd(): Boolean = rewardedAd != null && isRewardedReady
 
     internal fun updateBannerStatus(status: String) {
         _bannerStatus.value = status
@@ -135,6 +140,20 @@ object StartIoAdController {
         }
     }
 
+    private fun dispatchPreloadSuccess() {
+        val callbacks = pendingLoadedCallbacks.toList()
+        pendingLoadedCallbacks.clear()
+        pendingFailedCallbacks.clear()
+        callbacks.forEach { runCatching { it() } }
+    }
+
+    private fun dispatchPreloadFailure() {
+        val callbacks = pendingFailedCallbacks.toList()
+        pendingLoadedCallbacks.clear()
+        pendingFailedCallbacks.clear()
+        callbacks.forEach { runCatching { it() } }
+    }
+
     fun preloadRewardedAd(
         context: Context,
         onLoaded: (() -> Unit)? = null,
@@ -144,13 +163,20 @@ object StartIoAdController {
             onLoaded?.invoke()
             return
         }
-        if (isLoadingRewarded) return
+        onLoaded?.let { pendingLoadedCallbacks.add(it) }
+        onFailed?.let { pendingFailedCallbacks.add(it) }
+
+        val elapsedSinceStart = System.currentTimeMillis() - loadingStartedAtMs
+        if (isLoadingRewarded && elapsedSinceStart in 0L..18_000L) {
+            return
+        }
 
         val appCtx = context.applicationContext
         if (!isInitialized) {
             initialize(appCtx)
         }
 
+        loadingStartedAtMs = System.currentTimeMillis()
         val modes = listOf(
             StartAppAd.AdMode.REWARDED_VIDEO,
             StartAppAd.AdMode.VIDEO,
@@ -159,25 +185,21 @@ object StartIoAdController {
         loadWithModeFallback(
             appCtx = appCtx,
             modes = modes,
-            modeIndex = 0,
-            onLoaded = onLoaded,
-            onFailed = onFailed
+            modeIndex = 0
         )
     }
 
     private fun loadWithModeFallback(
         appCtx: Context,
         modes: List<StartAppAd.AdMode>,
-        modeIndex: Int,
-        onLoaded: (() -> Unit)?,
-        onFailed: (() -> Unit)?
+        modeIndex: Int
     ) {
         if (modeIndex >= modes.size) {
             isLoadingRewarded = false
             isRewardedReady = false
             rewardedAd = null
             loadedAdMode = null
-            onFailed?.invoke()
+            dispatchPreloadFailure()
             return
         }
 
@@ -195,7 +217,7 @@ object StartIoAdController {
                         isLoadingRewarded = false
                         isRewardedReady = true
                         loadedAdMode = targetMode
-                        onLoaded?.invoke()
+                        dispatchPreloadSuccess()
                     }
 
                     override fun onFailedToReceiveAd(ad: Ad?) {
@@ -208,14 +230,12 @@ object StartIoAdController {
                             loadWithModeFallback(
                                 appCtx = appCtx,
                                 modes = modes,
-                                modeIndex = modeIndex + 1,
-                                onLoaded = onLoaded,
-                                onFailed = onFailed
+                                modeIndex = modeIndex + 1
                             )
                         } else {
                             isLoadingRewarded = false
                             isRewardedReady = false
-                            onFailed?.invoke()
+                            dispatchPreloadFailure()
                         }
                     }
                 }
@@ -226,16 +246,14 @@ object StartIoAdController {
                 loadWithModeFallback(
                     appCtx = appCtx,
                     modes = modes,
-                    modeIndex = modeIndex + 1,
-                    onLoaded = onLoaded,
-                    onFailed = onFailed
+                    modeIndex = modeIndex + 1
                 )
             } else {
                 isLoadingRewarded = false
                 isRewardedReady = false
                 rewardedAd = null
                 loadedAdMode = null
-                onFailed?.invoke()
+                dispatchPreloadFailure()
             }
         }
     }
@@ -468,9 +486,9 @@ fun AtelierBannerAd(
                 }.getOrNull()
             }
 
-            // Explicit retry without destroying/detaching the Banner view
+            // Load banner on mount and on explicit retry without destroying/detaching the Banner view
             LaunchedEffect(bannerView, manualRetryTrigger, retryAttempt) {
-                if (bannerView != null && (manualRetryTrigger > 0 || retryAttempt > 0) && !adLoaded) {
+                if (bannerView != null && !adLoaded) {
                     StartIoAdController.updateBannerStatus("Chargement bannière Start.io...")
                     bannerView.post {
                         runCatching {

@@ -2,6 +2,6 @@
   "latestVersionCode": 6,
   "latestVersionName": "1.4.1",
   "releaseNotes": "Connexion Nexus Cloud multi-téléphones, mode Visiteur sans classement, et pages officielles rapides sur Cloudflare.",
-  "storeUrl": "https://atelier-des-merveilles.fr.uptodown.com/android",
-  "fallbackUrl": "https://github.com/samuelbayeka59-bit/atelier-des-merveilles/releases/latest"
+  "storeUrl": "https://atelier-des-merveilles.pages.dev/",
+  "fallbackUrl": "https://atelier-des-merveilles.pages.dev/"
 }
