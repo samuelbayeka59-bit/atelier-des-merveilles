@@ -399,7 +399,7 @@ fun RankUpCrownDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Félicitations ! Vous avez atteint le rang ${rank.tierNumber} :",
+                    text = "Félicitations ! Vous avez atteint le rang ${rank.tierNumber}/${com.example.data.model.WorldCatalog.totalRanksCount} :",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = Color.White.copy(alpha = 0.9f)
                     ),

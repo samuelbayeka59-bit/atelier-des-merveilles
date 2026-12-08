@@ -72,7 +72,8 @@ import com.example.ui.viewmodel.AtelierDashboardState
 fun WorldMapScreen(
     state: AtelierDashboardState,
     onSelectLevel: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    savedRemainingMoves: Map<Int, Int> = emptyMap()
 ) {
     val audio = LocalAtelierAudio.current
     val strings = LocalAtelierStrings.current
@@ -437,15 +438,17 @@ fun WorldMapScreen(
                                     style = MaterialTheme.typography.titleMedium
                                 )
                             }
+                            val pausedLeft = savedRemainingMoves[levelNum]
                             Text(
                                 text = when {
+                                    pausedLeft != null -> "⏸ $pausedLeft ${strings.movesLeft}"
                                     completed -> strings.bestScoreLine(progress.bestScore)
                                     isBoss && unlocked -> strings.bossWorldChallengeDesc
                                     unlocked -> strings.readyToSolve
                                     else -> strings.unlockByCompleting(levelNum - 1)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (pausedLeft != null) AmberStar else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }

@@ -85,7 +85,8 @@ fun AtelierHomeScreen(
     modifier: Modifier = Modifier,
     isOnline: Boolean = false,
     dailyChallengeProgress: Map<String, Int> = emptyMap(),
-    onClaimDailyChallenge: (DailyChallengeSpec) -> Unit = {}
+    onClaimDailyChallenge: (DailyChallengeSpec) -> Unit = {},
+    savedRemainingMoves: Map<Int, Int> = emptyMap()
 ) {
     val audio = LocalAtelierAudio.current
     val strings = LocalAtelierStrings.current
@@ -95,6 +96,7 @@ fun AtelierHomeScreen(
     val isNextBoss = WorldCatalog.isBossLevel(currentLevel)
     val currentWorld = WorldCatalog.worldForLevel(currentLevel)
     val rank = WorldCatalog.rankForPoints(profile.totalPointsEarned)
+    val nextRank = WorldCatalog.nextRankFor(rank)
 
     val todayDay = state.nowMs / 86_400_000L
     val canClaimDaily = profile.lastDailyClaimDay < todayDay
@@ -135,10 +137,31 @@ fun AtelierHomeScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = strings.rankLine(rank.title),
+                            text = strings.rankWithTierLine(rank.tierNumber, WorldCatalog.totalRanksCount, rank.title),
                             style = MaterialTheme.typography.titleMedium,
                             color = GoldBurnished
                         )
+                        if (nextRank != null) {
+                            val remainingPts = (nextRank.minPoints - profile.totalPointsEarned).coerceAtLeast(0L)
+                            val span = (nextRank.minPoints - rank.minPoints).coerceAtLeast(1L)
+                            val pct = ((profile.totalPointsEarned - rank.minPoints).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { pct },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(end = 12.dp)
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(3.dp)),
+                                color = GoldBurnished
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = strings.nextRankRemainingLine(remainingPts, nextRank.title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Surface(
                         onClick = {
@@ -267,6 +290,22 @@ fun AtelierHomeScreen(
                             style = MaterialTheme.typography.bodyLarge,
                             color = Color(0xFFE0E8F5)
                         )
+                        val pausedLeft = savedRemainingMoves[currentLevel]
+                        if (pausedLeft != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                color = Color(0xCC0F172A),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "⏸ $pausedLeft ${strings.movesLeft}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GoldBright,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                         Spacer(modifier = Modifier.height(14.dp))
                         Button(
                             onClick = {

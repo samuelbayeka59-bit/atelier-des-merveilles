@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -91,6 +94,7 @@ import com.example.data.AtelierDataSource
 import com.example.data.firebase.GameRepository
 import com.example.data.local.DailyChallengeTracker
 import com.example.data.local.LocalGameRepository
+import com.example.data.local.PuzzleSessionStore
 import com.example.data.local.RealLeaderboardStore
 import com.example.data.model.ThemeMode
 import com.example.data.network.ConnectivityObserver
@@ -109,6 +113,7 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.AdMobBannerBar
 import com.example.ui.components.AdUnavailableAlertDialog
 import com.example.ui.components.AtelierTopHudBar
+import com.example.ui.components.BrandSplashScreen
 import com.example.ui.components.CloudSaveReminderBanner
 import com.example.ui.components.ChristmasSnowAndGlitterOverlay
 import com.example.ui.components.ChristmasStringLightsBar
@@ -246,6 +251,7 @@ fun AppContent(safeMode: Boolean = false) {
     }
     var pendingNexusDisplayName by rememberSaveable { mutableStateOf<String?>(null) }
     var showCloudAuthModal by rememberSaveable { mutableStateOf(false) }
+    var showBrandSplash by rememberSaveable { mutableStateOf(!safeMode) }
 
     LaunchedEffect(Unit) {
         if (firebaseUser == null) {
@@ -272,88 +278,103 @@ fun AppContent(safeMode: Boolean = false) {
         LocalAtelierStrings provides atelierStrings,
         LocalLayoutDirection provides layoutDirection
     ) {
-        if (blockedForOfficialStore) {
-            val priorityStoreName = remember(context) {
-                StoreDistributionHelper.resolvePriorityStoreLabel(context)
-            }
-            AtelierTheme {
-                OfficialStoreRequiredScreen(
-                    storeName = priorityStoreName,
-                    onOpenStore = { StoreDistributionHelper.openPriorityStore(context) }
-                )
-            }
-        } else {
-            val activeFirebaseUser = firebaseUser
-            val isVisitorActive = activeFirebaseUser == null && visitorModeChosen
-            val shouldShowAuth = (activeFirebaseUser == null && !isVisitorActive) || showCloudAuthModal
-            if (shouldShowAuth) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (blockedForOfficialStore) {
+                val priorityStoreName = remember(context) {
+                    StoreDistributionHelper.resolvePriorityStoreLabel(context)
+                }
                 AtelierTheme {
-                    AuthScreen(
-                        onNexusAuthSuccess = { nameHint ->
-                            if (!nameHint.isNullOrBlank()) {
-                                pendingNexusDisplayName = nameHint
-                            }
-                            visitorModeChosen = false
-                            visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
-                            showCloudAuthModal = false
-                        },
-                        onContinueAsVisitor = if (activeFirebaseUser == null && !isVisitorActive) {
-                            {
-                                visitorModeChosen = true
-                                visitorPrefs.edit().putBoolean("visitor_mode_active", true).apply()
-                                showCloudAuthModal = false
-                            }
-                        } else {
-                            null
-                        },
-                        onDismissModal = if (activeFirebaseUser != null || isVisitorActive) {
-                            { showCloudAuthModal = false }
-                        } else {
-                            null
-                        }
+                    OfficialStoreRequiredScreen(
+                        storeName = priorityStoreName,
+                        onOpenStore = { StoreDistributionHelper.openPriorityStore(context) }
                     )
                 }
             } else {
-                val isCloudSession = activeFirebaseUser != null
-                val sessionId = activeFirebaseUser?.uid ?: NexusAccountManager.GUEST_SESSION_ID
-                val displayNameHint = if (isCloudSession) {
-                    pendingNexusDisplayName
-                        ?: activeFirebaseUser?.displayName?.takeIf { it.isNotBlank() }
-                        ?: "Architecte"
-                } else {
-                    "Visiteur"
-                }
-                val cloudEmail = activeFirebaseUser?.email
-
-                key("${sessionId}_$isCloudSession") {
-                    AtelierAppSession(
-                        currentUserId = sessionId,
-                        displayNameHint = displayNameHint,
-                        cloudEmail = cloudEmail,
-                        isCloudMode = isCloudSession,
-                        nexusAccount = null,
-                        languageState = languageState,
-                        onSelectLanguage = { lang, confirmed ->
-                            languageManager.selectLanguage(lang, markConfirmed = confirmed)
-                        },
-                        onConfirmLanguage = {
-                            languageManager.confirmCurrentLanguage()
-                        },
-                        onUpdateNexusDisplayName = {},
-                        onSignOutNexus = {
-                            visitorModeChosen = false
-                            visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
-                            signOut(
-                                credentialManager = credentialManager,
-                                scope = scope,
-                                onSignOutComplete = {
-                                    pendingNexusDisplayName = null
+                val activeFirebaseUser = firebaseUser
+                val isVisitorActive = activeFirebaseUser == null && visitorModeChosen
+                val shouldShowAuth = (activeFirebaseUser == null && !isVisitorActive) || showCloudAuthModal
+                if (shouldShowAuth) {
+                    AtelierTheme {
+                        AuthScreen(
+                            onNexusAuthSuccess = { nameHint ->
+                                if (!nameHint.isNullOrBlank()) {
+                                    pendingNexusDisplayName = nameHint
+                                }
+                                visitorModeChosen = false
+                                visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
+                                showCloudAuthModal = false
+                            },
+                            onContinueAsVisitor = if (activeFirebaseUser == null && !isVisitorActive) {
+                                {
+                                    visitorModeChosen = true
+                                    visitorPrefs.edit().putBoolean("visitor_mode_active", true).apply()
                                     showCloudAuthModal = false
                                 }
-                            )
-                        },
-                        onOpenAuthScreen = { showCloudAuthModal = true },
-                        safeMode = safeMode
+                            } else {
+                                null
+                            },
+                            onDismissModal = if (activeFirebaseUser != null || isVisitorActive) {
+                                { showCloudAuthModal = false }
+                            } else {
+                                null
+                            }
+                        )
+                    }
+                } else {
+                    val isCloudSession = activeFirebaseUser != null
+                    val sessionId = activeFirebaseUser?.uid ?: NexusAccountManager.GUEST_SESSION_ID
+                    val displayNameHint = if (isCloudSession) {
+                        pendingNexusDisplayName
+                            ?: activeFirebaseUser?.displayName?.takeIf { it.isNotBlank() }
+                            ?: "Architecte"
+                    } else {
+                        "Visiteur"
+                    }
+                    val cloudEmail = activeFirebaseUser?.email
+
+                    key("${sessionId}_$isCloudSession") {
+                        AtelierAppSession(
+                            currentUserId = sessionId,
+                            displayNameHint = displayNameHint,
+                            cloudEmail = cloudEmail,
+                            isCloudMode = isCloudSession,
+                            nexusAccount = null,
+                            languageState = languageState,
+                            onSelectLanguage = { lang, confirmed ->
+                                languageManager.selectLanguage(lang, markConfirmed = confirmed)
+                            },
+                            onConfirmLanguage = {
+                                languageManager.confirmCurrentLanguage()
+                            },
+                            onUpdateNexusDisplayName = {},
+                            onSignOutNexus = {
+                                visitorModeChosen = false
+                                visitorPrefs.edit().putBoolean("visitor_mode_active", false).apply()
+                                signOut(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = {
+                                        pendingNexusDisplayName = null
+                                        showCloudAuthModal = false
+                                    }
+                                )
+                            },
+                            onOpenAuthScreen = { showCloudAuthModal = true },
+                            safeMode = safeMode,
+                            isSplashVisible = showBrandSplash
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showBrandSplash,
+                exit = fadeOut(animationSpec = tween(durationMillis = 350))
+            ) {
+                AtelierTheme {
+                    BrandSplashScreen(
+                        durationMillis = 5000,
+                        onSplashFinished = { showBrandSplash = false }
                     )
                 }
             }
@@ -374,7 +395,8 @@ private fun AtelierAppSession(
     onUpdateNexusDisplayName: (String) -> Unit,
     onSignOutNexus: () -> Unit,
     onOpenAuthScreen: () -> Unit,
-    safeMode: Boolean = false
+    safeMode: Boolean = false,
+    isSplashVisible: Boolean = false
 ) {
     val viewModel: AtelierViewModel = viewModel(
         key = "${currentUserId}_$isCloudMode",
@@ -398,7 +420,8 @@ private fun AtelierAppSession(
                     currentUserId = currentUserId,
                     displayNameHint = displayNameHint,
                     isCloudMode = isCloudMode,
-                    challengeTracker = DailyChallengeTracker(app)
+                    challengeTracker = DailyChallengeTracker(app),
+                    sessionStore = PuzzleSessionStore(app)
                 )
             }
         }
@@ -408,6 +431,7 @@ private fun AtelierAppSession(
     val isOnline by viewModel.isDeviceOnline.collectAsStateWithLifecycle()
     val shouldShowBannerAd by viewModel.shouldShowBannerAd.collectAsStateWithLifecycle()
     val puzzleSession by viewModel.puzzleSession.collectAsStateWithLifecycle()
+    val savedRemainingMoves by viewModel.savedRemainingMoves.collectAsStateWithLifecycle()
     val emoticonEvent by viewModel.emoticonEvent.collectAsStateWithLifecycle()
     val rankUpEvent by viewModel.rankUpEvent.collectAsStateWithLifecycle()
     val dailyChallengeProgress by viewModel.dailyChallengeProgress.collectAsStateWithLifecycle()
@@ -519,9 +543,11 @@ private fun AtelierAppSession(
     }
 
     LaunchedEffect(
+        isSplashVisible,
         languageState.hasSelectedLanguage,
         currentDash?.profile?.hasRegisteredPseudo
     ) {
+        if (isSplashVisible) return@LaunchedEffect
         val dash = currentDash ?: return@LaunchedEffect
         if (languageState.hasSelectedLanguage && dash.profile.hasRegisteredPseudo) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -553,6 +579,9 @@ private fun AtelierAppSession(
                     if (dash != null) {
                         AtelierNotificationManager.scheduleSmartReminders(context, dash.profile, System.currentTimeMillis())
                     }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.persistActiveSessionImmediate()
                 }
                 Lifecycle.Event.ON_RESUME -> {
                     viewModel.setAppInForeground(true)
@@ -795,6 +824,7 @@ private fun AtelierAppSession(
                                                 isOnline = isOnline,
                                                 dailyChallengeProgress = dailyChallengeProgress,
                                                 onClaimDailyChallenge = { spec -> viewModel.claimDailyChallenge(spec) },
+                                                savedRemainingMoves = savedRemainingMoves,
                                                 onPlayLevel = { lvl -> viewModel.requestStartLevel(lvl) },
                                                 onOpenWorlds = {
                                                     safeNavigate(navController, "worlds")
@@ -819,6 +849,7 @@ private fun AtelierAppSession(
                                         composable("worlds") {
                                             WorldMapScreen(
                                                 state = dash,
+                                                savedRemainingMoves = savedRemainingMoves,
                                                 onSelectLevel = { lvl -> viewModel.requestStartLevel(lvl) }
                                             )
                                         }
@@ -1006,7 +1037,7 @@ private fun AtelierAppSession(
             }
 
             val pendingUpdate = availableAppUpdate
-            if (pendingUpdate != null) {
+            if (pendingUpdate != null && !isSplashVisible) {
                 AlertDialog(
                     onDismissRequest = { availableAppUpdate = null },
                     title = { Text("Mise à jour v${pendingUpdate.latestVersionName} disponible") },

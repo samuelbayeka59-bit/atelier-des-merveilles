@@ -85,6 +85,7 @@ fun ProfileAndTrophiesScreen(
     val strings = LocalAtelierStrings.current
     val profile = state.profile
     val rank = WorldCatalog.rankForPoints(profile.totalPointsEarned)
+    val nextRank = WorldCatalog.nextRankFor(rank)
     val nextPoints = rank.nextPoints
     val rankProgress = if (nextPoints != null) {
         ((profile.totalPointsEarned - rank.minPoints).toFloat() / (nextPoints - rank.minPoints).coerceAtLeast(1L)).coerceIn(0f, 1f)
@@ -350,9 +351,9 @@ fun ProfileAndTrophiesScreen(
                                         )
                                         Text(
                                             text = if (snapshot.currentUserRow.rank > 0) {
-                                                "${rank.title} • ${strings.worldRankTag(snapshot.currentUserRow.rank)}"
+                                                "Rang ${rank.tierNumber}/${WorldCatalog.totalRanksCount} • ${rank.title} (${strings.worldRankTag(snapshot.currentUserRow.rank)})"
                                             } else {
-                                                "${rank.title} • Mode Visiteur (hors classement)"
+                                                "Rang ${rank.tierNumber}/${WorldCatalog.totalRanksCount} • ${rank.title}"
                                             },
                                             style = MaterialTheme.typography.titleMedium,
                                             color = GoldBurnished
@@ -393,6 +394,16 @@ fun ProfileAndTrophiesScreen(
                                     .clip(RoundedCornerShape(5.dp)),
                                 color = GoldBurnished
                             )
+                            if (nextRank != null) {
+                                val remainingPts = (nextRank.minPoints - profile.totalPointsEarned).coerceAtLeast(0L)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = strings.nextRankRemainingLine(remainingPts, nextRank.title),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = GoldBurnished,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 }

@@ -215,35 +215,152 @@ object WorldCatalog {
         TrophySpec("t_all50k", "Légende des 50 000 Épreuves", "Achever les 1 000 mondes et 50 000 niveaux.", "50 000 niveaux terminés") { it.levelsCompletedCount >= 50_000 }
     )
 
-    private val ranks = listOf(
-        ArchitectRank(1, "Apprenti Traceur", 0L, 1_600L),
-        ArchitectRank(2, "Compagnon Tailleur", 1_600L, 3_800L),
-        ArchitectRank(3, "Maître d'Œuvre", 3_800L, 6_800L),
-        ArchitectRank(4, "Architecte des Bassins", 6_800L, 10_800L),
-        ArchitectRank(5, "Bâtisseur Royal", 10_800L, 16_000L),
-        ArchitectRank(6, "Chevalier des Coupoles", 16_000L, 22_500L),
-        ArchitectRank(7, "Gardien des Sanctuaires", 22_500L, 30_500L),
-        ArchitectRank(8, "Maître des Labyrinthes", 30_500L, 40_500L),
-        ArchitectRank(9, "Seigneur d'Albâtre", 40_500L, 53_000L),
-        ArchitectRank(10, "Stratège de Lumière", 53_000L, 68_000L),
-        ArchitectRank(11, "Grand Urbaniste", 68_000L, 86_000L),
-        ArchitectRank(12, "Commandeur des Citadelles", 86_000L, 108_000L),
-        ArchitectRank(13, "Prince des Arcades", 108_000L, 135_000L),
-        ArchitectRank(14, "Sage des Astrolabes", 135_000L, 168_000L),
-        ArchitectRank(15, "Duc des Merveilles", 168_000L, 208_000L),
-        ArchitectRank(16, "Archonte Solaire", 208_000L, 260_000L),
-        ArchitectRank(17, "Souverain des Cités", 260_000L, 330_000L),
-        ArchitectRank(18, "Empereur d'Or", 330_000L, 420_000L),
-        ArchitectRank(19, "Titan de Cristal", 420_000L, 540_000L),
-        ArchitectRank(20, "Oracle des Mondes", 540_000L, 700_000L),
-        ArchitectRank(21, "Champion Fantastique", 700_000L, 950_000L),
-        ArchitectRank(22, "Seigneur des Abysses", 950_000L, 1_300_000L),
-        ArchitectRank(23, "Légende Éternelle", 1_300_000L, 1_800_000L),
-        ArchitectRank(24, "Souverain Fantastique", 1_800_000L, null)
-    )
+    const val TOTAL_RANKS = 800
+
+    private val ranks: List<ArchitectRank> = buildAllRanks()
+
+    val totalRanksCount: Int get() = ranks.size
+
+    fun allRanks(): List<ArchitectRank> = ranks
 
     fun rankForPoints(totalPointsEarned: Long): ArchitectRank {
-        return ranks.lastOrNull { totalPointsEarned >= it.minPoints } ?: ranks.first()
+        if (totalPointsEarned <= 0L) return ranks.first()
+        var low = 0
+        var high = ranks.lastIndex
+        var ans = 0
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (ranks[mid].minPoints <= totalPointsEarned) {
+                ans = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return ranks[ans]
+    }
+
+    fun nextRankFor(rank: ArchitectRank): ArchitectRank? =
+        ranks.getOrNull(rank.tierNumber)
+
+    private fun buildAllRanks(): List<ArchitectRank> {
+        val openingTitles = listOf(
+            "Apprenti Traceur",
+            "Compagnon Tailleur",
+            "Maître d'Œuvre",
+            "Architecte des Bassins",
+            "Bâtisseur Royal",
+            "Chevalier des Coupoles",
+            "Gardien des Sanctuaires",
+            "Maître des Labyrinthes",
+            "Seigneur d'Albâtre",
+            "Stratège de Lumière",
+            "Grand Urbaniste",
+            "Commandeur des Citadelles",
+            "Prince des Arcades",
+            "Sage des Astrolabes",
+            "Duc des Merveilles",
+            "Archonte Solaire"
+        )
+        val grades = listOf(
+            "Initié",
+            "Artisan",
+            "Traceur",
+            "Maître",
+            "Gardien",
+            "Stratège",
+            "Architecte",
+            "Commandeur",
+            "Consul",
+            "Sage",
+            "Archonte",
+            "Prince",
+            "Souverain",
+            "Empereur",
+            "Titan",
+            "Oracle"
+        )
+        val domains = listOf(
+            // Classic World Eras (Domains 1..37)
+            "du Marbre Blanc",
+            "de la Pierre Dorée",
+            "des Fontaines d'Azur",
+            "du Granit Alpin",
+            "des Terrasses Royales",
+            "de l'Oasis Sacrée",
+            "des Arcs Pourpres",
+            "de la Lagune d'Or",
+            "des Nuages d'Albâtre",
+            "de Delphes",
+            "de Samarcande",
+            "des Fjords Étoilés",
+            "du Phare d'Alexandrie",
+            "des Cèdres de Kyoto",
+            "des Falaises de Pétra",
+            "des Cent Flèches",
+            "des Arcs de Jasmin",
+            "des Crêtes d'Argent",
+            "des Bastions Élyséens",
+            "de Carthage",
+            "des Temples de Jade",
+            "du Lapis-Lazuli",
+            "de la Voûte Céleste",
+            "des Cadrans Solaires",
+            "de l'Émeraude Antique",
+            "du Cuivre Patiné",
+            "des Cloîtres Éternels",
+            "des Belvédères d'Or",
+            "des Colonnes Sacrées",
+            "des Cités Radieuses",
+            "des Astrolabes d'Or",
+            "des Jardins Suspendus",
+            "du Quartz Éternel",
+            "des Palais de Saphir",
+            "de la Couronne Solaire",
+            "des Horizons Infinis",
+            "des 800 Mondes",
+            // Fantastic Realms (Domains 38..49)
+            "de l'Éveil Fantastique",
+            "des Cristaux Arcanes",
+            "d'Obsidienne",
+            "des Nébuleuses",
+            "des Failles de Plasma",
+            "des Sanctuaires Éthérés",
+            "du Vortex Cristallin",
+            "du Néant Doré",
+            "d'Antimatière",
+            "des Horizons Quantiques",
+            "des Forges d'Éclipse",
+            "des Abysses Bioluminescents"
+        )
+
+        fun pointsStepForTier(tier: Int): Long = when {
+            tier <= 10 -> 12_000L + (tier - 1) * 1_000L
+            tier <= 150 -> 22_000L + (((tier - 11) * 14_000L) / 139L / 500L) * 500L
+            tier <= 580 -> 36_500L + (((tier - 151) * 13_000L) / 429L / 500L) * 500L
+            else -> 50_000L + (((tier - 581) * 6_000L) / 218L / 500L) * 500L
+        }
+
+        val out = ArrayList<ArchitectRank>(TOTAL_RANKS)
+        var currentMin = 0L
+        for (tier in 1..TOTAL_RANKS) {
+            val title = when {
+                tier <= openingTitles.size -> openingTitles[tier - 1]
+                tier == TOTAL_RANKS -> "Légende Suprême des 1 000 Mondes"
+                else -> {
+                    val idx = tier - openingTitles.size - 1
+                    val domainIdx = idx / grades.size
+                    val gradeIdx = idx % grades.size
+                    "${grades[gradeIdx]} ${domains[domainIdx]}"
+                }
+            }
+            val nextPoints = if (tier < TOTAL_RANKS) currentMin + pointsStepForTier(tier) else null
+            out.add(ArchitectRank(tier, title, currentMin, nextPoints))
+            if (nextPoints != null) {
+                currentMin = nextPoints
+            }
+        }
+        return out
     }
 
     fun worldForNumber(number: Int): WorldInfo =

@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AtelierDataSource
 import com.example.data.local.DailyChallengeTracker
+import com.example.data.local.PuzzleSessionStore
 import com.example.data.model.ArchitectRank
 import com.example.data.model.BuiltMonument
 import com.example.data.model.DailyChallengeSpec
@@ -129,7 +130,8 @@ class AtelierViewModel(
     private val currentUserId: String,
     private val displayNameHint: String?,
     private val isCloudMode: Boolean = false,
-    private val challengeTracker: DailyChallengeTracker? = null
+    private val challengeTracker: DailyChallengeTracker? = null,
+    private val sessionStore: PuzzleSessionStore? = null
 ) : ViewModel() {
 
     private companion object {
@@ -231,6 +233,11 @@ class AtelierViewModel(
     private val _puzzleSession = MutableStateFlow<PuzzleSessionState?>(null)
     val puzzleSession: StateFlow<PuzzleSessionState?> = _puzzleSession.asStateFlow()
 
+    private val _savedRemainingMoves = MutableStateFlow(
+        sessionStore?.getSavedRemainingMovesMap(currentUserId) ?: emptyMap()
+    )
+    val savedRemainingMoves: StateFlow<Map<Int, Int>> = _savedRemainingMoves.asStateFlow()
+
     private val _emoticonEvent = MutableStateFlow<EmoticonPopupEvent?>(null)
     val emoticonEvent: StateFlow<EmoticonPopupEvent?> = _emoticonEvent.asStateFlow()
 
@@ -270,6 +277,28 @@ class AtelierViewModel(
 
     fun setAppInForeground(inForeground: Boolean) {
         isAppInForeground = inForeground
+        if (!inForeground) {
+            persistActiveSessionImmediate()
+        }
+    }
+
+    fun persistActiveSessionImmediate() {
+        val current = _puzzleSession.value ?: return
+        if (current.victorySummary == null) {
+            saveActiveSession(current, commit = true)
+        }
+    }
+
+    private fun saveActiveSession(session: PuzzleSessionState, commit: Boolean) {
+        val store = sessionStore ?: return
+        store.saveSession(currentUserId, session, commit = commit)
+        _savedRemainingMoves.value = store.getSavedRemainingMovesMap(currentUserId)
+    }
+
+    private fun clearSavedSession(levelNumber: Int) {
+        val store = sessionStore ?: return
+        store.clearSession(currentUserId, levelNumber, commit = true)
+        _savedRemainingMoves.value = store.getSavedRemainingMovesMap(currentUserId)
     }
 
     init {
@@ -302,17 +331,21 @@ class AtelierViewModel(
                     if (nextSec <= 0) {
                         emitEmoticon("⏰", "Temps écoulé !", tier = 4, accentHex = 0xFFFF6B6B, motion = EmoticonMotion.WOBBLE)
                         val shouldRecordLoss = !activeSession.hasRecordedLossForAttempt
-                        _puzzleSession.value = activeSession.copy(
+                        val timedOutSession = activeSession.copy(
                             remainingTimeSeconds = 0,
                             isOutOfTime = true,
                             hasRecordedLossForAttempt = true
                         )
+                        _puzzleSession.value = timedOutSession
+                        saveActiveSession(timedOutSession, commit = true)
                         val currentDash = (dashboardState.value as? UiState.Success)?.data
                         if (currentDash != null && shouldRecordLoss) {
                             dataSource.recordLevelLoss(currentDash.profile, now)
                         }
                     } else {
-                        _puzzleSession.value = activeSession.copy(remainingTimeSeconds = nextSec)
+                        val tickedSession = activeSession.copy(remainingTimeSeconds = nextSec)
+                        _puzzleSession.value = tickedSession
+                        saveActiveSession(tickedSession, commit = false)
                     }
                 }
 
@@ -465,6 +498,13 @@ class AtelierViewModel(
 
     fun requestStartLevel(levelNumber: Int): Boolean {
         val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return false
+        val savedAttempt = sessionStore?.loadSession(currentUserId, levelNumber)
+        if (savedAttempt != null) {
+            clearEmoticon()
+            levelLoadJob?.cancel()
+            _puzzleSession.value = savedAttempt
+            return true
+        }
         val now = System.currentTimeMillis()
         val effectiveLives = currentDash.profile.effectiveLives(now)
         if (!currentDash.profile.isUnlimitedLivesActive(now) && effectiveLives <= 0L) {
@@ -477,12 +517,14 @@ class AtelierViewModel(
             val level = withContext(Dispatchers.Default) {
                 PuzzleEngine.generateLevel(levelNumber)
             }
-            _puzzleSession.value = PuzzleSessionState(
+            val freshSession = PuzzleSessionState(
                 level = level,
                 cells = level.initialCells,
                 movesUsed = 0,
                 maxMovesAllowed = level.maxMoves
             )
+            _puzzleSession.value = freshSession
+            saveActiveSession(freshSession, commit = true)
         }
         return true
     }
@@ -503,17 +545,20 @@ class AtelierViewModel(
             val freshLevel = withContext(Dispatchers.Default) {
                 PuzzleEngine.generateLevel(targetLevel)
             }
-            _puzzleSession.value = PuzzleSessionState(
+            val freshSession = PuzzleSessionState(
                 level = freshLevel,
                 cells = freshLevel.initialCells,
                 movesUsed = 0,
                 maxMovesAllowed = freshLevel.maxMoves
             )
+            _puzzleSession.value = freshSession
+            saveActiveSession(freshSession, commit = true)
         }
     }
 
     fun closePuzzleSession() {
         levelLoadJob?.cancel()
+        persistActiveSessionImmediate()
         clearEmoticon()
         _puzzleSession.value = null
     }
@@ -564,10 +609,12 @@ class AtelierViewModel(
         } else if (nextMoves >= session.maxMovesAllowed) {
             emitEmoticon("😅", "Oups ! Plus de coups", tier = 4, accentHex = 0xFFFF6B6B, motion = EmoticonMotion.WOBBLE)
             val shouldRecordLoss = !session.hasRecordedLossForAttempt
-            _puzzleSession.value = updatedSession.copy(
+            val lostSession = updatedSession.copy(
                 isOutOfMoves = true,
                 hasRecordedLossForAttempt = true
             )
+            _puzzleSession.value = lostSession
+            saveActiveSession(lostSession, commit = true)
             val currentDash = (dashboardState.value as? UiState.Success)?.data
             if (currentDash != null && shouldRecordLoss) {
                 viewModelScope.launch {
@@ -576,6 +623,7 @@ class AtelierViewModel(
             }
         } else {
             _puzzleSession.value = updatedSession
+            saveActiveSession(updatedSession, commit = false)
             when {
                 nextCombo >= 4 || newSanctuaries >= prevSanctuaries + 2 -> {
                     val reaction = when (nextCombo % 3) {
@@ -635,11 +683,13 @@ class AtelierViewModel(
         viewModelScope.launch {
             dataSource.consumeUndoToken(currentDash.profile.undos)
                 .onSuccess {
-                    _puzzleSession.value = session.copy(
+                    val undone = session.copy(
                         cells = prev,
                         movesUsed = (session.movesUsed - 1).coerceAtLeast(0),
                         undoStack = session.undoStack.dropLast(1)
                     )
+                    _puzzleSession.value = undone
+                    saveActiveSession(undone, commit = true)
                     emitEmoticon("⏪", "Coup rendu !", tier = 1, accentHex = 0xFF38BDF8, motion = EmoticonMotion.PULSE)
                 }
                 .onFailure {
@@ -673,6 +723,7 @@ class AtelierViewModel(
                         finalizeVictory(updated)
                     } else {
                         _puzzleSession.value = updated
+                        saveActiveSession(updated, commit = true)
                     }
                 }
                 .onFailure {
@@ -692,11 +743,13 @@ class AtelierViewModel(
         viewModelScope.launch {
             dataSource.consumeBonusMoveToken(currentDash.profile.bonusMoves)
                 .onSuccess {
-                    _puzzleSession.value = session.copy(
+                    val boosted = session.copy(
                         maxMovesAllowed = session.maxMovesAllowed + 4,
                         isOutOfMoves = false,
                         hasRecordedLossForAttempt = false
                     )
+                    _puzzleSession.value = boosted
+                    saveActiveSession(boosted, commit = true)
                     _feedbackMessage.value = "+4 coups accordés !"
                 }
                 .onFailure {
@@ -744,6 +797,7 @@ class AtelierViewModel(
             totalCrystals = level.crystalCount
         )
         _puzzleSession.value = session.copy(victorySummary = summary)
+        clearSavedSession(level.levelNumber)
 
         challengeTracker?.let { tracker ->
             val updatedToday = tracker.recordWin(
@@ -900,12 +954,14 @@ class AtelierViewModel(
                         val freshLevel = withContext(Dispatchers.Default) {
                             PuzzleEngine.generateLevel(pendingLevel)
                         }
-                        _puzzleSession.value = PuzzleSessionState(
+                        val freshSession = PuzzleSessionState(
                             level = freshLevel,
                             cells = freshLevel.initialCells,
                             movesUsed = 0,
                             maxMovesAllowed = freshLevel.maxMoves
                         )
+                        _puzzleSession.value = freshSession
+                        saveActiveSession(freshSession, commit = true)
                     }
                 }
                 .onFailure {
@@ -1107,6 +1163,7 @@ class AtelierViewModel(
     }
 
     override fun onCleared() {
+        persistActiveSessionImmediate()
         super.onCleared()
         levelLoadJob?.cancel()
         emoticonDismissJob?.cancel()
