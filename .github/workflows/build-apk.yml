@@ -83,7 +83,7 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle :app:assembleRelease --no-daemon
+          gradle :app:assembleRelease --no-daemon --no-build-cache
           cp app/build/outputs/apk/release/app-release.apk AtelierDesMerveilles-release.apk
 
       - name: Build Debug APK (Test Fallback)
@@ -92,7 +92,7 @@ jobs:
           STARTIO_APP_ID: ${{ secrets.STARTIO_APP_ID }}
           REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}
         run: |
-          gradle :app:assembleDebug --no-daemon
+          gradle :app:assembleDebug --no-daemon --no-build-cache
           cp app/build/outputs/apk/debug/app-debug.apk AtelierDesMerveilles.apk
 
       - name: Upload APK Artifact

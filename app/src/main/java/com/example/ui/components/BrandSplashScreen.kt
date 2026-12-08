@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.annotation.SuppressLint
 import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -199,6 +200,7 @@ object SplashQuotes {
     private const val KEY_NEXT_INDEX = "next_quote_index"
 }
 
+@SuppressLint("DiscouragedApi")
 @Composable
 fun BrandSplashScreen(
     durationMillis: Int = 5000,
@@ -235,6 +237,14 @@ fun BrandSplashScreen(
         else -> "Chargement de l'Atelier..."
     }
 
+    val bgResId = remember(context) {
+        context.resources.getIdentifier("img_splash_bg", "drawable", context.packageName)
+            .takeIf { it != 0 } ?: R.drawable.img_world_celeste
+    }
+    val logoResId = remember(context) {
+        context.resources.getIdentifier("logo_nexus_forge_games", "drawable", context.packageName)
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -243,7 +253,7 @@ fun BrandSplashScreen(
         val compactHeight = maxHeight < 680.dp
 
         Image(
-            painter = painterResource(id = R.drawable.img_splash_bg),
+            painter = painterResource(id = bgResId),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize()
@@ -295,16 +305,41 @@ fun BrandSplashScreen(
                             )
                         )
                 )
-                Image(
-                    painter = painterResource(id = R.drawable.logo_nexus_forge_games),
-                    contentDescription = "Nexus Forge Games BBSB",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth(if (compactHeight) 0.78f else 0.86f)
-                        .widthIn(max = 320.dp)
-                        .height(if (compactHeight) 220.dp else 270.dp)
-                        .testTag("splash_logo_image")
-                )
+                if (logoResId != 0) {
+                    Image(
+                        painter = painterResource(id = logoResId),
+                        contentDescription = "Nexus Forge Games BBSB",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth(if (compactHeight) 0.78f else 0.86f)
+                            .widthIn(max = 320.dp)
+                            .height(if (compactHeight) 220.dp else 270.dp)
+                            .testTag("splash_logo_image")
+                    )
+                } else {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .testTag("splash_logo_image")
+                    ) {
+                        Text(
+                            text = "NEXUS FORGE GAMES",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SapphireDeep,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "ATELIER DES MERVEILLES",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0077B6),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
             }
 
             // Rotating wellness / brain-training tip inspired by relaxing puzzle games
