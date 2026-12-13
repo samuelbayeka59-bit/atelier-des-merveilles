@@ -54,7 +54,8 @@ fun DailyOnlineStreakCard(
     todayEpochDay: Long,
     modifier: Modifier = Modifier
 ) {
-    val streak = profile.loginStreakDays.coerceIn(0L, 7L).toInt()
+    val streak = profile.currentWeekStreakDay(todayEpochDay)
+    val weekNum = profile.currentWeekNumber(todayEpochDay)
     val validatedToday = profile.lastLoginStreakDay == todayEpochDay
 
     Card(
@@ -88,16 +89,21 @@ fun DailyOnlineStreakCard(
                     )
                     Column {
                         Text(
-                            text = "Série de Connexion (7 Jours)",
+                            text = "Série de Connexion • Semaine $weekNum",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = if (validatedToday) {
-                                "Jour validé en ligne • Fin de semaine : +${UserProfile.WEEKLY_STREAK_BONUS_DIAMONDS} 💎"
-                            } else if (!isOnline) {
-                                "Connectez-vous à Internet aujourd'hui pour garder la série !"
-                            } else {
-                                "Synchronisation de votre présence en ligne..."
+                            text = when {
+                                validatedToday && streak == 7 ->
+                                    "7e jour validé (+${UserProfile.WEEKLY_STREAK_BONUS_DIAMONDS} 💎) ! Nouveau cycle dès demain"
+                                validatedToday ->
+                                    "Jour $streak/7 validé en ligne • Fin de semaine : +${UserProfile.WEEKLY_STREAK_BONUS_DIAMONDS} 💎"
+                                streak == 0 && !isOnline ->
+                                    "Nouvelle semaine prête • Connectez-vous pour lancer le Jour 1 !"
+                                !isOnline ->
+                                    "Connectez-vous à Internet aujourd'hui pour garder la série !"
+                                else ->
+                                    "Synchronisation de votre présence en ligne..."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -191,6 +197,7 @@ fun DailyMiniChallengesCard(
     modifier: Modifier = Modifier
 ) {
     val claimedToday = profile.resolvedClaimedChallengeIds(todayEpochDay)
+    val todaysChallenges = WorldCatalog.dailyChallengesForDay(todayEpochDay)
 
     Card(
         shape = RoundedCornerShape(22.dp),
@@ -208,7 +215,8 @@ fun DailyMiniChallengesCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.EmojiEvents,
@@ -222,7 +230,7 @@ fun DailyMiniChallengesCard(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                         )
                         Text(
-                            text = "Gagnez 1 à 7 💎 par niveau et complétez ces objectifs",
+                            text = "Nouveaux défis chaque jour • Gagnez jusqu'à +15 💎 par objectif",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -233,7 +241,7 @@ fun DailyMiniChallengesCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WorldCatalog.dailyChallenges.forEach { spec ->
+                todaysChallenges.forEach { spec ->
                     val cur = (progressMap[spec.id] ?: 0).coerceAtMost(spec.targetCount)
                     val isClaimed = spec.id in claimedToday
                     val canClaim = !isClaimed && cur >= spec.targetCount

@@ -25,11 +25,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +51,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.ArchitectRank
+import com.example.data.model.LeaderboardLeague
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.theme.SapphireRoyal
@@ -438,6 +446,311 @@ fun RankUpCrownDialog(
                     Text(
                         text = "Continuer",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LeaguePromotionDialog(
+    league: LeaderboardLeague,
+    onViewLeaderboard: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val audio = LocalAtelierAudio.current
+    val primaryColor = Color(league.primaryHex)
+    val secondaryColor = Color(league.secondaryHex)
+    val accentColor = Color(league.accentHex)
+    val borderColor = Color(league.borderHex)
+    val surfaceTintColor = Color(league.surfaceTintHex)
+    val onAccentColor = Color(league.onAccentHex)
+
+    val entryScale = remember { Animatable(0.76f) }
+    LaunchedEffect(league.index) {
+        audio?.playEmoticonSfx(5)
+        entryScale.snapTo(0.76f)
+        entryScale.animateTo(
+            targetValue = 1.0f,
+            animationSpec = spring(dampingRatio = 0.56f, stiffness = 340f)
+        )
+    }
+
+    val motion = rememberInfiniteTransition(label = "leaguePromotionMotion")
+    val rayRotation by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(16_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "rayRotation"
+    )
+    val emblemScale by motion.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.07f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1050, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "emblemScale"
+    )
+    val haloPulse by motion.animateFloat(
+        initialValue = 0.48f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "haloPulse"
+    )
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(30.dp),
+            color = surfaceTintColor,
+            border = BorderStroke(2.5.dp, Brush.linearGradient(listOf(accentColor, borderColor, accentColor))),
+            shadowElevation = 24.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = entryScale.value
+                    scaleY = entryScale.value
+                }
+                .testTag("league_promotion_dialog")
+        ) {
+            Column(
+                modifier = Modifier
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(secondaryColor, primaryColor, surfaceTintColor)
+                        )
+                    )
+                    .padding(horizontal = 22.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accentColor.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.7f))
+                ) {
+                    Text(
+                        text = "ASCENSION DE CLASSEMENT",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = accentColor,
+                            letterSpacing = 1.6.sp
+                        ),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Box(
+                    modifier = Modifier.size(150.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(150.dp)) {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val maxR = size.minDimension * 0.5f
+
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = haloPulse * 0.42f),
+                                    borderColor.copy(alpha = haloPulse * 0.18f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(cx, cy),
+                                radius = maxR
+                            ),
+                            radius = maxR,
+                            center = Offset(cx, cy)
+                        )
+
+                        // Rotating celestial light rays
+                        rotate(degrees = rayRotation, pivot = Offset(cx, cy)) {
+                            for (i in 0 until 12) {
+                                val deg = i * 30.0
+                                val rad1 = (deg - 6.0) * Math.PI / 180.0
+                                val rad2 = (deg + 6.0) * Math.PI / 180.0
+                                val innerR = maxR * 0.25f
+                                val outerR = maxR * 0.96f
+                                val rayPath = Path().apply {
+                                    moveTo(cx + (cos(rad1) * innerR).toFloat(), cy + (sin(rad1) * innerR).toFloat())
+                                    lineTo(cx + (cos(rad1) * outerR).toFloat(), cy + (sin(rad1) * outerR).toFloat())
+                                    lineTo(cx + (cos(rad2) * outerR).toFloat(), cy + (sin(rad2) * outerR).toFloat())
+                                    lineTo(cx + (cos(rad2) * innerR).toFloat(), cy + (sin(rad2) * innerR).toFloat())
+                                    close()
+                                }
+                                drawPath(
+                                    path = rayPath,
+                                    color = accentColor.copy(alpha = if (i % 2 == 0) 0.15f else 0.06f)
+                                )
+                            }
+                        }
+
+                        // Orbiting gem sparkles
+                        for (i in 0 until 10) {
+                            val angleRad = ((rayRotation * 1.4f) + i * 36.0) * Math.PI / 180.0
+                            val dist = maxR * (if (i % 2 == 0) 0.85f else 0.72f)
+                            val sx = cx + (cos(angleRad) * dist).toFloat()
+                            val sy = cy + (sin(angleRad) * dist).toFloat()
+                            drawCircle(
+                                color = if (i % 2 == 0) accentColor else Color.White.copy(alpha = 0.9f),
+                                radius = if (i % 2 == 0) 3.4.dp.toPx() else 2.2.dp.toPx(),
+                                center = Offset(sx, sy)
+                            )
+                        }
+
+                        // Heraldic Shield Crest
+                        val shieldPath = Path().apply {
+                            moveTo(cx, cy - maxR * 0.62f)
+                            lineTo(cx + maxR * 0.48f, cy - maxR * 0.42f)
+                            lineTo(cx + maxR * 0.42f, cy + maxR * 0.16f)
+                            lineTo(cx, cy + maxR * 0.62f)
+                            lineTo(cx - maxR * 0.42f, cy + maxR * 0.16f)
+                            lineTo(cx - maxR * 0.48f, cy - maxR * 0.42f)
+                            close()
+                        }
+                        drawPath(
+                            path = shieldPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(secondaryColor, primaryColor, surfaceTintColor)
+                            )
+                        )
+                        drawPath(
+                            path = shieldPath,
+                            brush = Brush.linearGradient(listOf(accentColor, Color.White, borderColor)),
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+
+                        // Double golden laurel arc ring
+                        drawCircle(
+                            color = accentColor.copy(alpha = 0.55f),
+                            radius = maxR * 0.68f,
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .graphicsLayer {
+                                scaleX = emblemScale
+                                scaleY = emblemScale
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = league.badgeIcon,
+                            fontSize = 42.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "Félicitations !",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accentColor
+                    ),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Votre talent vous ouvre les portes d'un nouveau groupe d'élite :",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color.White.copy(alpha = 0.90f)
+                    ),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = primaryColor.copy(alpha = 0.85f),
+                    border = BorderStroke(1.5.dp, borderColor),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "${league.badgeIcon}  ${league.title}",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = league.motto,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = accentColor.copy(alpha = 0.95f)
+                            ),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Button(
+                    onClick = {
+                        audio?.playClick()
+                        onViewLeaderboard()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accentColor,
+                        contentColor = onAccentColor
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("league_promo_view_leaderboard_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.EmojiEvents,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Voir mon Classement",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                OutlinedButton(
+                    onClick = {
+                        audio?.playClick()
+                        onDismiss()
+                    },
+                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.7f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("league_promo_continue_button")
+                ) {
+                    Text(
+                        text = "Continuer l'aventure",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                     )
                 }
             }

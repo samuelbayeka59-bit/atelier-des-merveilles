@@ -125,4 +125,98 @@ class NexusAccountAndLeaderboardTest {
         assertEquals(0.0, marcRow.winRatePercent, 0.001)
         assertEquals(75.0, snap.currentUserRow.winRatePercent, 0.001)
     }
+
+    @Test
+    fun `leaderboard separates players into themed leagues every 80 levels without disclosing rule`() {
+        val bronzeLeague = WorldCatalog.leagueForLevel(80)
+        val silverLeague = WorldCatalog.leagueForLevel(81)
+        val goldLeague = WorldCatalog.leagueForLevel(161)
+
+        assertEquals(0, bronzeLeague.index)
+        assertEquals("Ligue de Bronze", bronzeLeague.title)
+        assertEquals(1, silverLeague.index)
+        assertEquals("Ligue d'Argent", silverLeague.title)
+        assertEquals(2, goldLeague.index)
+        assertEquals("Ligue d'Or", goldLeague.title)
+
+        // Ensure league titles & mottos never leak the 80-level rule
+        for (lvl in listOf(1, 80, 81, 161, 241, 401, 801, 1201)) {
+            val l = WorldCatalog.leagueForLevel(lvl)
+            assertFalse("League title leaked 80", l.title.contains("80"))
+            assertFalse("League motto leaked 80", l.motto.contains("80"))
+        }
+
+        val goldPlayer = UserProfile(
+            userId = "nx_gold",
+            displayName = "Orfé",
+            totalPointsEarned = 35_000L,
+            highestUnlockedLevel = 175L
+        )
+        val mixedPlayers = listOf(
+            LeaderboardEntry(
+                userId = "nx_bronze_1",
+                displayName = "Benoît",
+                totalPointsEarned = 90_000L,
+                highestUnlockedLevel = 45L
+            ),
+            LeaderboardEntry(
+                userId = "nx_silver_1",
+                displayName = "Sylvie",
+                totalPointsEarned = 50_000L,
+                highestUnlockedLevel = 120L
+            ),
+            LeaderboardEntry(
+                userId = "nx_gold_rival",
+                displayName = "Amina",
+                totalPointsEarned = 42_000L,
+                highestUnlockedLevel = 210L
+            )
+        )
+
+        val snap = WorldCatalog.buildLeaderboardSnapshot(goldPlayer, mixedPlayers, isCloudMode = true)
+        assertEquals("Ligue d'Or", snap.league.title)
+        assertEquals(2, snap.totalParticipantsCount)
+        assertEquals(listOf("Amina", "Orfé"), snap.topHundred.map { it.displayName })
+        assertEquals(2, snap.currentUserRow.rank)
+    }
+
+    @Test
+    fun `daily challenges rotate across days and include 10-level endurance challenges`() {
+        val day0 = WorldCatalog.dailyChallengesForDay(20_800L)
+        val day1 = WorldCatalog.dailyChallengesForDay(20_801L)
+        val day2 = WorldCatalog.dailyChallengesForDay(20_802L)
+
+        assertEquals(4, day0.size)
+        assertEquals(4, day1.size)
+        assertTrue("Consecutive days must rotate challenges", day0.map { it.id } != day1.map { it.id })
+        assertTrue("Day 2 must rotate challenges", day1.map { it.id } != day2.map { it.id })
+
+        val weekPoolIds = (20_800L..20_810L).flatMap { d -> WorldCatalog.dailyChallengesForDay(d) }
+        assertTrue(
+            "Rotating daily challenges must sometimes require 10 levels",
+            weekPoolIds.any { it.targetCount == 10 }
+        )
+    }
+
+    @Test
+    fun `weekly login streak restarts cleanly after day 7`() {
+        val day7 = 20_800L
+        val endOfWeek1 = UserProfile(loginStreakDays = 7L, lastLoginStreakDay = day7)
+        assertEquals(7, endOfWeek1.currentWeekStreakDay(day7))
+        assertEquals(1, endOfWeek1.currentWeekNumber(day7))
+
+        // At start of day 8 before today's check-in, weekly tracker resets to 0/7 (Week 2)
+        assertEquals(0, endOfWeek1.currentWeekStreakDay(day7 + 1L))
+        assertEquals(2, endOfWeek1.currentWeekNumber(day7 + 1L))
+
+        // After checking in on day 8 (loginStreakDays = 8), it displays 1/7 (Week 2)
+        val day8Checked = UserProfile(loginStreakDays = 8L, lastLoginStreakDay = day7 + 1L)
+        assertEquals(1, day8Checked.currentWeekStreakDay(day7 + 1L))
+        assertEquals(2, day8Checked.currentWeekNumber(day7 + 1L))
+
+        // Day 14 displays 7/7 (Week 2)
+        val day14Checked = UserProfile(loginStreakDays = 14L, lastLoginStreakDay = day7 + 7L)
+        assertEquals(7, day14Checked.currentWeekStreakDay(day7 + 7L))
+        assertEquals(2, day14Checked.currentWeekNumber(day7 + 7L))
+    }
 }

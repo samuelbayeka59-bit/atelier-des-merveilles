@@ -47,7 +47,8 @@ object PuzzleSessionCodec {
                 if (session.isOutOfMoves) 1 else 0,
                 session.remainingTimeSeconds,
                 if (session.isOutOfTime) 1 else 0,
-                if (session.hasRecordedLossForAttempt) 1 else 0
+                if (session.hasRecordedLossForAttempt) 1 else 0,
+                if (session.usedHintInRun) 1 else 0
             ).joinToString("|")
         ).append('\n')
 
@@ -97,6 +98,7 @@ object PuzzleSessionCodec {
             val remainingTimeSeconds = sessParts[6].toInt().coerceAtLeast(0)
             val isOutOfTime = sessParts[7].toInt() == 1
             val hasRecordedLoss = sessParts[8].toInt() == 1
+            val usedHintInRun = sessParts.getOrNull(9)?.toIntOrNull() == 1
 
             val initialCells = parseCellsLine(lines[3], expectedCellCount) ?: return null
             val currentCells = parseCellsLine(lines[4], expectedCellCount) ?: return null
@@ -139,7 +141,8 @@ object PuzzleSessionCodec {
                 isOutOfMoves = isOutOfMoves,
                 remainingTimeSeconds = remainingTimeSeconds,
                 isOutOfTime = isOutOfTime,
-                hasRecordedLossForAttempt = hasRecordedLoss
+                hasRecordedLossForAttempt = hasRecordedLoss,
+                usedHintInRun = usedHintInRun
             )
         }.getOrNull()
     }

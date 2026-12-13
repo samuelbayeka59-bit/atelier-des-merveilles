@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,11 +29,11 @@ import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,19 +47,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.LeaderboardDisplayRow
+import com.example.data.model.LeaderboardLeague
 import com.example.data.model.WorldCatalog
 import com.example.i18n.AtelierStrings
 import com.example.i18n.LocalAtelierStrings
@@ -125,22 +131,55 @@ fun ProfileAndTrophiesScreen(
         }
 
         if (selectedTab == 0) {
+            val league = snapshot.league
+            val primaryColor = Color(league.primaryHex)
+            val secondaryColor = Color(league.secondaryHex)
+            val accentColor = Color(league.accentHex)
+            val borderColor = Color(league.borderHex)
+            val surfaceTintColor = Color(league.surfaceTintHex)
+            val onAccentColor = Color(league.onAccentHex)
+            val selfWinPct = formatWinPercentage(profile)
+
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                surfaceTintColor.copy(alpha = 0.28f),
+                                MaterialTheme.colorScheme.background
+                            )
+                        )
+                    ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                // Global Rank Summary Banner
+                // Premium League Header Card
                 item {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = SapphireDeep),
-                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = surfaceTintColor),
+                        border = BorderStroke(1.5.dp, borderColor.copy(alpha = 0.85f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                        shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 600.dp)
+                            .widthIn(max = 640.dp)
+                            .testTag("league_header_banner")
                     ) {
-                        Column(modifier = Modifier.padding(18.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            secondaryColor,
+                                            primaryColor,
+                                            surfaceTintColor
+                                        )
+                                    )
+                                )
+                                .padding(18.dp)
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -150,35 +189,47 @@ fun ProfileAndTrophiesScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Public,
-                                        contentDescription = null,
-                                        tint = GoldBright,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accentColor.copy(alpha = 0.16f),
+                                        border = BorderStroke(1.5.dp, borderColor),
+                                        modifier = Modifier.size(50.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = league.badgeIcon,
+                                                fontSize = 24.sp
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     Column {
                                         Text(
-                                            text = strings.globalRankTitle,
-                                            style = MaterialTheme.typography.titleLarge,
+                                            text = league.title,
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.ExtraBold
+                                            ),
                                             color = Color.White
                                         )
                                         Text(
                                             text = when {
                                                 !isCloudMode && snapshot.currentUserRow.rank == 0 ->
-                                                    "Mode Visiteur • Non inscrit au classement"
-                                                snapshot.isCloudSource -> strings.cloudLeagueLive
-                                                else -> strings.top100LeagueSubtitle
+                                                    "Mode Visiteur • Non inscrit au groupe"
+                                                snapshot.isCloudSource ->
+                                                    "Classement Officiel en Direct • Top 100"
+                                                else ->
+                                                    "Classement du Groupe • Top 100"
                                             },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFFB8C6DB)
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = accentColor
                                         )
                                     }
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
-                                    color = GoldBright,
-                                    shape = RoundedCornerShape(14.dp)
+                                    color = accentColor,
+                                    shape = RoundedCornerShape(14.dp),
+                                    shadowElevation = 2.dp
                                 ) {
                                     Text(
                                         text = if (snapshot.currentUserRow.rank > 0) {
@@ -187,22 +238,62 @@ fun ProfileAndTrophiesScreen(
                                             "Visiteur"
                                         },
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SapphireDeep,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = onAccentColor,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                             }
+
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = if (snapshot.currentUserRow.rank > 0) {
-                                    strings.architectPointsSummary(profile.displayName, profile.totalPointsEarned)
-                                } else {
-                                    "Mode Visiteur : vous jouez librement sans apparaître dans le classement mondial (${profile.totalPointsEarned} pts locaux)."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFE0E8F5)
+                                text = league.motto,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.86f)
                             )
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // Compact Player League Stats Strip
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.Black.copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, borderColor.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    LeagueStatChip(
+                                        label = "Architecte",
+                                        value = profile.displayName,
+                                        accentColor = accentColor,
+                                        modifier = Modifier.weight(1.25f)
+                                    )
+                                    LeagueStatChip(
+                                        label = "Niveau",
+                                        value = "Niv. ${profile.highestUnlockedLevel}",
+                                        accentColor = accentColor,
+                                        modifier = Modifier.weight(0.85f)
+                                    )
+                                    LeagueStatChip(
+                                        label = "Victoires",
+                                        value = selfWinPct,
+                                        accentColor = accentColor,
+                                        modifier = Modifier.weight(0.85f)
+                                    )
+                                    LeagueStatChip(
+                                        label = "Points",
+                                        value = formatLeaguePoints(profile.totalPointsEarned),
+                                        accentColor = accentColor,
+                                        modifier = Modifier.weight(1.0f)
+                                    )
+                                }
+                            }
+
                             if (!isCloudMode) {
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Button(
@@ -211,8 +302,8 @@ fun ProfileAndTrophiesScreen(
                                         onOpenNexusAuth()
                                     },
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = GoldBright,
-                                        contentColor = SapphireDeep
+                                        containerColor = accentColor,
+                                        contentColor = onAccentColor
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
@@ -227,27 +318,155 @@ fun ProfileAndTrophiesScreen(
                             }
                         }
                     }
+                    Spacer(modifier = Modifier.height(14.dp))
                 }
 
+                // Premium League-Themed Table Header
                 item {
-                    Text(
-                        text = strings.top100Header,
-                        style = MaterialTheme.typography.titleLarge,
+                    Surface(
+                        color = primaryColor,
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                        border = BorderStroke(1.25.dp, borderColor.copy(alpha = 0.8f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 600.dp)
-                            .padding(top = 4.dp)
-                    )
+                            .widthIn(max = 640.dp)
+                            .testTag("league_leaderboard_table_header")
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(secondaryColor, primaryColor, secondaryColor)
+                                    )
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${league.badgeIcon}  Top 100 • ${league.title}",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accentColor
+                                    )
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = accentColor.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, borderColor.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "${snapshot.totalParticipantsCount} classé${if (snapshot.totalParticipantsCount > 1) "s" else ""}",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            color = accentColor
+                                        ),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(color = borderColor.copy(alpha = 0.4f), thickness = 1.dp)
+
+                            // Table Column Headers
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(surfaceTintColor.copy(alpha = 0.68f))
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "#",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accentColor
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.width(38.dp)
+                                )
+                                Text(
+                                    text = "Joueur",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accentColor
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1.30f)
+                                        .padding(start = 6.dp)
+                                )
+                                Text(
+                                    text = "Niv.",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accentColor
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(0.56f)
+                                )
+                                Text(
+                                    text = "Victoire",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accentColor
+                                    ),
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(0.68f)
+                                )
+                                Text(
+                                    text = "Points",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = accentColor
+                                    ),
+                                    textAlign = TextAlign.End,
+                                    modifier = Modifier.weight(0.86f)
+                                )
+                            }
+                        }
+                    }
                 }
 
-                items(snapshot.topHundred, key = { "top_${it.rank}_${it.userId}" }) { row ->
-                    LeaderboardRowCard(
-                        row = row,
-                        strings = strings,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp)
-                    )
+                if (snapshot.topHundred.isEmpty()) {
+                    item {
+                        Surface(
+                            color = surfaceTintColor,
+                            shape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp),
+                            border = BorderStroke(1.dp, borderColor.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 640.dp)
+                        ) {
+                            Text(
+                                text = "Aucun autre architecte classé dans la ${league.title} pour le moment. Connectez votre compte Nexus pour inscrire votre rang !",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(20.dp)
+                            )
+                        }
+                    }
+                } else {
+                    val lastTopIdx = snapshot.topHundred.lastIndex
+                    itemsIndexed(
+                        items = snapshot.topHundred,
+                        key = { _, it -> "top_${it.rank}_${it.userId}" }
+                    ) { index, row ->
+                        LeagueTableRow(
+                            row = row,
+                            league = league,
+                            strings = strings,
+                            isEvenRow = index % 2 == 0,
+                            isLastRow = index == lastTopIdx,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 640.dp)
+                        )
+                    }
                 }
 
                 if (snapshot.currentUserRow.rank > 100) {
@@ -256,49 +475,62 @@ fun ProfileAndTrophiesScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 600.dp)
-                                .padding(vertical = 4.dp)
+                                .widthIn(max = 640.dp)
+                                .padding(vertical = 8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = accentColor
                             )
                             Text(
                                 text = strings.yourCurrentRank,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = GoldBurnished,
+                                color = accentColor,
                                 fontWeight = FontWeight.Bold
                             )
                         }
                     }
 
                     item {
-                        LeaderboardRowCard(
-                            row = snapshot.currentUserRow,
-                            strings = strings,
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(1.5.dp, borderColor),
+                            color = surfaceTintColor,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .widthIn(max = 600.dp)
+                                .widthIn(max = 640.dp)
                                 .testTag("leaderboard_user_rank_card")
-                        )
+                        ) {
+                            LeagueTableRow(
+                                row = snapshot.currentUserRow,
+                                league = league,
+                                strings = strings,
+                                isEvenRow = true,
+                                isLastRow = true,
+                                standaloneCard = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
                 item {
+                    Spacer(modifier = Modifier.height(12.dp))
                     Card(
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                            containerColor = surfaceTintColor.copy(alpha = 0.82f)
                         ),
+                        border = BorderStroke(1.dp, borderColor.copy(alpha = 0.45f)),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .widthIn(max = 600.dp)
+                            .widthIn(max = 640.dp)
                     ) {
                         Text(
-                            text = strings.realRankEmptyHint,
+                            text = "Votre position dans la ${league.title} est calculée en temps réel selon vos points cumulés. Progressez dans les mondes pour accéder aux divisions supérieures !",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = Color.White.copy(alpha = 0.86f),
                             modifier = Modifier.padding(14.dp)
                         )
                     }
@@ -357,6 +589,12 @@ fun ProfileAndTrophiesScreen(
                                             },
                                             style = MaterialTheme.typography.titleMedium,
                                             color = GoldBurnished
+                                        )
+                                        Text(
+                                            text = "${snapshot.league.badgeIcon} ${snapshot.league.title}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = Color(snapshot.league.borderHex),
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 }
@@ -626,94 +864,211 @@ fun ProfileAndTrophiesScreen(
     }
 }
 
+private fun formatLeaguePoints(points: Long): String {
+    val digits = points.coerceAtLeast(0L).toString()
+    if (digits.length <= 3) return digits
+    val sb = StringBuilder(digits.length + digits.length / 3)
+    var count = 0
+    for (i in digits.length - 1 downTo 0) {
+        if (count > 0 && count % 3 == 0) sb.append(' ')
+        sb.append(digits[i])
+        count++
+    }
+    return sb.reverse().toString()
+}
+
 @Composable
-private fun LeaderboardRowCard(
-    row: LeaderboardDisplayRow,
-    strings: AtelierStrings,
+private fun LeagueStatChip(
+    label: String,
+    value: String,
+    accentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    Column(
+        modifier = modifier.padding(horizontal = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.7f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = FontWeight.ExtraBold,
+                color = accentColor
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun LeagueTableRow(
+    row: LeaderboardDisplayRow,
+    league: LeaderboardLeague,
+    strings: AtelierStrings,
+    isEvenRow: Boolean,
+    isLastRow: Boolean,
+    standaloneCard: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val primaryColor = Color(league.primaryHex)
+    val accentColor = Color(league.accentHex)
+    val borderColor = Color(league.borderHex)
+    val surfaceTintColor = Color(league.surfaceTintHex)
+
+    val rowShape = when {
+        standaloneCard -> RoundedCornerShape(18.dp)
+        isLastRow -> RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
+        else -> RoundedCornerShape(0.dp)
+    }
+
     val badgeColor = when (row.rank) {
         1 -> Color(0xFFFFD700)
-        2 -> Color(0xFFC0C0C0)
+        2 -> Color(0xFFD8DEE9)
         3 -> Color(0xFFCD7F32)
-        else -> MaterialTheme.colorScheme.surfaceVariant
+        else -> primaryColor.copy(alpha = 0.85f)
     }
-    val badgeTextColor = if (row.rank <= 3) SapphireDeep else MaterialTheme.colorScheme.onSurfaceVariant
+    val badgeTextColor = if (row.rank <= 3) SapphireDeep else Color.White
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (row.isCurrentUser) {
-                GoldBright.copy(alpha = 0.16f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = if (row.isCurrentUser) BorderStroke(1.5.dp, GoldBurnished) else null,
-        shape = RoundedCornerShape(16.dp),
+    val played = row.gamesWonCount + row.gamesLostCount
+    val winPctText = formatWinPercentage(row.winRatePercent, played)
+    val winPctColor = when {
+        played <= 0L -> Color.White.copy(alpha = 0.65f)
+        row.winRatePercent >= 50.0 -> Color(0xFF6EE7B7)
+        else -> accentColor
+    }
+
+    val baseBg = when {
+        row.isCurrentUser -> accentColor.copy(alpha = 0.22f)
+        row.rank == 1 -> Color(0xFFFFD700).copy(alpha = 0.14f)
+        row.rank == 2 -> Color(0xFFE2E8F0).copy(alpha = 0.10f)
+        row.rank == 3 -> Color(0xFFCD7F32).copy(alpha = 0.12f)
+        isEvenRow -> surfaceTintColor
+        else -> primaryColor.copy(alpha = 0.72f)
+    }
+
+    Box(
         modifier = modifier
+            .clip(rowShape)
+            .background(baseBg)
+            .border(
+                width = if (row.isCurrentUser) 1.75.dp else 0.75.dp,
+                color = if (row.isCurrentUser) accentColor else borderColor.copy(alpha = 0.35f),
+                shape = rowShape
+            )
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = badgeColor,
-                modifier = Modifier.size(38.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Surface(
+                    shape = CircleShape,
+                    color = badgeColor,
+                    border = if (row.rank <= 3) BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)) else BorderStroke(1.dp, borderColor.copy(alpha = 0.45f)),
+                    modifier = Modifier.size(34.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (row.rank == 1) "👑" else "#${row.rank}",
+                            fontSize = if (row.rank == 1) 15.sp else 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = badgeTextColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1.30f)
+                        .padding(start = 8.dp, end = 4.dp)
+                ) {
                     Text(
-                        text = "#${row.rank}",
-                        style = MaterialTheme.typography.labelLarge,
+                        text = if (row.isCurrentUser) "${row.displayName} ${strings.youTag}" else row.displayName,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = if (row.isCurrentUser || row.rank <= 3) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            color = if (row.isCurrentUser) accentColor else Color.White
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (row.rank <= 3) {
+                        Text(
+                            text = when (row.rank) {
+                                1 -> "Leader du groupe"
+                                2 -> "2e du groupe"
+                                else -> "3e du groupe"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = badgeColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Text(
+                    text = "${row.highestLevel}",
+                    style = MaterialTheme.typography.bodySmall.copy(
                         fontWeight = FontWeight.Bold,
-                        color = badgeTextColor
+                        color = Color.White.copy(alpha = 0.92f)
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(0.56f)
+                )
+
+                Text(
+                    text = winPctText,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        color = winPctColor
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .weight(0.68f)
+                        .testTag("leaderboard_row_win_rate_${row.rank}")
+                )
+
+                Row(
+                    modifier = Modifier.weight(0.86f),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (row.rank <= 3) {
+                        Icon(
+                            imageVector = Icons.Filled.EmojiEvents,
+                            contentDescription = null,
+                            tint = badgeColor,
+                            modifier = Modifier
+                                .size(13.dp)
+                                .padding(end = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = formatLeaguePoints(row.totalPointsEarned),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (row.rank == 1 || row.isCurrentUser) accentColor else Color.White
+                        ),
+                        textAlign = TextAlign.End,
+                        maxLines = 1
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            val played = row.gamesWonCount + row.gamesLostCount
-            val winPctText = formatWinPercentage(row.winRatePercent, played)
-            val winPctColor = when {
-                played <= 0L -> MaterialTheme.colorScheme.onSurfaceVariant
-                row.winRatePercent >= 50.0 -> EmeraldBuilt
-                else -> GoldBurnished
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (row.isCurrentUser) "${row.displayName} ${strings.youTag}" else row.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (row.isCurrentUser || row.rank <= 3) FontWeight.Bold else FontWeight.Medium
-                )
-                Text(
-                    text = strings.levelOf5000Short(row.highestLevel),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = strings.leaderboardWinRateShort(winPctText),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = winPctColor,
-                    modifier = Modifier.testTag("leaderboard_row_win_rate_${row.rank}")
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (row.rank <= 3) {
-                    Icon(
-                        imageVector = Icons.Filled.EmojiEvents,
-                        contentDescription = null,
-                        tint = AmberStar,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                Text(
-                    text = "${row.totalPointsEarned} ${strings.ptsUnit}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = GoldBurnished
+            if (!isLastRow) {
+                HorizontalDivider(
+                    color = borderColor.copy(alpha = 0.22f),
+                    thickness = 0.6.dp
                 )
             }
         }

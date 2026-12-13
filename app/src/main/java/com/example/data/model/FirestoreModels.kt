@@ -114,8 +114,18 @@ data class UserProfile(
     fun currentWeekStreakDay(todayDay: Long): Int {
         if (loginStreakDays <= 0L || lastLoginStreakDay <= 0L) return 0
         if (todayDay - lastLoginStreakDay > 1L) return 0
+        if (lastLoginStreakDay < todayDay && (loginStreakDays % 7L == 0L)) return 0
         val dayInCycle = ((loginStreakDays - 1L) % 7L).toInt() + 1
         return dayInCycle.coerceIn(1, 7)
+    }
+
+    fun currentWeekNumber(todayDay: Long): Int {
+        if (loginStreakDays <= 0L || lastLoginStreakDay <= 0L) return 1
+        if (todayDay - lastLoginStreakDay > 1L) return 1
+        if (lastLoginStreakDay < todayDay && (loginStreakDays % 7L == 0L)) {
+            return (loginStreakDays / 7L).toInt() + 1
+        }
+        return ((loginStreakDays - 1L) / 7L).toInt() + 1
     }
 
     companion object {

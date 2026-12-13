@@ -263,7 +263,7 @@ class GameRepository(
         val remoteJob = launch {
             db.collection("leaderboard")
                 .orderBy("totalPointsEarned", Query.Direction.DESCENDING)
-                .limit(100)
+                .limit(500)
                 .snapshots()
                 .catch { error ->
                     if (error is CancellationException) throw error

@@ -93,19 +93,46 @@ data class LeaderboardDisplayRow(
     val winRatePercent: Double = 0.0
 )
 
+data class LeaderboardLeague(
+    val index: Int,
+    val title: String,
+    val shortName: String,
+    val badgeIcon: String,
+    val primaryHex: Long,
+    val secondaryHex: Long,
+    val accentHex: Long,
+    val borderHex: Long,
+    val surfaceTintHex: Long,
+    val onAccentHex: Long,
+    val motto: String
+)
+
 data class LeaderboardSnapshot(
     val topHundred: List<LeaderboardDisplayRow>,
     val currentUserRow: LeaderboardDisplayRow,
     val totalParticipantsCount: Int,
-    val isCloudSource: Boolean
+    val isCloudSource: Boolean,
+    val league: LeaderboardLeague = WorldCatalog.leagueForLevel(1)
 )
+
+enum class DailyChallengeMetric {
+    WINS,
+    THREE_STARS,
+    SANCTUARIES,
+    CRYSTALS,
+    NO_HINT_WINS,
+    HARD_BONUS_WINS,
+    STARS_EARNED,
+    BEST_COMBO
+}
 
 data class DailyChallengeSpec(
     val id: String,
     val title: String,
     val description: String,
     val targetCount: Int,
-    val rewardDiamonds: Long
+    val rewardDiamonds: Long,
+    val metric: DailyChallengeMetric = DailyChallengeMetric.WINS
 )
 
 object WorldCatalog {
@@ -132,36 +159,194 @@ object WorldCatalog {
             monuments[idx].id to monuments.getOrNull(idx - 1)
         }
 
-    val dailyChallenges: List<DailyChallengeSpec> = listOf(
+    private val precisionChallengesPool = listOf(
         DailyChallengeSpec(
-            id = "ch_three_stars_1",
+            id = "d_3star_1",
             title = "Précision d'Architecte",
             description = "Terminer 1 niveau avec 3 étoiles aujourd'hui",
             targetCount = 1,
-            rewardDiamonds = 3L
+            rewardDiamonds = 3L,
+            metric = DailyChallengeMetric.THREE_STARS
         ),
         DailyChallengeSpec(
-            id = "ch_wins_3",
-            title = "Série Victorieuse",
-            description = "Remporter 3 niveaux aujourd'hui",
-            targetCount = 3,
-            rewardDiamonds = 4L
+            id = "d_3star_2",
+            title = "Double Maîtrise",
+            description = "Terminer 2 niveaux avec 3 étoiles aujourd'hui",
+            targetCount = 2,
+            rewardDiamonds = 5L,
+            metric = DailyChallengeMetric.THREE_STARS
         ),
         DailyChallengeSpec(
-            id = "ch_sanctuaries_12",
-            title = "Maître de Lumière",
-            description = "Illuminer 12 sanctuaires aujourd'hui",
-            targetCount = 12,
-            rewardDiamonds = 5L
+            id = "d_stars_15",
+            title = "Pluie d'Étoiles",
+            description = "Cumuler 15 étoiles de victoire aujourd'hui",
+            targetCount = 15,
+            rewardDiamonds = 6L,
+            metric = DailyChallengeMetric.STARS_EARNED
         ),
         DailyChallengeSpec(
-            id = "ch_wins_5",
-            title = "Stratège Infatigable",
-            description = "Remporter 5 niveaux (ou 1 Boss/Fantastique)",
-            targetCount = 5,
-            rewardDiamonds = 7L
+            id = "d_3star_4",
+            title = "Perfection Royale",
+            description = "Terminer 4 niveaux avec 3 étoiles aujourd'hui",
+            targetCount = 4,
+            rewardDiamonds = 8L,
+            metric = DailyChallengeMetric.THREE_STARS
+        ),
+        DailyChallengeSpec(
+            id = "d_stars_24",
+            title = "Constellation d'Or",
+            description = "Cumuler 24 étoiles de victoire aujourd'hui",
+            targetCount = 24,
+            rewardDiamonds = 10L,
+            metric = DailyChallengeMetric.STARS_EARNED
         )
     )
+
+    private val enduranceChallengesPool = listOf(
+        DailyChallengeSpec(
+            id = "d_wins_10",
+            title = "Marathon des 10 Niveaux",
+            description = "Jouer et remporter 10 niveaux aujourd'hui",
+            targetCount = 10,
+            rewardDiamonds = 12L,
+            metric = DailyChallengeMetric.WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_wins_4",
+            title = "Élan de l'Atelier",
+            description = "Remporter 4 niveaux aujourd'hui",
+            targetCount = 4,
+            rewardDiamonds = 4L,
+            metric = DailyChallengeMetric.WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_wins_7",
+            title = "Ascension Soutenue",
+            description = "Remporter 7 niveaux aujourd'hui",
+            targetCount = 7,
+            rewardDiamonds = 8L,
+            metric = DailyChallengeMetric.WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_nohint_10",
+            title = "Défi Pur : 10 Niveaux",
+            description = "Remporter 10 niveaux sans aucun indice aujourd'hui",
+            targetCount = 10,
+            rewardDiamonds = 15L,
+            metric = DailyChallengeMetric.NO_HINT_WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_wins_5",
+            title = "Série Victorieuse",
+            description = "Remporter 5 niveaux aujourd'hui",
+            targetCount = 5,
+            rewardDiamonds = 5L,
+            metric = DailyChallengeMetric.WINS
+        )
+    )
+
+    private val lightChallengesPool = listOf(
+        DailyChallengeSpec(
+            id = "d_sanc_12",
+            title = "Porteur de Lumière",
+            description = "Illuminer 12 sanctuaires aujourd'hui",
+            targetCount = 12,
+            rewardDiamonds = 4L,
+            metric = DailyChallengeMetric.SANCTUARIES
+        ),
+        DailyChallengeSpec(
+            id = "d_cryst_10",
+            title = "Éclat des Cristaux",
+            description = "Allumer 10 cristaux d'énergie aujourd'hui",
+            targetCount = 10,
+            rewardDiamonds = 5L,
+            metric = DailyChallengeMetric.CRYSTALS
+        ),
+        DailyChallengeSpec(
+            id = "d_sanc_24",
+            title = "Grand Illuminateur",
+            description = "Illuminer 24 sanctuaires aujourd'hui",
+            targetCount = 24,
+            rewardDiamonds = 7L,
+            metric = DailyChallengeMetric.SANCTUARIES
+        ),
+        DailyChallengeSpec(
+            id = "d_cryst_18",
+            title = "Maître des Relais",
+            description = "Allumer 18 cristaux d'énergie aujourd'hui",
+            targetCount = 18,
+            rewardDiamonds = 8L,
+            metric = DailyChallengeMetric.CRYSTALS
+        ),
+        DailyChallengeSpec(
+            id = "d_sanc_35",
+            title = "Aube des Sanctuaires",
+            description = "Illuminer 35 sanctuaires aujourd'hui",
+            targetCount = 35,
+            rewardDiamonds = 11L,
+            metric = DailyChallengeMetric.SANCTUARIES
+        )
+    )
+
+    private val masteryChallengesPool = listOf(
+        DailyChallengeSpec(
+            id = "d_nohint_3",
+            title = "Esprit Clairvoyant",
+            description = "Remporter 3 niveaux sans utiliser d'indice",
+            targetCount = 3,
+            rewardDiamonds = 5L,
+            metric = DailyChallengeMetric.NO_HINT_WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_combo_4",
+            title = "Étincelle Enchaînée",
+            description = "Réussir un combo de 4 coups dans un niveau",
+            targetCount = 4,
+            rewardDiamonds = 6L,
+            metric = DailyChallengeMetric.BEST_COMBO
+        ),
+        DailyChallengeSpec(
+            id = "d_hard_5",
+            title = "Stratège Infatigable",
+            description = "Remporter 5 niveaux (ou 1 Boss / Fantastique)",
+            targetCount = 5,
+            rewardDiamonds = 7L,
+            metric = DailyChallengeMetric.HARD_BONUS_WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_nohint_6",
+            title = "Maître Autonome",
+            description = "Remporter 6 niveaux sans utiliser d'indice",
+            targetCount = 6,
+            rewardDiamonds = 9L,
+            metric = DailyChallengeMetric.NO_HINT_WINS
+        ),
+        DailyChallengeSpec(
+            id = "d_combo_6",
+            title = "Foudre d'Architecte",
+            description = "Réussir un combo de 6 coups dans un niveau",
+            targetCount = 6,
+            rewardDiamonds = 10L,
+            metric = DailyChallengeMetric.BEST_COMBO
+        )
+    )
+
+    fun dailyChallengesForDay(epochDay: Long): List<DailyChallengeSpec> {
+        val safeDay = epochDay.coerceAtLeast(0L)
+        val idx1 = ((safeDay) % precisionChallengesPool.size).toInt()
+        val idx2 = ((safeDay + (safeDay / 5L) * 2L) % enduranceChallengesPool.size).toInt()
+        val idx3 = ((safeDay * 2L + 1L) % lightChallengesPool.size).toInt()
+        val idx4 = ((safeDay * 3L + (safeDay / 3L)) % masteryChallengesPool.size).toInt()
+        return listOf(
+            precisionChallengesPool[idx1],
+            enduranceChallengesPool[idx2],
+            lightChallengesPool[idx3],
+            masteryChallengesPool[idx4]
+        )
+    }
+
+    val dailyChallenges: List<DailyChallengeSpec>
+        get() = dailyChallengesForDay(System.currentTimeMillis() / 86_400_000L)
 
     val wheelSegments: List<WheelRewardSpec> = listOf(
         WheelRewardSpec(0, "+50 Points d'Atelier", "+50 pts", weight = 30, addPoints = 50L, colorHex = 0xFF1F385C),
@@ -448,12 +633,202 @@ object WorldCatalog {
         return "$motif $localIndex/50"
     }
 
+    private const val LEVELS_PER_LEAGUE = 80
+
+    private val baseLeagues: List<LeaderboardLeague> = listOf(
+        LeaderboardLeague(
+            index = 0,
+            title = "Ligue de Bronze",
+            shortName = "Bronze",
+            badgeIcon = "🥉",
+            primaryHex = 0xFF3E2212,
+            secondaryHex = 0xFF6B3A1E,
+            accentHex = 0xFFE59A54,
+            borderHex = 0xFFCD7F32,
+            surfaceTintHex = 0xFF28160C,
+            onAccentHex = 0xFF241207,
+            motto = "Les premiers maîtres forgent leur nom dans le bronze patiné."
+        ),
+        LeaderboardLeague(
+            index = 1,
+            title = "Ligue d'Argent",
+            shortName = "Argent",
+            badgeIcon = "🥈",
+            primaryHex = 0xFF263344,
+            secondaryHex = 0xFF475B75,
+            accentHex = 0xFFE2E8F0,
+            borderHex = 0xFFCBD5E1,
+            surfaceTintHex = 0xFF1A2431,
+            onAccentHex = 0xFF141D29,
+            motto = "L'éclat pur de l'argent distingue les bâtisseurs d'élite."
+        ),
+        LeaderboardLeague(
+            index = 2,
+            title = "Ligue d'Or",
+            shortName = "Or",
+            badgeIcon = "🥇",
+            primaryHex = 0xFF3F2B06,
+            secondaryHex = 0xFF7C550E,
+            accentHex = 0xFFFFD54F,
+            borderHex = 0xFFF5C451,
+            surfaceTintHex = 0xFF2B1D05,
+            onAccentHex = 0xFF2B1C02,
+            motto = "Seuls les stratèges couronnés brillent dans l'Or impérial."
+        ),
+        LeaderboardLeague(
+            index = 3,
+            title = "Ligue de Platine",
+            shortName = "Platine",
+            badgeIcon = "💠",
+            primaryHex = 0xFF112E42,
+            secondaryHex = 0xFF235A7E,
+            accentHex = 0xFF93E5FF,
+            borderHex = 0xFF56CCF2,
+            surfaceTintHex = 0xFF0C202F,
+            onAccentHex = 0xFF091D2B,
+            motto = "Un cercle cristallin réservé aux esprits d'une précision rare."
+        ),
+        LeaderboardLeague(
+            index = 4,
+            title = "Ligue d'Émeraude",
+            shortName = "Émeraude",
+            badgeIcon = "❇️",
+            primaryHex = 0xFF083125,
+            secondaryHex = 0xFF116149,
+            accentHex = 0xFF6EE7B7,
+            borderHex = 0xFF10B981,
+            surfaceTintHex = 0xFF06241B,
+            onAccentHex = 0xFF042219,
+            motto = "La noblesse d'émeraude rayonne au-dessus des cités conquises."
+        ),
+        LeaderboardLeague(
+            index = 5,
+            title = "Ligue de Saphir",
+            shortName = "Saphir",
+            badgeIcon = "🔷",
+            primaryHex = 0xFF0E214A,
+            secondaryHex = 0xFF1E4494,
+            accentHex = 0xFF93C5FD,
+            borderHex = 0xFF3B82F6,
+            surfaceTintHex = 0xFF091633,
+            onAccentHex = 0xFF08142E,
+            motto = "Les grands architectes des cieux règnent sous la voûte de Saphir."
+        ),
+        LeaderboardLeague(
+            index = 6,
+            title = "Ligue de Rubis",
+            shortName = "Rubis",
+            badgeIcon = "♦️",
+            primaryHex = 0xFF420C1A,
+            secondaryHex = 0xFF831835,
+            accentHex = 0xFFFDA4AF,
+            borderHex = 0xFFF43F5E,
+            surfaceTintHex = 0xFF2E0812,
+            onAccentHex = 0xFF2E0610,
+            motto = "La flamme du Rubis consacre les conquérants les plus tenaces."
+        ),
+        LeaderboardLeague(
+            index = 7,
+            title = "Ligue d'Améthyste",
+            shortName = "Améthyste",
+            badgeIcon = "🔮",
+            primaryHex = 0xFF2B1049,
+            secondaryHex = 0xFF562192,
+            accentHex = 0xFFD8B4FE,
+            borderHex = 0xFFA855F7,
+            surfaceTintHex = 0xFF1E0B33,
+            onAccentHex = 0xFF1F0A38,
+            motto = "L'ordre mystique d'Améthyste veille sur les sanctuaires profonds."
+        ),
+        LeaderboardLeague(
+            index = 8,
+            title = "Ligue de Diamant",
+            shortName = "Diamant",
+            badgeIcon = "💎",
+            primaryHex = 0xFF08323F,
+            secondaryHex = 0xFF12657D,
+            accentHex = 0xFFA5F3FC,
+            borderHex = 0xFF22D3EE,
+            surfaceTintHex = 0xFF05232C,
+            onAccentHex = 0xFF042029,
+            motto = "Pur, indomptable et éclatant : bienvenue parmi les Diamants."
+        ),
+        LeaderboardLeague(
+            index = 9,
+            title = "Ligue d'Obsidienne",
+            shortName = "Obsidienne",
+            badgeIcon = "⚔️",
+            primaryHex = 0xFF161824,
+            secondaryHex = 0xFF313552,
+            accentHex = 0xFFFCD34D,
+            borderHex = 0xFFF59E0B,
+            surfaceTintHex = 0xFF0E1018,
+            onAccentHex = 0xFF181408,
+            motto = "Forgée dans la pierre volcanique et l'or des maîtres anciens."
+        ),
+        LeaderboardLeague(
+            index = 10,
+            title = "Ligue Astrale",
+            shortName = "Astrale",
+            badgeIcon = "🌟",
+            primaryHex = 0xFF391807,
+            secondaryHex = 0xFF743310,
+            accentHex = 0xFFFDBA74,
+            borderHex = 0xFFFB923C,
+            surfaceTintHex = 0xFF271005,
+            onAccentHex = 0xFF291004,
+            motto = "Au-delà des horizons terrestres, les astres guident vos tracés."
+        ),
+        LeaderboardLeague(
+            index = 11,
+            title = "Ligue Céleste",
+            shortName = "Céleste",
+            badgeIcon = "✨",
+            primaryHex = 0xFF300D3F,
+            secondaryHex = 0xFF631C80,
+            accentHex = 0xFFF5D0FE,
+            borderHex = 0xFFE879F9,
+            surfaceTintHex = 0xFF21092B,
+            onAccentHex = 0xFF23082E,
+            motto = "L'harmonie céleste réunit les bâtisseurs légendaires."
+        )
+    )
+
+    fun leagueIndexForLevel(highestLevel: Int): Int =
+        ((highestLevel.coerceAtLeast(1) - 1) / LEVELS_PER_LEAGUE)
+
+    fun leagueForIndex(index: Int): LeaderboardLeague {
+        val safeIdx = index.coerceAtLeast(0)
+        if (safeIdx < baseLeagues.size) return baseLeagues[safeIdx]
+        val tierAbove = safeIdx - baseLeagues.size + 1
+        val romanSuffix = when (tierAbove) {
+            1 -> "I"
+            2 -> "II"
+            3 -> "III"
+            4 -> "IV"
+            5 -> "V"
+            else -> "$tierAbove"
+        }
+        val cyclicPalette = baseLeagues[(safeIdx % 4) + 8]
+        return cyclicPalette.copy(
+            index = safeIdx,
+            title = "Panthéon Légendaire $romanSuffix",
+            shortName = "Légendaire $romanSuffix",
+            badgeIcon = "👑",
+            motto = "Le sommet suprême où s'affrontent les immortels de l'Atelier."
+        )
+    }
+
+    fun leagueForLevel(highestLevel: Int): LeaderboardLeague =
+        leagueForIndex(leagueIndexForLevel(highestLevel))
+
     fun buildLeaderboardSnapshot(
         profile: UserProfile,
         cloudEntries: List<LeaderboardEntry>,
         isCloudMode: Boolean
     ): LeaderboardSnapshot {
         val isVisitor = !isCloudMode && profile.userId == "local_player"
+        val currentLeague = leagueForLevel(profile.highestUnlockedLevel.toInt())
         val selfEntry = LeaderboardEntry(
             userId = profile.userId.ifBlank { "local_player" },
             displayName = profile.displayName.ifBlank { if (isVisitor) "Visiteur" else "Architecte" },
@@ -465,16 +840,17 @@ object WorldCatalog {
             gamesLostCount = profile.gamesLostCount
         )
 
-        val realOthers = cloudEntries
+        val realOthersInLeague = cloudEntries
             .filter {
                 it.userId.isNotBlank() &&
                     it.userId != "local_player" &&
                     it.userId != selfEntry.userId &&
-                    !it.userId.startsWith("league_bot_")
+                    !it.userId.startsWith("league_bot_") &&
+                    leagueIndexForLevel(it.highestUnlockedLevel.toInt()) == currentLeague.index
             }
             .distinctBy { it.userId }
 
-        val sourceEntries = if (isVisitor) realOthers else (realOthers + selfEntry)
+        val sourceEntries = if (isVisitor) realOthersInLeague else (realOthersInLeague + selfEntry)
         val ranked = sourceEntries
             .sortedWith(
                 compareByDescending<LeaderboardEntry> { it.totalPointsEarned }
@@ -515,7 +891,8 @@ object WorldCatalog {
             topHundred = ranked.take(100),
             currentUserRow = userRow,
             totalParticipantsCount = ranked.size,
-            isCloudSource = isCloudMode && realOthers.isNotEmpty()
+            isCloudSource = isCloudMode && realOthersInLeague.isNotEmpty(),
+            league = currentLeague
         )
     }
 

@@ -67,6 +67,12 @@ import com.example.ui.theme.EmeraldBuilt
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldBurnished
 import com.example.ui.theme.RubyHeart
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.StateFlow
 import com.example.ui.theme.SapphireDeep
 import com.example.ui.viewmodel.AtelierDashboardState
 
@@ -86,7 +92,8 @@ fun AtelierHomeScreen(
     isOnline: Boolean = false,
     dailyChallengeProgress: Map<String, Int> = emptyMap(),
     onClaimDailyChallenge: (DailyChallengeSpec) -> Unit = {},
-    savedRemainingMoves: Map<Int, Int> = emptyMap()
+    savedRemainingMoves: Map<Int, Int> = emptyMap(),
+    nowMsFlow: StateFlow<Long>? = null
 ) {
     val audio = LocalAtelierAudio.current
     val strings = LocalAtelierStrings.current
@@ -98,7 +105,10 @@ fun AtelierHomeScreen(
     val rank = WorldCatalog.rankForPoints(profile.totalPointsEarned)
     val nextRank = WorldCatalog.nextRankFor(rank)
 
-    val todayDay = state.nowMs / 86_400_000L
+    val liveNowMs = nowMsFlow?.collectAsState()
+    val todayDay by remember(state.nowMs) {
+        derivedStateOf { (liveNowMs?.value ?: state.nowMs) / 86_400_000L }
+    }
     val canClaimDaily = profile.lastDailyClaimDay < todayDay
     val wheelFreeAvailable = profile.canSpinWheelFree(todayDay)
     val wheelAdsRemaining = (UserProfile.MAX_WHEEL_ADS_PER_DAY - profile.wheelAdsUsedToday(todayDay)).coerceAtLeast(0)
@@ -163,33 +173,42 @@ fun AtelierHomeScreen(
                             )
                         }
                     }
+                    val league = state.leaderboard.league
                     Surface(
                         onClick = {
                             audio?.playClick()
                             onOpenLeaderboard()
                         },
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        color = Color(league.primaryHex),
+                        border = BorderStroke(1.25.dp, Color(league.borderHex))
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.EmojiEvents,
-                                contentDescription = strings.globalRankTitle,
-                                tint = AmberStar,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = league.badgeIcon,
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (state.leaderboard.currentUserRow.rank > 0) {
+                                        "#${state.leaderboard.currentUserRow.rank}"
+                                    } else {
+                                        strings.visitorBadgeLabel
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(league.accentHex)
+                                )
+                            }
                             Text(
-                                text = if (state.leaderboard.currentUserRow.rank > 0) {
-                                    "#${state.leaderboard.currentUserRow.rank}"
-                                } else {
-                                    strings.visitorBadgeLabel
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                text = league.shortName,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White.copy(alpha = 0.9f)
                             )
                         }
                     }

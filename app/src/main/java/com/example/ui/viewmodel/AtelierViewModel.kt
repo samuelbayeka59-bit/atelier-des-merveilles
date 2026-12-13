@@ -9,6 +9,7 @@ import com.example.data.local.PuzzleSessionStore
 import com.example.data.model.ArchitectRank
 import com.example.data.model.BuiltMonument
 import com.example.data.model.DailyChallengeSpec
+import com.example.data.model.LeaderboardLeague
 import com.example.data.model.LeaderboardSnapshot
 import com.example.data.model.LevelProgress
 import com.example.data.model.MonumentSpec
@@ -82,7 +83,8 @@ data class PuzzleSessionState(
     val isOutOfMoves: Boolean = false,
     val remainingTimeSeconds: Int = level.timeLimitSeconds,
     val isOutOfTime: Boolean = false,
-    val hasRecordedLossForAttempt: Boolean = false
+    val hasRecordedLossForAttempt: Boolean = false,
+    val usedHintInRun: Boolean = false
 ) {
     val remainingMoves: Int get() = (maxMovesAllowed - movesUsed).coerceAtLeast(0)
     val poweredSanctuaries: Int get() = PuzzleEngine.countPoweredSanctuaries(cells)
@@ -175,7 +177,11 @@ class AtelierViewModel(
     private val _rankUpEvent = MutableStateFlow<ArchitectRank?>(null)
     val rankUpEvent: StateFlow<ArchitectRank?> = _rankUpEvent.asStateFlow()
 
+    private val _leaguePromotionEvent = MutableStateFlow<LeaderboardLeague?>(null)
+    val leaguePromotionEvent: StateFlow<LeaderboardLeague?> = _leaguePromotionEvent.asStateFlow()
+
     private var lastObservedRankTier: Int? = null
+    private var lastObservedLeagueIndex: Int? = null
 
     val dashboardState: StateFlow<UiState<AtelierDashboardState>> = combine(
         dataSource.observeProfile(),
@@ -205,6 +211,16 @@ class AtelierViewModel(
             cloudEntries = cloudLeaderboard,
             isCloudMode = isCloudMode
         )
+        val newLeague = leaderboardSnapshot.league
+        val prevLeagueIdx = lastObservedLeagueIndex
+        if (prevLeagueIdx == null) {
+            lastObservedLeagueIndex = newLeague.index
+        } else if (newLeague.index > prevLeagueIdx && safeProfile.levelsCompletedCount > 0L) {
+            lastObservedLeagueIndex = newLeague.index
+            _leaguePromotionEvent.value = newLeague
+        } else if (newLeague.index < prevLeagueIdx) {
+            lastObservedLeagueIndex = newLeague.index
+        }
         UiState.Success(
             AtelierDashboardState(
                 profile = safeProfile,
@@ -242,7 +258,10 @@ class AtelierViewModel(
     val emoticonEvent: StateFlow<EmoticonPopupEvent?> = _emoticonEvent.asStateFlow()
 
     private val _dailyChallengeProgress = MutableStateFlow(
-        challengeTracker?.let { it.progressMap(it.readToday(currentUserId)) } ?: emptyMap()
+        challengeTracker?.let {
+            val today = it.currentEpochDay()
+            it.progressMap(it.readToday(currentUserId, today), today)
+        } ?: emptyMap()
     )
     val dailyChallengeProgress: StateFlow<Map<String, Int>> = _dailyChallengeProgress.asStateFlow()
 
@@ -272,6 +291,7 @@ class AtelierViewModel(
     private var emoticonSeqCounter: Long = 0L
     private var lastSyncedLivesStamp: Long = -1L
     private var streakSyncAttemptedDay: Long = -1L
+    private var lastTrackedEpochDay: Long = System.currentTimeMillis() / 86_400_000L
     @Volatile
     private var isAppInForeground: Boolean = true
 
@@ -314,6 +334,11 @@ class AtelierViewModel(
                 delay(1000L)
                 val now = System.currentTimeMillis()
                 _nowMs.value = now
+                val todayDay = now / 86_400_000L
+                if (todayDay != lastTrackedEpochDay) {
+                    lastTrackedEpochDay = todayDay
+                    refreshDailyStateForNewDay(todayDay)
+                }
 
                 val activeSession = _puzzleSession.value
                 if (activeSession != null &&
@@ -379,6 +404,22 @@ class AtelierViewModel(
 
     fun dismissRankUpEvent() {
         _rankUpEvent.value = null
+    }
+
+    fun dismissLeaguePromotionEvent() {
+        _leaguePromotionEvent.value = null
+    }
+
+    fun refreshDailyStateForNewDay(todayDay: Long = System.currentTimeMillis() / 86_400_000L) {
+        lastTrackedEpochDay = todayDay
+        challengeTracker?.let { tracker ->
+            _dailyChallengeProgress.value = tracker.progressMap(
+                tracker.readToday(currentUserId, todayDay),
+                todayDay
+            )
+        }
+        streakSyncAttemptedDay = -1L
+        checkDailyOnlineStreak()
     }
 
     private fun emitEmoticon(
@@ -717,7 +758,8 @@ class AtelierViewModel(
                 .onSuccess {
                     val updated = session.copy(
                         cells = newCells,
-                        lastHintedIndex = hintedIdx
+                        lastHintedIndex = hintedIdx,
+                        usedHintInRun = true
                     )
                     if (PuzzleEngine.isSolved(newCells)) {
                         finalizeVictory(updated)
@@ -800,13 +842,18 @@ class AtelierViewModel(
         clearSavedSession(level.levelNumber)
 
         challengeTracker?.let { tracker ->
+            val todayDay = tracker.currentEpochDay()
             val updatedToday = tracker.recordWin(
                 userId = currentUserId,
                 starsEarned = stars,
                 sanctuariesLitCount = level.sanctuaryCount,
-                isBossOrFantastic = level.isBossLevel || level.isFantasticLevel
+                crystalsLitCount = crystalsLit,
+                bestComboInRun = session.bestComboInRun,
+                usedHintInRun = session.usedHintInRun,
+                isBossOrFantastic = level.isBossLevel || level.isFantasticLevel,
+                day = todayDay
             )
-            _dailyChallengeProgress.value = tracker.progressMap(updatedToday)
+            _dailyChallengeProgress.value = tracker.progressMap(updatedToday, todayDay)
         }
 
         if (currentDash != null) {

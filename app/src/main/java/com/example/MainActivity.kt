@@ -119,6 +119,7 @@ import com.example.ui.components.ChristmasSnowAndGlitterOverlay
 import com.example.ui.components.ChristmasStringLightsBar
 import com.example.ui.components.FortuneWheelDialog
 import com.example.ui.components.LanguageSelectionDialog
+import com.example.ui.components.LeaguePromotionDialog
 import com.example.ui.components.OfficialStoreRequiredScreen
 import com.example.ui.components.OutOfBonusMovesDialog
 import com.example.ui.components.OutOfHintsDialog
@@ -434,6 +435,7 @@ private fun AtelierAppSession(
     val savedRemainingMoves by viewModel.savedRemainingMoves.collectAsStateWithLifecycle()
     val emoticonEvent by viewModel.emoticonEvent.collectAsStateWithLifecycle()
     val rankUpEvent by viewModel.rankUpEvent.collectAsStateWithLifecycle()
+    val leaguePromotionEvent by viewModel.leaguePromotionEvent.collectAsStateWithLifecycle()
     val dailyChallengeProgress by viewModel.dailyChallengeProgress.collectAsStateWithLifecycle()
     val rewardedAdState by viewModel.rewardedAdState.collectAsStateWithLifecycle()
     val adErrorDialogState by viewModel.adErrorDialogState.collectAsStateWithLifecycle()
@@ -588,6 +590,7 @@ private fun AtelierAppSession(
                     audioManager.onAppResume()
                     AtelierNotificationManager.loadState(context)
                     viewModel.refreshConnectivity()
+                    viewModel.refreshDailyStateForNewDay()
                 }
                 else -> Unit
             }
@@ -825,6 +828,7 @@ private fun AtelierAppSession(
                                                 dailyChallengeProgress = dailyChallengeProgress,
                                                 onClaimDailyChallenge = { spec -> viewModel.claimDailyChallenge(spec) },
                                                 savedRemainingMoves = savedRemainingMoves,
+                                                nowMsFlow = viewModel.nowMs,
                                                 onPlayLevel = { lvl -> viewModel.requestStartLevel(lvl) },
                                                 onOpenWorlds = {
                                                     safeNavigate(navController, "worlds")
@@ -1028,8 +1032,19 @@ private fun AtelierAppSession(
                 )
             }
 
+            val leaguePromo = leaguePromotionEvent
             val rankUp = rankUpEvent
-            if (rankUp != null) {
+            if (leaguePromo != null) {
+                LeaguePromotionDialog(
+                    league = leaguePromo,
+                    onViewLeaderboard = {
+                        viewModel.dismissLeaguePromotionEvent()
+                        viewModel.closePuzzleSession()
+                        safeNavigate(navController, "profile", restoreTab = true)
+                    },
+                    onDismiss = { viewModel.dismissLeaguePromotionEvent() }
+                )
+            } else if (rankUp != null) {
                 RankUpCrownDialog(
                     rank = rankUp,
                     onDismiss = { viewModel.dismissRankUpEvent() }

@@ -1,7 +1,7 @@
 {
-  "latestVersionCode": 6,
-  "latestVersionName": "1.4.1",
-  "releaseNotes": "Connexion Nexus Cloud multi-téléphones, mode Visiteur sans classement, et pages officielles rapides sur Cloudflare.",
+  "latestVersionCode": 7,
+  "latestVersionName": "1.4.2",
+  "releaseNotes": "Défis diamants renouvelés chaque jour, séries hebdomadaires réinitialisées après le 7e jour, et nouveaux classements par ligues colorées !",
   "storeUrl": "https://atelier-des-merveilles.pages.dev/",
   "fallbackUrl": "https://atelier-des-merveilles.pages.dev/"
 }

@@ -189,9 +189,9 @@ class PuzzleEngineTest {
                 userId = "nx_player_$idx",
                 displayName = "Joueur $idx",
                 totalPointsEarned = 10_000L - idx * 50L,
-                highestUnlockedLevel = (120 - idx).toLong(),
-                levelsCompletedCount = (119 - idx).toLong(),
-                totalStars = ((119 - idx) * 2).toLong()
+                highestUnlockedLevel = (80 - (idx % 70)).toLong(),
+                levelsCompletedCount = (79 - (idx % 70)).toLong(),
+                totalStars = ((79 - (idx % 70)) * 2).toLong()
             )
         }
         val snapshot = WorldCatalog.buildLeaderboardSnapshot(lowScoreProfile, realPlayers, isCloudMode = false)
