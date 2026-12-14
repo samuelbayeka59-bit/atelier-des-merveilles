@@ -84,7 +84,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.ads.StartIoAdController
+import com.example.ads.AdMediationController
 import com.example.ads.findActivity
 import com.example.audio.AtelierAudioManager
 import com.example.audio.AtelierVoiceCoach
@@ -492,7 +492,7 @@ private fun AtelierAppSession(
     LaunchedEffect(Unit) {
         if (!safeMode) {
             delay(120L)
-            StartIoAdController.initialize(context)
+            AdMediationController.initialize(context)
         }
         AtelierNotificationManager.ensureChannels(context)
         AtelierNotificationManager.loadState(context)
@@ -500,7 +500,7 @@ private fun AtelierAppSession(
 
     LaunchedEffect(isOnline, safeMode) {
         if (isOnline && !safeMode) {
-            StartIoAdController.onNetworkBecameOnline(context)
+            AdMediationController.onNetworkBecameOnline(context)
             val update = AppUpdateChecker.checkForUpdate(context)
             if (update != null) {
                 availableAppUpdate = update
@@ -524,7 +524,7 @@ private fun AtelierAppSession(
                     isOffline = !hasNet
                 )
             } else {
-                StartIoAdController.showRewardedAd(
+                AdMediationController.showRewardedAd(
                     activity = activity,
                     scope = scope,
                     onAdOpened = { viewModel.onRealRewardedAdStarted() },
@@ -664,10 +664,10 @@ private fun AtelierAppSession(
                                     scope.launch {
                                         val liveOnline = viewModel.verifyRealInternetNow()
                                         if (liveOnline) {
-                                            StartIoAdController.requestBannerRetry()
+                                            AdMediationController.requestBannerRetry()
                                         }
                                         showToastFeedback(
-                                            if (liveOnline) StartIoAdController.bannerStatus.value else strings.offlineLabel
+                                            if (liveOnline) AdMediationController.bannerStatus.value else strings.offlineLabel
                                         )
                                     }
                                 },
@@ -1016,7 +1016,7 @@ private fun AtelierAppSession(
             RewardedAdLoadingOverlay(
                 adState = rewardedAdState,
                 onCancel = {
-                    StartIoAdController.cancelPendingShow()
+                    AdMediationController.cancelPendingShow()
                     viewModel.cancelRewardedAd()
                 }
             )

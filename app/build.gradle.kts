@@ -39,6 +39,27 @@ fun resolveStartioAppId(key: String, defaultValue: String): String {
   }
 }
 
+fun resolveUnityGameId(key: String, defaultValue: String): String {
+  val candidate = resolveEnvConfig(key, defaultValue)
+  if (candidate.isEmpty()) return defaultValue
+  return if (Regex("^\\d{5,12}$").matches(candidate)) {
+    candidate
+  } else {
+    logger.warn("Invalid $key format detected; falling back to default Unity Game ID.")
+    defaultValue
+  }
+}
+
+fun resolvePlacementId(key: String, defaultValue: String): String {
+  val candidate = resolveEnvConfig(key, defaultValue)
+  return if (Regex("^[A-Za-z0-9_\\-]{2,64}$").matches(candidate)) {
+    candidate
+  } else {
+    logger.warn("Invalid $key format detected; falling back to $defaultValue.")
+    defaultValue
+  }
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -53,11 +74,22 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     val startioAppId = resolveStartioAppId("STARTIO_APP_ID", "211263725")
+    val unityGameId = resolveUnityGameId("UNITY_GAME_ID", "800528033")
+    val unityRewardedPlacement = resolvePlacementId("UNITY_REWARDED_PLACEMENT", "BP_Rewarded_Android")
+    val unityInterstitialPlacement = resolvePlacementId("UNITY_INTERSTITIAL_PLACEMENT", "BP_Interstitial_Android")
+    val unityBannerPlacement = resolvePlacementId("UNITY_BANNER_PLACEMENT", "BP_Banner_Android")
+    val unityTestMode =
+      resolveEnvConfig("UNITY_TEST_MODE", "false").toBooleanStrictOrNull() ?: false
     val requireOfficialStoreInstall =
       resolveEnvConfig("REQUIRE_OFFICIAL_STORE_INSTALL", "false").toBooleanStrictOrNull() ?: false
 
     manifestPlaceholders["startioAppId"] = startioAppId
     buildConfigField("String", "STARTIO_APP_ID", "\"$startioAppId\"")
+    buildConfigField("String", "UNITY_GAME_ID", "\"$unityGameId\"")
+    buildConfigField("String", "UNITY_REWARDED_PLACEMENT", "\"$unityRewardedPlacement\"")
+    buildConfigField("String", "UNITY_INTERSTITIAL_PLACEMENT", "\"$unityInterstitialPlacement\"")
+    buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"$unityBannerPlacement\"")
+    buildConfigField("boolean", "UNITY_TEST_MODE", unityTestMode.toString())
     buildConfigField("boolean", "REQUIRE_OFFICIAL_STORE_INSTALL", requireOfficialStoreInstall.toString())
   }
 
@@ -116,6 +148,11 @@ secrets {
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
   ignoreList.add("STARTIO_APP_ID")
+  ignoreList.add("UNITY_GAME_ID")
+  ignoreList.add("UNITY_REWARDED_PLACEMENT")
+  ignoreList.add("UNITY_INTERSTITIAL_PLACEMENT")
+  ignoreList.add("UNITY_BANNER_PLACEMENT")
+  ignoreList.add("UNITY_TEST_MODE")
   ignoreList.add("REQUIRE_OFFICIAL_STORE_INSTALL")
 }
 
@@ -163,6 +200,7 @@ dependencies {
   // implementation(libs.okhttp)
   // implementation(libs.play.services.ads)
   implementation(libs.startio.inapp.sdk)
+  implementation(libs.unity.ads)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

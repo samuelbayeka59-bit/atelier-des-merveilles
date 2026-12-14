@@ -459,8 +459,11 @@ object StartIoAdController {
 }
 
 @Composable
-fun AtelierBannerAd(
+internal fun StartIoBannerSlot(
     visible: Boolean,
+    isDisplayed: Boolean,
+    onAdLoadedChanged: (Boolean) -> Unit,
+    onBannerFailed: (String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -476,6 +479,7 @@ fun AtelierBannerAd(
         if (!visible) {
             adLoaded = false
             awaitingRetry = false
+            onAdLoadedChanged(false)
             StartIoAdController.updateBannerStatus("En attente de réseau")
         }
     }
@@ -519,6 +523,7 @@ fun AtelierBannerAd(
                                     awaitingRetry = false
                                     StartIoAdController.updateBannerError(null)
                                     StartIoAdController.updateBannerStatus("Bannière Start.io active")
+                                    onAdLoadedChanged(true)
                                 }
 
                                 override fun onFailedToReceiveAd(banner: View?) {
@@ -530,6 +535,8 @@ fun AtelierBannerAd(
                                     )
                                     adLoaded = false
                                     awaitingRetry = true
+                                    onAdLoadedChanged(false)
+                                    onBannerFailed(reason)
                                 }
 
                                 override fun onImpression(banner: View?) = Unit
@@ -580,6 +587,7 @@ fun AtelierBannerAd(
             }
 
             if (bannerView != null) {
+                val actuallyVisible = adLoaded && isDisplayed
                 // Measure at full banner height so Start.io Banner gets real 320x50+ dimensions,
                 // while visually taking 0dp until an actual banner fills (no empty bar at bottom).
                 Surface(
@@ -587,12 +595,12 @@ fun AtelierBannerAd(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(bannerHeightDp)
-                        .alpha(if (adLoaded) 1f else 0f)
+                        .alpha(if (actuallyVisible) 1f else 0f)
                         .layout { measurable, constraints ->
                             val placeable = measurable.measure(constraints)
-                            val displayedHeight = if (adLoaded) placeable.height else 0
+                            val displayedHeight = if (actuallyVisible) placeable.height else 0
                             layout(placeable.width, displayedHeight) {
-                                if (adLoaded) {
+                                if (actuallyVisible) {
                                     placeable.placeRelative(0, 0)
                                 }
                             }
