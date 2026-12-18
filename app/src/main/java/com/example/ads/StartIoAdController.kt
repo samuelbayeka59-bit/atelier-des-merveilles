@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -25,8 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -39,7 +35,6 @@ import com.example.BuildConfig
 import com.startapp.sdk.ads.banner.Banner
 import com.startapp.sdk.ads.banner.BannerBase
 import com.startapp.sdk.ads.banner.BannerListener
-import com.startapp.sdk.ads.banner.Mrec
 import com.startapp.sdk.adsbase.Ad
 import com.startapp.sdk.adsbase.StartAppAd
 import com.startapp.sdk.adsbase.StartAppSDK
@@ -469,33 +464,37 @@ internal fun StartIoBannerSlot(
     isDisplayed: Boolean,
     onAdLoadedChanged: (Boolean) -> Unit,
     onBannerFailed: (String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    slotTag: String = "bottom",
+    updateGlobalStatus: Boolean = true
 ) {
     val context = LocalContext.current
     val hostContext = remember(context) { context.findActivity() ?: context }
     val lifecycleOwner = LocalLifecycleOwner.current
     val sdkReady by StartIoAdController.isSdkReady.collectAsStateWithLifecycle()
     val manualRetryTrigger by StartIoAdController.bannerRetryTrigger.collectAsStateWithLifecycle()
-    var adLoaded by remember { mutableStateOf(false) }
-    var awaitingRetry by remember { mutableStateOf(false) }
-    var retryAttempt by remember { mutableIntStateOf(0) }
+    var adLoaded by remember(slotTag) { mutableStateOf(false) }
+    var awaitingRetry by remember(slotTag) { mutableStateOf(false) }
+    var retryAttempt by remember(slotTag) { mutableIntStateOf(0) }
 
     LaunchedEffect(visible) {
         if (!visible) {
             adLoaded = false
             awaitingRetry = false
             onAdLoadedChanged(false)
-            StartIoAdController.updateBannerStatus("En attente de réseau")
+            if (updateGlobalStatus) {
+                StartIoAdController.updateBannerStatus("En attente de réseau")
+            }
         }
     }
 
     LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
         if (visible && sdkReady && awaitingRetry) {
             val backoffMs = when {
-                retryAttempt <= 1 -> 5_000L
-                retryAttempt == 2 -> 10_000L
-                retryAttempt == 3 -> 20_000L
-                else -> 35_000L
+                retryAttempt <= 1 -> 8_000L
+                retryAttempt == 2 -> 15_000L
+                retryAttempt == 3 -> 25_000L
+                else -> 45_000L
             }
             delay(backoffMs)
             retryAttempt += 1
@@ -507,7 +506,7 @@ internal fun StartIoBannerSlot(
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                .testTag("startio_banner_container"),
+                .testTag("startio_banner_container_$slotTag"),
             contentAlignment = Alignment.Center
         ) {
             val isTablet = maxWidth >= 728.dp
@@ -527,7 +526,7 @@ internal fun StartIoBannerSlot(
                 density
             ).toInt()
 
-            val bannerView = remember(hostContext, bannerWidthDp) {
+            val bannerView = remember(hostContext, bannerWidthDp, slotTag) {
                 runCatching {
                     Banner(hostContext).apply {
                         layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
@@ -536,18 +535,22 @@ internal fun StartIoBannerSlot(
                                 override fun onReceiveAd(banner: View?) {
                                     adLoaded = true
                                     awaitingRetry = false
-                                    StartIoAdController.updateBannerError(null)
-                                    StartIoAdController.updateBannerStatus("Bannière Start.io active")
+                                    if (updateGlobalStatus) {
+                                        StartIoAdController.updateBannerError(null)
+                                        StartIoAdController.updateBannerStatus("Bannière Start.io active")
+                                    }
                                     onAdLoadedChanged(true)
                                 }
 
                                 override fun onFailedToReceiveAd(banner: View?) {
                                     val reason = (banner as? BannerBase)?.errorMessage?.takeIf { it.isNotBlank() }
-                                    StartIoAdController.updateBannerError(reason)
-                                    Log.w("AtelierStartIo", "Start.io banner failed (attempt $retryAttempt): $reason")
-                                    StartIoAdController.updateBannerStatus(
-                                        if (reason != null) "Bannière indisponible ($reason)" else "Recherche de bannière Start.io..."
-                                    )
+                                    if (updateGlobalStatus) {
+                                        StartIoAdController.updateBannerError(reason)
+                                        StartIoAdController.updateBannerStatus(
+                                            if (reason != null) "Bannière indisponible ($reason)" else "Recherche de bannière..."
+                                        )
+                                    }
+                                    Log.w("AtelierStartIo", "Start.io banner[$slotTag] failed (attempt $retryAttempt): $reason")
                                     adLoaded = false
                                     awaitingRetry = true
                                     onAdLoadedChanged(false)
@@ -563,10 +566,9 @@ internal fun StartIoBannerSlot(
                 }.getOrNull()
             }
 
-            // Load banner immediately on mount and on explicit retry without gating on retryAttempt > 0
+            // Always post loadAd so AndroidView is attached and laid out at full 320x50/728x90 bounds first
             LaunchedEffect(bannerView, manualRetryTrigger, retryAttempt) {
                 if (bannerView != null && !adLoaded) {
-                    StartIoAdController.updateBannerStatus("Chargement bannière Start.io...")
                     bannerView.post {
                         runCatching {
                             bannerView.showBanner()
@@ -576,10 +578,9 @@ internal fun StartIoBannerSlot(
                 }
             }
 
-            // Watchdog in case initial attach load stalls silently without firing a listener callback
             LaunchedEffect(bannerView, adLoaded, awaitingRetry) {
                 if (bannerView != null && !adLoaded && !awaitingRetry) {
-                    delay(8_500L)
+                    delay(12_000L)
                     if (!adLoaded && !awaitingRetry) {
                         awaitingRetry = true
                     }
@@ -603,176 +604,20 @@ internal fun StartIoBannerSlot(
 
             if (bannerView != null) {
                 val actuallyVisible = adLoaded && isDisplayed
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .layout { measurable, constraints ->
-                            val placeable = measurable.measure(constraints)
-                            val displayedHeight = if (actuallyVisible) placeable.height else 1
-                            layout(placeable.width, displayedHeight) {
-                                placeable.placeRelative(0, 0)
-                            }
-                        }
-                        .clipToBounds()
-                        .alpha(if (actuallyVisible) 1f else 0.01f)
+                        .height(bannerHeightDp)
+                        .alpha(if (actuallyVisible) 1f else 0.01f),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
+                    AndroidView(
+                        factory = { bannerView },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(bannerHeightDp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AndroidView(
-                            factory = { bannerView },
-                            modifier = Modifier
-                                .width(bannerWidthDp.dp)
-                                .height(bannerHeightDp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StartIoMrecSlot(
-    visible: Boolean,
-    isDisplayed: Boolean,
-    onAdLoadedChanged: (Boolean) -> Unit,
-    onBannerFailed: (String?) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val hostContext = remember(context) { context.findActivity() ?: context }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val sdkReady by StartIoAdController.isSdkReady.collectAsStateWithLifecycle()
-    val manualRetryTrigger by StartIoAdController.bannerRetryTrigger.collectAsStateWithLifecycle()
-    var adLoaded by remember { mutableStateOf(false) }
-    var awaitingRetry by remember { mutableStateOf(false) }
-    var retryAttempt by remember { mutableIntStateOf(0) }
-
-    LaunchedEffect(visible) {
-        if (!visible) {
-            adLoaded = false
-            awaitingRetry = false
-            onAdLoadedChanged(false)
-        }
-    }
-
-    LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
-        if (visible && sdkReady && awaitingRetry) {
-            val backoffMs = when {
-                retryAttempt <= 1 -> 6_000L
-                retryAttempt == 2 -> 12_000L
-                retryAttempt == 3 -> 24_000L
-                else -> 40_000L
-            }
-            delay(backoffMs)
-            retryAttempt += 1
-            awaitingRetry = false
-        }
-    }
-
-    if (visible && sdkReady) {
-        val mrecWidthDp = 300
-        val mrecHeightDp = 250
-        val density = hostContext.resources.displayMetrics
-        val widthPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            mrecWidthDp.toFloat(),
-            density
-        ).toInt()
-        val heightPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_DIP,
-            mrecHeightDp.toFloat(),
-            density
-        ).toInt()
-
-        val mrecView = remember(hostContext) {
-            runCatching {
-                Mrec(hostContext).apply {
-                    layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
-                    setBannerListener(
-                        object : BannerListener {
-                            override fun onReceiveAd(banner: View?) {
-                                adLoaded = true
-                                awaitingRetry = false
-                                onAdLoadedChanged(true)
-                            }
-
-                            override fun onFailedToReceiveAd(banner: View?) {
-                                val reason = (banner as? BannerBase)?.errorMessage?.takeIf { it.isNotBlank() }
-                                Log.w("AtelierStartIo", "Start.io MREC failed (attempt $retryAttempt): $reason")
-                                adLoaded = false
-                                awaitingRetry = true
-                                onAdLoadedChanged(false)
-                                onBannerFailed(reason)
-                            }
-
-                            override fun onImpression(banner: View?) = Unit
-
-                            override fun onClick(banner: View?) = Unit
-                        }
+                            .width(bannerWidthDp.dp)
+                            .height(bannerHeightDp)
                     )
                 }
-            }.getOrNull()
-        }
-
-        LaunchedEffect(mrecView, manualRetryTrigger, retryAttempt) {
-            if (mrecView != null && !adLoaded) {
-                mrecView.post {
-                    runCatching {
-                        mrecView.showBanner()
-                        mrecView.loadAd(mrecWidthDp, mrecHeightDp)
-                    }
-                }
-            }
-        }
-
-        LaunchedEffect(mrecView, adLoaded, awaitingRetry) {
-            if (mrecView != null && !adLoaded && !awaitingRetry) {
-                delay(9_000L)
-                if (!adLoaded && !awaitingRetry) {
-                    onBannerFailed(null)
-                    awaitingRetry = true
-                }
-            }
-        }
-
-        DisposableEffect(lifecycleOwner, mrecView) {
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> runCatching { mrecView?.showBanner() }
-                    Lifecycle.Event.ON_PAUSE -> runCatching { mrecView?.hideBanner() }
-                    else -> Unit
-                }
-            }
-            lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-                runCatching { mrecView?.hideBanner() }
-            }
-        }
-
-        if (mrecView != null) {
-            val actuallyVisible = adLoaded && isDisplayed
-            Box(
-                modifier = modifier
-                    .width(mrecWidthDp.dp)
-                    .height(mrecHeightDp.dp)
-                    .clipToBounds()
-                    .alpha(if (actuallyVisible) 1f else 0.01f)
-                    .testTag("startio_mrec_container"),
-                contentAlignment = Alignment.Center
-            ) {
-                AndroidView(
-                    factory = { mrecView },
-                    modifier = Modifier
-                        .width(mrecWidthDp.dp)
-                        .height(mrecHeightDp.dp)
-                )
             }
         }
     }

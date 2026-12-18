@@ -355,7 +355,7 @@ fun AtelierHomeScreen(
             }
         }
 
-        // Dedicated Square / MREC Banner Slot (center of the main screen, right below the Hero card)
+        // Compact second banner slot (center of the main screen, right below the Hero card)
         if (showSquareBannerAd) {
             item(key = "home_square_banner_slot") {
                 AtelierSquareAdCard(
