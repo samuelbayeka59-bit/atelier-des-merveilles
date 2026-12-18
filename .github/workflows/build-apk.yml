@@ -78,6 +78,11 @@ jobs:
         if: steps.keystore.outputs.mode == 'release'
         env:
           STARTIO_APP_ID: ${{ secrets.STARTIO_APP_ID }}
+          UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
+          UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
+          UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}
+          UNITY_BANNER_PLACEMENT: ${{ secrets.UNITY_BANNER_PLACEMENT }}
+          GITHUB_REPO: ${{ github.repository }}
           REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -90,6 +95,11 @@ jobs:
         if: steps.keystore.outputs.mode == 'debug'
         env:
           STARTIO_APP_ID: ${{ secrets.STARTIO_APP_ID }}
+          UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
+          UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
+          UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}
+          UNITY_BANNER_PLACEMENT: ${{ secrets.UNITY_BANNER_PLACEMENT }}
+          GITHUB_REPO: ${{ github.repository }}
           REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}
         run: |
           gradle :app:assembleDebug --no-daemon --no-build-cache
@@ -106,14 +116,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_MODE: ${{ steps.keystore.outputs.mode }}
         run: |
+          VERSION_CODE=$(grep -oE 'versionCode = [0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+' || echo "8")
+          VERSION_NAME=$(grep -oE 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d'"' -f2 || echo "1.4.3")
           if [ "$BUILD_MODE" = "release" ]; then
             APK_FILE="AtelierDesMerveilles-release.apk"
-            TITLE="Atelier des Merveilles — Release APK (Boutiques)"
-            NOTES="APK Release signé prêt pour Uptodown."
+            TITLE="Atelier des Merveilles v${VERSION_NAME} — Release APK"
+            NOTES="versionCode:${VERSION_CODE} versionName:${VERSION_NAME} — APK Release signé officiel."
           else
             APK_FILE="AtelierDesMerveilles.apk"
-            TITLE="Atelier des Merveilles — APK Test"
-            NOTES="APK de test (Debug). Pour publier sur les boutiques officielles, ajoutez UPLOAD_KEYSTORE_BASE64, STORE_PASSWORD et KEY_PASSWORD dans GitHub Secrets."
+            TITLE="Atelier des Merveilles v${VERSION_NAME} — APK Test"
+            NOTES="versionCode:${VERSION_CODE} versionName:${VERSION_NAME} — APK de test (Debug)."
           fi
           if gh release view latest-apk >/dev/null 2>&1; then
             gh release upload latest-apk "$APK_FILE" --clobber

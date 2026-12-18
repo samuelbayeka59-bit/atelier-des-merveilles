@@ -60,6 +60,20 @@ fun resolvePlacementId(key: String, defaultValue: String): String {
   }
 }
 
+fun resolveGitHubRepo(key: String, defaultValue: String): String {
+  val candidate = resolveEnvConfig(key, defaultValue)
+    .removePrefix("https://github.com/")
+    .removePrefix("http://github.com/")
+    .trim('/')
+  if (candidate.isEmpty()) return defaultValue
+  return if (Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$").matches(candidate)) {
+    candidate
+  } else {
+    logger.warn("Invalid $key format detected; expected owner/repo.")
+    defaultValue
+  }
+}
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -68,8 +82,8 @@ android {
     applicationId = "com.example.ateliermerveilles"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "1.4.2"
+    versionCode = 8
+    versionName = "1.4.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -80,6 +94,7 @@ android {
     val unityBannerPlacement = resolvePlacementId("UNITY_BANNER_PLACEMENT", "BP_Banner_Android")
     val unityTestMode =
       resolveEnvConfig("UNITY_TEST_MODE", "false").toBooleanStrictOrNull() ?: false
+    val githubRepo = resolveGitHubRepo("GITHUB_REPO", "")
     val requireOfficialStoreInstall =
       resolveEnvConfig("REQUIRE_OFFICIAL_STORE_INSTALL", "false").toBooleanStrictOrNull() ?: false
 
@@ -90,6 +105,7 @@ android {
     buildConfigField("String", "UNITY_INTERSTITIAL_PLACEMENT", "\"$unityInterstitialPlacement\"")
     buildConfigField("String", "UNITY_BANNER_PLACEMENT", "\"$unityBannerPlacement\"")
     buildConfigField("boolean", "UNITY_TEST_MODE", unityTestMode.toString())
+    buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
     buildConfigField("boolean", "REQUIRE_OFFICIAL_STORE_INSTALL", requireOfficialStoreInstall.toString())
   }
 
@@ -153,6 +169,7 @@ secrets {
   ignoreList.add("UNITY_INTERSTITIAL_PLACEMENT")
   ignoreList.add("UNITY_BANNER_PLACEMENT")
   ignoreList.add("UNITY_TEST_MODE")
+  ignoreList.add("GITHUB_REPO")
   ignoreList.add("REQUIRE_OFFICIAL_STORE_INSTALL")
 }
 

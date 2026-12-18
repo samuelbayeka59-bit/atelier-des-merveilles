@@ -59,6 +59,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.WorldCatalog
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAtelierStrings
+import com.example.ui.components.AtelierSquareAdCard
 import com.example.ui.components.DailyMiniChallengesCard
 import com.example.ui.components.DailyOnlineStreakCard
 import com.example.ui.components.MatchStatsCard
@@ -90,6 +91,7 @@ fun AtelierHomeScreen(
     onRateStore: () -> Unit,
     modifier: Modifier = Modifier,
     isOnline: Boolean = false,
+    showSquareBannerAd: Boolean = false,
     dailyChallengeProgress: Map<String, Int> = emptyMap(),
     onClaimDailyChallenge: (DailyChallengeSpec) -> Unit = {},
     savedRemainingMoves: Map<Int, Int> = emptyMap(),
@@ -350,6 +352,18 @@ fun AtelierHomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Dedicated Square / MREC Banner Slot (center of the main screen, right below the Hero card)
+        if (showSquareBannerAd) {
+            item(key = "home_square_banner_slot") {
+                AtelierSquareAdCard(
+                    visible = showSquareBannerAd,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                )
             }
         }
 

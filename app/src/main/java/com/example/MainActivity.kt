@@ -17,12 +17,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -65,9 +71,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -135,6 +149,8 @@ import com.example.ui.screens.ProfileAndTrophiesScreen
 import com.example.ui.screens.PuzzlePlayScreen
 import com.example.ui.screens.WorldMapScreen
 import com.example.ui.theme.AtelierTheme
+import com.example.ui.theme.GoldBright
+import com.example.ui.theme.SapphireDeep
 import com.example.ui.viewmodel.AtelierDashboardState
 import com.example.ui.viewmodel.AtelierViewModel
 import com.example.ui.viewmodel.UiState
@@ -142,12 +158,14 @@ import com.example.util.AppUpdateChecker
 import com.example.util.AvailableAppUpdate
 import com.example.util.CommunityActions
 import com.example.util.ExternalLinkOpener
+import com.example.util.LinkPreflightResult
 import com.example.util.StoreDistributionHelper
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -464,6 +482,9 @@ private fun AtelierAppSession(
     val currentDestination = navBackStackEntry?.destination
     var showLanguagePickerDialog by rememberSaveable { mutableStateOf(false) }
     var availableAppUpdate by remember { mutableStateOf<AvailableAppUpdate?>(null) }
+    var isUpdateInProgress by remember { mutableStateOf(false) }
+    var updateStatusText by remember { mutableStateOf("Préparation de la mise à jour...") }
+    var activeUpdateJob by remember { mutableStateOf<Job?>(null) }
 
     val appTabs = remember(strings) {
         listOf(
@@ -825,6 +846,7 @@ private fun AtelierAppSession(
                                             AtelierHomeScreen(
                                                 state = dash,
                                                 isOnline = isOnline,
+                                                showSquareBannerAd = !safeMode && shouldShowBannerAd,
                                                 dailyChallengeProgress = dailyChallengeProgress,
                                                 onClaimDailyChallenge = { spec -> viewModel.claimDailyChallenge(spec) },
                                                 savedRemainingMoves = savedRemainingMoves,
@@ -908,14 +930,25 @@ private fun AtelierAppSession(
                                                     CommunityActions.sendFeedbackEmail(context, strings, showToastFeedback)
                                                 },
                                                 onCheckUpdates = {
-                                                    scope.launch {
-                                                        val update = AppUpdateChecker.checkForUpdate(context)
-                                                        if (update != null) {
-                                                            availableAppUpdate = update
-                                                        } else if (!viewModel.verifyRealInternetNow()) {
-                                                            showToastFeedback("Activez le Wi-Fi ou les données mobiles avec accès Internet pour vérifier les mises à jour.")
-                                                        } else {
-                                                            showToastFeedback("Votre jeu est déjà à jour (v${BuildConfig.VERSION_NAME}).")
+                                                    activeUpdateJob?.cancel()
+                                                    isUpdateInProgress = true
+                                                    updateStatusText = "Recherche de la dernière version sur GitHub..."
+                                                    activeUpdateJob = scope.launch {
+                                                        try {
+                                                            val update = AppUpdateChecker.checkForUpdate(context)
+                                                            isUpdateInProgress = false
+                                                            if (update != null) {
+                                                                availableAppUpdate = update
+                                                            } else if (!viewModel.verifyRealInternetNow()) {
+                                                                showToastFeedback("Activez le Wi-Fi ou les données mobiles avec accès Internet pour vérifier les mises à jour.")
+                                                            } else {
+                                                                showToastFeedback("Votre jeu est déjà à jour (v${BuildConfig.VERSION_NAME}).")
+                                                            }
+                                                        } catch (_: kotlinx.coroutines.CancellationException) {
+                                                            isUpdateInProgress = false
+                                                        } catch (_: Exception) {
+                                                            isUpdateInProgress = false
+                                                            showToastFeedback("Impossible de vérifier la mise à jour pour le moment.")
                                                         }
                                                     }
                                                 }
@@ -1052,26 +1085,63 @@ private fun AtelierAppSession(
             }
 
             val pendingUpdate = availableAppUpdate
-            if (pendingUpdate != null && !isSplashVisible) {
+            if (pendingUpdate != null && !isSplashVisible && !isUpdateInProgress) {
                 AlertDialog(
                     onDismissRequest = { availableAppUpdate = null },
                     title = { Text("Mise à jour v${pendingUpdate.latestVersionName} disponible") },
                     text = {
-                        Text(
-                            pendingUpdate.releaseNotes.ifBlank {
-                                "Une nouvelle version d'Atelier des Merveilles est prête."
-                            }
-                        )
+                        val baseNotes = pendingUpdate.releaseNotes.ifBlank {
+                            "Une nouvelle version d'Atelier des Merveilles est prête."
+                        }
+                        val fullMessage = if (pendingUpdate.isDirectGitHubApk) {
+                            "$baseNotes\n\nAppuyez sur Télécharger pour lancer la mise à jour directe depuis GitHub."
+                        } else {
+                            baseNotes
+                        }
+                        Text(fullMessage)
                     },
                     confirmButton = {
                         Button(
                             onClick = {
                                 val target = pendingUpdate.downloadUrl
+                                val isGitHub = pendingUpdate.isDirectGitHubApk
                                 availableAppUpdate = null
-                                ExternalLinkOpener.openInBrowser(context, target)
+                                activeUpdateJob?.cancel()
+                                isUpdateInProgress = true
+                                updateStatusText = if (isGitHub) {
+                                    "Connexion à GitHub pour la version v${pendingUpdate.latestVersionName}..."
+                                } else {
+                                    "Préparation de la mise à jour v${pendingUpdate.latestVersionName}..."
+                                }
+                                activeUpdateJob = scope.launch {
+                                    try {
+                                        if (isGitHub) {
+                                            val reachability = ExternalLinkOpener.checkUrlReachable(target, timeoutMs = 4000)
+                                            if (reachability is LinkPreflightResult.PageUnavailable && reachability.httpCode >= 400) {
+                                                isUpdateInProgress = false
+                                                showToastFeedback("Le fichier GitHub n'est pas encore accessible (code ${reachability.httpCode}).")
+                                                return@launch
+                                            }
+                                            updateStatusText = "Ouverture du téléchargement GitHub..."
+                                            delay(450L)
+                                        } else {
+                                            delay(350L)
+                                        }
+                                        val opened = ExternalLinkOpener.openInBrowser(context, target)
+                                        isUpdateInProgress = false
+                                        if (!opened) {
+                                            showToastFeedback("Impossible d'ouvrir le lien de mise à jour sur cet appareil.")
+                                        }
+                                    } catch (_: kotlinx.coroutines.CancellationException) {
+                                        isUpdateInProgress = false
+                                    } catch (_: Exception) {
+                                        isUpdateInProgress = false
+                                        showToastFeedback("Erreur lors de l'ouverture de la mise à jour.")
+                                    }
+                                }
                             }
                         ) {
-                            Text("Mettre à jour")
+                            Text(if (pendingUpdate.isDirectGitHubApk) "Télécharger (GitHub)" else "Mettre à jour")
                         }
                     },
                     dismissButton = {
@@ -1080,6 +1150,81 @@ private fun AtelierAppSession(
                         }
                     }
                 )
+            }
+
+            if (isUpdateInProgress) {
+                Dialog(
+                    onDismissRequest = {
+                        activeUpdateJob?.cancel()
+                        isUpdateInProgress = false
+                    },
+                    properties = DialogProperties(
+                        dismissOnBackPress = true,
+                        dismissOnClickOutside = false,
+                        usePlatformDefaultWidth = false
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Card(
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = SapphireDeep),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 380.dp)
+                                .testTag("update_progress_dialog")
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 24.dp, vertical = 26.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = GoldBright,
+                                    strokeWidth = 4.5.dp,
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .testTag("update_progress_circle")
+                                )
+                                Text(
+                                    text = "Mise à jour en cours",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = GoldBright,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = updateStatusText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color(0xFFD2DCEB),
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        activeUpdateJob?.cancel()
+                                        isUpdateInProgress = false
+                                    },
+                                    colors = ButtonDefaults.outlinedButtonColors(
+                                        contentColor = Color(0xFFD2DCEB)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("cancel_update_progress_button")
+                                ) {
+                                    Text("Annuler")
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

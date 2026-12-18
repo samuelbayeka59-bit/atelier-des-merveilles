@@ -1,7 +1,9 @@
 {
-  "latestVersionCode": 7,
-  "latestVersionName": "1.4.2",
-  "releaseNotes": "Défis diamants renouvelés chaque jour, séries hebdomadaires réinitialisées après le 7e jour, et nouveaux classements par ligues colorées !",
+  "latestVersionCode": 8,
+  "latestVersionName": "1.4.3",
+  "releaseNotes": "Bannières publicitaires optimisées (Unity Ads + Start.io) et téléchargement direct des mises à jour via GitHub.",
+  "githubRepo": "",
+  "githubDownloadUrl": "",
   "storeUrl": "https://atelier-des-merveilles.pages.dev/",
-  "fallbackUrl": "https://atelier-des-merveilles.pages.dev/"
+  "fallbackUrl": "https://nexusforgegames.itch.io/atelier-des-merveilles"
 }

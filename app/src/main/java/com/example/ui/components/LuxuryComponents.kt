@@ -75,6 +75,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ads.AtelierBannerAd
+import com.example.ads.AtelierSquareBannerAd
 import com.example.audio.LocalAtelierAudio
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAtelierStrings
@@ -540,6 +541,17 @@ fun AdMobBannerBar(
     modifier: Modifier = Modifier
 ) {
     AtelierBannerAd(
+        visible = visible,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun AtelierSquareAdCard(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    AtelierSquareBannerAd(
         visible = visible,
         modifier = modifier
     )
