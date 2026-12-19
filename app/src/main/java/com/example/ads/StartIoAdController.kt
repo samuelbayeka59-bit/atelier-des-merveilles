@@ -155,8 +155,10 @@ object StartIoAdController {
                         val becameReadyNow = !_isSdkReady.value
                         _isSdkReady.value = true
                         adScope.launch(Dispatchers.Main) {
-                            if (becameReadyNow || !hasReadyRewardedAd()) {
+                            if (becameReadyNow) {
                                 requestBannerRetry()
+                            }
+                            if (becameReadyNow || !hasReadyRewardedAd()) {
                                 preloadRewardedAd(appCtx)
                             }
                         }
@@ -461,7 +463,6 @@ object StartIoAdController {
 @Composable
 internal fun StartIoBannerSlot(
     visible: Boolean,
-    isDisplayed: Boolean,
     onAdLoadedChanged: (Boolean) -> Unit,
     onBannerFailed: (String?) -> Unit,
     modifier: Modifier = Modifier,
@@ -472,152 +473,126 @@ internal fun StartIoBannerSlot(
     val hostContext = remember(context) { context.findActivity() ?: context }
     val lifecycleOwner = LocalLifecycleOwner.current
     val sdkReady by StartIoAdController.isSdkReady.collectAsStateWithLifecycle()
-    val manualRetryTrigger by StartIoAdController.bannerRetryTrigger.collectAsStateWithLifecycle()
     var adLoaded by remember(slotTag) { mutableStateOf(false) }
-    var awaitingRetry by remember(slotTag) { mutableStateOf(false) }
-    var retryAttempt by remember(slotTag) { mutableIntStateOf(0) }
 
-    LaunchedEffect(visible) {
-        if (!visible) {
-            adLoaded = false
-            awaitingRetry = false
-            onAdLoadedChanged(false)
-            if (updateGlobalStatus) {
-                StartIoAdController.updateBannerStatus("En attente de réseau")
-            }
-        }
-    }
+    if (!visible || !sdkReady) return
 
-    LaunchedEffect(visible, sdkReady, awaitingRetry, retryAttempt) {
-        if (visible && sdkReady && awaitingRetry) {
-            val backoffMs = when {
-                retryAttempt <= 1 -> 8_000L
-                retryAttempt == 2 -> 15_000L
-                retryAttempt == 3 -> 25_000L
-                else -> 45_000L
-            }
-            delay(backoffMs)
-            retryAttempt += 1
-            awaitingRetry = false
-        }
-    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("startio_banner_container_$slotTag"),
+        contentAlignment = Alignment.Center
+    ) {
+        val isTablet = maxWidth >= 728.dp
+        val bannerWidthDp = if (isTablet) 728 else 320
+        val bannerHeightDp = if (isTablet) 90.dp else 50.dp
+        val bannerHeightPxDp = if (isTablet) 90 else 50
 
-    if (visible && sdkReady) {
-        BoxWithConstraints(
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("startio_banner_container_$slotTag"),
-            contentAlignment = Alignment.Center
-        ) {
-            val isTablet = maxWidth >= 728.dp
-            val bannerWidthDp = if (isTablet) 728 else 320
-            val bannerHeightDp = if (isTablet) 90.dp else 50.dp
-            val bannerHeightPxDp = if (isTablet) 90 else 50
+        val density = hostContext.resources.displayMetrics
+        val widthPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            bannerWidthDp.toFloat(),
+            density
+        ).toInt()
+        val heightPx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            bannerHeightPxDp.toFloat(),
+            density
+        ).toInt()
 
-            val density = hostContext.resources.displayMetrics
-            val widthPx = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                bannerWidthDp.toFloat(),
-                density
-            ).toInt()
-            val heightPx = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                bannerHeightPxDp.toFloat(),
-                density
-            ).toInt()
-
-            val bannerView = remember(hostContext, bannerWidthDp, slotTag) {
-                runCatching {
-                    Banner(hostContext).apply {
-                        layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
-                        setBannerListener(
-                            object : BannerListener {
-                                override fun onReceiveAd(banner: View?) {
-                                    adLoaded = true
-                                    awaitingRetry = false
-                                    if (updateGlobalStatus) {
-                                        StartIoAdController.updateBannerError(null)
-                                        StartIoAdController.updateBannerStatus("Bannière Start.io active")
-                                    }
-                                    onAdLoadedChanged(true)
+        val bannerView = remember(hostContext, bannerWidthDp, slotTag) {
+            runCatching {
+                Banner(hostContext).apply {
+                    layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
+                    setBannerListener(
+                        object : BannerListener {
+                            override fun onReceiveAd(banner: View?) {
+                                Log.d("AtelierStartIo", "Start.io banner[$slotTag] LOADED")
+                                adLoaded = true
+                                runCatching { (banner as? Banner)?.showBanner() }
+                                if (updateGlobalStatus) {
+                                    StartIoAdController.updateBannerError(null)
+                                    StartIoAdController.updateBannerStatus("Bannière Start.io active")
                                 }
-
-                                override fun onFailedToReceiveAd(banner: View?) {
-                                    val reason = (banner as? BannerBase)?.errorMessage?.takeIf { it.isNotBlank() }
-                                    if (updateGlobalStatus) {
-                                        StartIoAdController.updateBannerError(reason)
-                                        StartIoAdController.updateBannerStatus(
-                                            if (reason != null) "Bannière indisponible ($reason)" else "Recherche de bannière..."
-                                        )
-                                    }
-                                    Log.w("AtelierStartIo", "Start.io banner[$slotTag] failed (attempt $retryAttempt): $reason")
-                                    adLoaded = false
-                                    awaitingRetry = true
-                                    onAdLoadedChanged(false)
-                                    onBannerFailed(reason)
-                                }
-
-                                override fun onImpression(banner: View?) = Unit
-
-                                override fun onClick(banner: View?) = Unit
+                                onAdLoadedChanged(true)
                             }
-                        )
-                    }
-                }.getOrNull()
-            }
 
-            // Always post loadAd so AndroidView is attached and laid out at full 320x50/728x90 bounds first
-            LaunchedEffect(bannerView, manualRetryTrigger, retryAttempt) {
-                if (bannerView != null && !adLoaded) {
-                    bannerView.post {
-                        runCatching {
-                            bannerView.showBanner()
-                            bannerView.loadAd(bannerWidthDp, bannerHeightPxDp)
+                            override fun onFailedToReceiveAd(banner: View?) {
+                                val reason = (banner as? BannerBase)?.errorMessage?.takeIf { it.isNotBlank() }
+                                Log.w("AtelierStartIo", "Start.io banner[$slotTag] failed: $reason")
+                                adLoaded = false
+                                if (updateGlobalStatus) {
+                                    StartIoAdController.updateBannerError(reason)
+                                    StartIoAdController.updateBannerStatus(
+                                        if (reason != null) "Start.io: $reason" else "Bannière indisponible"
+                                    )
+                                }
+                                onAdLoadedChanged(false)
+                                onBannerFailed(reason)
+                            }
+
+                            override fun onImpression(banner: View?) {
+                                Log.d("AtelierStartIo", "Start.io banner[$slotTag] IMPRESSION")
+                            }
+
+                            override fun onClick(banner: View?) = Unit
                         }
-                    }
-                }
-            }
-
-            LaunchedEffect(bannerView, adLoaded, awaitingRetry) {
-                if (bannerView != null && !adLoaded && !awaitingRetry) {
-                    delay(12_000L)
-                    if (!adLoaded && !awaitingRetry) {
-                        awaitingRetry = true
-                    }
-                }
-            }
-
-            DisposableEffect(lifecycleOwner, bannerView) {
-                val observer = LifecycleEventObserver { _, event ->
-                    when (event) {
-                        Lifecycle.Event.ON_RESUME -> runCatching { bannerView?.showBanner() }
-                        Lifecycle.Event.ON_PAUSE -> runCatching { bannerView?.hideBanner() }
-                        else -> Unit
-                    }
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                onDispose {
-                    lifecycleOwner.lifecycle.removeObserver(observer)
-                    runCatching { bannerView?.hideBanner() }
-                }
-            }
-
-            if (bannerView != null) {
-                val actuallyVisible = adLoaded && isDisplayed
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(bannerHeightDp)
-                        .alpha(if (actuallyVisible) 1f else 0.01f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AndroidView(
-                        factory = { bannerView },
-                        modifier = Modifier
-                            .width(bannerWidthDp.dp)
-                            .height(bannerHeightDp)
                     )
                 }
+            }.getOrNull()
+        }
+
+        // Trigger a single clean load once the AndroidView is attached to the window
+        LaunchedEffect(bannerView) {
+            if (bannerView != null) {
+                bannerView.post {
+                    runCatching {
+                        bannerView.loadAd(bannerWidthDp, bannerHeightPxDp)
+                    }
+                }
+            }
+        }
+
+        // Timeout fallback so the mediator can switch cleanly to Unity if Start.io stalls
+        LaunchedEffect(bannerView, adLoaded) {
+            if (bannerView != null && !adLoaded) {
+                delay(10_000L)
+                if (!adLoaded) {
+                    Log.w("AtelierStartIo", "Start.io banner[$slotTag] timed out waiting for fill")
+                    onBannerFailed("timeout")
+                }
+            }
+        }
+
+        DisposableEffect(lifecycleOwner, bannerView) {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME -> runCatching { bannerView?.showBanner() }
+                    Lifecycle.Event.ON_PAUSE -> runCatching { bannerView?.hideBanner() }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                runCatching { bannerView?.hideBanner() }
+            }
+        }
+
+        if (bannerView != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bannerHeightDp)
+                    .alpha(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                AndroidView(
+                    factory = { bannerView },
+                    modifier = Modifier
+                        .width(bannerWidthDp.dp)
+                        .height(bannerHeightDp)
+                )
             }
         }
     }
