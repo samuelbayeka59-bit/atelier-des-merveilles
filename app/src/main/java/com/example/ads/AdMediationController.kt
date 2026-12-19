@@ -10,12 +10,12 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,6 +25,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +39,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.unity3d.ads.AdExpiredListener
@@ -133,9 +137,13 @@ object AdMediationController {
 }
 
 /**
- * Loads a Unity Ads 4.21.0 BannerAd offscreen first via the modern BannerAd/BannerConfiguration API.
- * Only renders a container once a real creative is received — eliminating blank empty banner boxes,
- * zero-height collapses, overlapping WebViews, and deprecated BannerView attach races.
+ * Loads a Unity Ads 4.21.0 BannerAd via the modern BannerAd/BannerConfiguration API
+ * with automatic placement fallback ([configuredPlacement, "Banner_Android"]).
+ *
+ * Keeps both compact 320x50 (728x90 tablet) banner slots visibly reserved at all times:
+ * - Once Unity returns a creative, displays the pure live Unity BannerAd.view at full alpha (1f).
+ * - While waiting or on Unity no-fill/error, shows a slim unobtrusive strip with the exact Unity
+ *   status/error code (no retry button, no blocking loader).
  */
 @Composable
 fun AtelierBannerAd(
@@ -151,14 +159,29 @@ fun AtelierBannerAd(
     val unitySdkReady by UnityAdController.isSdkReady.collectAsStateWithLifecycle()
     val manualRetryTrigger by AdMediationController.bannerRetryTrigger.collectAsStateWithLifecycle()
 
+    val placements = remember {
+        listOf(UnityAdController.bannerPlacement, "Banner_Android")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+
     var loadedBanner by remember(slotTag) { mutableStateOf<BannerAd?>(null) }
+    var placementIndex by remember(slotTag) { mutableIntStateOf(0) }
     var loadAttempt by remember(slotTag) { mutableIntStateOf(0) }
     var awaitingRetry by remember(slotTag) { mutableStateOf(false) }
     var lastHandledRetryTrigger by remember(slotTag) { mutableIntStateOf(manualRetryTrigger) }
+    var slotStatusMessage by remember(slotTag) {
+        mutableStateOf(
+            if (unityConfigured) "Unity Ads • ${placements.firstOrNull().orEmpty()}"
+            else "Unity Ads non configuré"
+        )
+    }
 
     // Ensure Unity Ads initializes if the banner becomes visible before init completes
     LaunchedEffect(visible, unityConfigured, unitySdkReady) {
         if (visible && unityConfigured && !unitySdkReady) {
+            slotStatusMessage = "Unity Ads • Initialisation..."
             UnityAdController.initialize(appCtx)
         }
     }
@@ -169,6 +192,7 @@ fun AtelierBannerAd(
             loadedBanner?.onAdExpired = null
             loadedBanner = null
             awaitingRetry = false
+            placementIndex = 0
             lastHandledRetryTrigger = manualRetryTrigger
             if (updateGlobalStatus) {
                 AdMediationController.updateBannerStatus("En attente de réseau")
@@ -177,6 +201,7 @@ fun AtelierBannerAd(
             lastHandledRetryTrigger = manualRetryTrigger
             if (loadedBanner == null) {
                 awaitingRetry = false
+                placementIndex = 0
                 loadAttempt += 1
             }
         }
@@ -187,6 +212,7 @@ fun AtelierBannerAd(
         if (visible && awaitingRetry && loadedBanner == null) {
             delay(15_000L)
             awaitingRetry = false
+            placementIndex = 0
             loadAttempt += 1
         }
     }
@@ -204,6 +230,7 @@ fun AtelierBannerAd(
         val bannerWidthDp = bannerSize.width
         val bannerHeightPxDp = bannerSize.height
         val bannerHeightDp = bannerHeightPxDp.dp
+        val activePlacement = placements.getOrElse(placementIndex) { UnityAdController.bannerPlacement }
 
         val density = context.resources.displayMetrics
         val widthPx = TypedValue.applyDimension(
@@ -219,29 +246,31 @@ fun AtelierBannerAd(
 
         val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-        // Request BannerAd offscreen via Unity Ads 4.21.0 modern API once SDK is initialized
-        DisposableEffect(visible, unitySdkReady, bannerWidthDp, bannerHeightPxDp, slotTag, loadAttempt) {
-            if (!visible || !unitySdkReady || loadedBanner != null) {
+        // Request BannerAd via Unity Ads 4.21.0 modern API once SDK is initialized
+        DisposableEffect(visible, unitySdkReady, bannerWidthDp, bannerHeightPxDp, slotTag, activePlacement, loadAttempt) {
+            if (!visible || !unitySdkReady || loadedBanner != null || awaitingRetry) {
                 return@DisposableEffect onDispose { }
             }
 
             var disposed = false
             val currentAttempt = loadAttempt
+            val currentPlacementIndex = placementIndex
 
             val showListener = object : BannerShowListener {
                 override fun onImpression(ad: BannerAd) {
-                    Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] IMPRESSION")
+                    Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] IMPRESSION ($activePlacement)")
                 }
 
                 override fun onClicked(ad: BannerAd) {
-                    Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] CLICKED")
+                    Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] CLICKED ($activePlacement)")
                 }
 
                 override fun onFailedToShow(ad: BannerAd, error: UnityAdsError) {
                     mainHandler.post {
                         if (disposed || loadAttempt != currentAttempt) return@post
                         val msg = "Unity [${error.code}]: ${error.message}"
-                        Log.w("AtelierUnityAds", "Unity BannerAd[$slotTag] failed to show: $msg")
+                        Log.w("AtelierUnityAds", "Unity BannerAd[$slotTag] failed to show ($activePlacement): $msg")
+                        slotStatusMessage = msg
                         UnityAdController.updateBannerError(msg)
                         if (updateGlobalStatus) {
                             AdMediationController.updateBannerStatus(msg)
@@ -256,14 +285,14 @@ fun AtelierBannerAd(
             }
 
             val config = BannerConfiguration.Builder(
-                UnityAdController.bannerPlacement,
+                activePlacement,
                 bannerSize,
                 showListener
             ).build()
 
             Log.d(
                 "AtelierUnityAds",
-                "Unity BannerAd[$slotTag] loading placement=${UnityAdController.bannerPlacement} size=${bannerWidthDp}x${bannerHeightPxDp} attempt=$currentAttempt"
+                "Unity BannerAd[$slotTag] loading placement=$activePlacement size=${bannerWidthDp}x${bannerHeightPxDp} attempt=$currentAttempt"
             )
 
             runCatching {
@@ -272,7 +301,7 @@ fun AtelierBannerAd(
                     object : LoadListener<BannerAd> {
                         override fun onAdLoaded(ad: BannerAd?, error: UnityAdsError?) {
                             mainHandler.post {
-                                if (disposed || loadAttempt != currentAttempt) {
+                                if (disposed || loadAttempt != currentAttempt || placementIndex != currentPlacementIndex) {
                                     ad?.onAdExpired = null
                                     return@post
                                 }
@@ -281,20 +310,30 @@ fun AtelierBannerAd(
                                     val reason = error?.let {
                                         "Unity [${it.code}]: ${it.message}"
                                     } ?: "Unity: aucune annonce disponible"
-                                    Log.w("AtelierUnityAds", "Unity BannerAd[$slotTag] load failed: $reason")
-                                    UnityAdController.updateBannerError(reason)
-                                    if (updateGlobalStatus) {
-                                        AdMediationController.updateBannerStatus(reason)
+                                    Log.w("AtelierUnityAds", "Unity BannerAd[$slotTag] load failed ($activePlacement): $reason")
+
+                                    // Try fallback placement ID in the same cycle before sleeping 15s
+                                    if (currentPlacementIndex + 1 < placements.size) {
+                                        placementIndex = currentPlacementIndex + 1
+                                        loadAttempt += 1
+                                        slotStatusMessage = "Unity Ads • ${placements[placementIndex]}"
+                                    } else {
+                                        slotStatusMessage = reason
+                                        UnityAdController.updateBannerError(reason)
+                                        if (updateGlobalStatus) {
+                                            AdMediationController.updateBannerStatus(reason)
+                                        }
+                                        loadedBanner = null
+                                        awaitingRetry = true
                                     }
-                                    loadedBanner = null
-                                    awaitingRetry = true
                                     return@post
                                 }
 
                                 Log.d(
                                     "AtelierUnityAds",
-                                    "Unity BannerAd[$slotTag] LOADED (${bannerWidthDp}x${bannerHeightPxDp})"
+                                    "Unity BannerAd[$slotTag] LOADED ($activePlacement ${bannerWidthDp}x${bannerHeightPxDp})"
                                 )
+                                slotStatusMessage = "Bannière Unity Ads active"
                                 UnityAdController.updateBannerError(null)
                                 if (updateGlobalStatus) {
                                     AdMediationController.updateBannerStatus("Bannière Unity Ads active")
@@ -308,6 +347,7 @@ fun AtelierBannerAd(
                                         expiredAd.onAdExpired = null
                                         if (loadedBanner === expiredAd) {
                                             loadedBanner = null
+                                            placementIndex = 0
                                             loadAttempt += 1
                                         }
                                     }
@@ -322,6 +362,7 @@ fun AtelierBannerAd(
             }.onFailure { err ->
                 val reason = "Unity banner error: ${err.message ?: err::class.simpleName}"
                 Log.w("AtelierUnityAds", "BannerAd.load[$slotTag] threw", err)
+                slotStatusMessage = reason
                 UnityAdController.updateBannerError(reason)
                 if (updateGlobalStatus) {
                     AdMediationController.updateBannerStatus(reason)
@@ -343,89 +384,116 @@ fun AtelierBannerAd(
         }
 
         val activeAd = loadedBanner
-        AnimatedVisibility(
-            visible = activeAd != null,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            if (activeAd != null) {
-                val bannerContent: @Composable () -> Unit = {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(bannerHeightDp)
-                    ) {
-                        Box(
+        val bannerContent: @Composable () -> Unit = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = if (activeAd != null) 1.dp else 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bannerHeightDp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(bannerHeightDp)
+                        .alpha(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (activeAd != null) {
+                        AndroidView(
+                            factory = { ctx ->
+                                FrameLayout(ctx).apply {
+                                    layoutParams = ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        heightPx
+                                    )
+                                }
+                            },
+                            update = { container ->
+                                val adView = activeAd.view
+                                if (adView.parent !== container) {
+                                    (adView.parent as? ViewGroup)?.removeView(adView)
+                                    container.removeAllViews()
+                                    container.addView(
+                                        adView,
+                                        FrameLayout.LayoutParams(
+                                            widthPx,
+                                            heightPx,
+                                            Gravity.CENTER
+                                        )
+                                    )
+                                }
+                            },
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .width(bannerWidthDp.dp)
                                 .height(bannerHeightDp)
-                                .alpha(1f),
-                            contentAlignment = Alignment.Center
+                        )
+                    } else {
+                        // Discreet reserved slot showing real live Unity Ads status (no retry button, no blocking loader)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .testTag("unity_banner_status_$slotTag")
                         ) {
-                            AndroidView(
-                                factory = { ctx ->
-                                    FrameLayout(ctx).apply {
-                                        layoutParams = ViewGroup.LayoutParams(
-                                            ViewGroup.LayoutParams.MATCH_PARENT,
-                                            heightPx
-                                        )
-                                    }
-                                },
-                                update = { container ->
-                                    val adView = activeAd.view
-                                    if (adView.parent !== container) {
-                                        (adView.parent as? ViewGroup)?.removeView(adView)
-                                        container.removeAllViews()
-                                        container.addView(
-                                            adView,
-                                            FrameLayout.LayoutParams(
-                                                widthPx,
-                                                heightPx,
-                                                Gravity.CENTER
-                                            )
-                                        )
-                                    }
-                                },
+                            Text(
+                                text = "PUB",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.6.sp
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
-                                    .width(bannerWidthDp.dp)
-                                    .height(bannerHeightDp)
+                                    .background(
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(4.dp)
+                                    )
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                            Text(
+                                text = slotStatusMessage,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
+            }
+        }
 
-                if (wrapInCompactCard) {
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_compact_banner_card")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            bannerContent()
-                        }
-                    }
-                } else {
+        if (wrapInCompactCard) {
+            Card(
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_compact_banner_card")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
                     bannerContent()
                 }
             }
+        } else {
+            bannerContent()
         }
     }
 }
 
 /**
  * Compact second Unity Ads banner slot for the center of the main Home screen.
- * Only becomes visible once a real Unity banner creative finishes loading (zero blank boxes).
+ * Displays the real Unity Ads 320x50 (728x90 tablet) creative when filled, and stays visibly
+ * reserved with the live Unity response status while loading or on no-fill.
  */
 @Composable
 fun AtelierSquareBannerAd(
