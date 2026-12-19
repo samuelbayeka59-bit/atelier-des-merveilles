@@ -48,19 +48,19 @@ object GamePolicies {
             paragraphs = listOf(
                 "1. Objet : Atelier des Merveilles est un jeu mobile de réflexion architecturale composé de 1 000 mondes et 50 000 niveaux progressifs dont 10 000 niveaux Fantastiques et niveaux Boss.",
                 "2. Monnaie et objets virtuels : Les points architecturaux, diamants, vies, indices et jetons de coups n'ont aucune valeur monétaire réelle et sont utilisables exclusivement dans l'application.",
-                "3. Boutique de l'Atelier & Récompenses : Les indices et jetons de coups s'échangent contre vos points architecturaux, et les vies contre des diamants ou via la Roue Quotidienne et le visionnage volontaire de vidéos publicitaires Start.io. Téléchargez toujours l'application depuis nos boutiques d'applications Android officielles et plateformes agréées pour bénéficier des mises à jour sécurisées.",
+                "3. Boutique de l'Atelier & Récompenses : Les indices et jetons de coups s'échangent contre vos points architecturaux, et les vies contre des diamants ou via la Roue Quotidienne et le visionnage volontaire de vidéos publicitaires Unity Ads. Téléchargez toujours l'application depuis nos boutiques d'applications Android officielles et plateformes agréées pour bénéficier des mises à jour sécurisées.",
                 "4. Classement mondial : Les pseudonymes choisis doivent rester respectueux. Tout comportement frauduleux ou altération artificielle des scores peut entraîner le retrait du classement."
             )
         ),
         PolicyDocumentSpec(
             id = "ads",
-            title = "Politique Publicitaire & Start.io",
-            shortDescription = "Fonctionnement des bannières Start.io et des vidéos récompensées.",
+            title = "Politique Publicitaire & Unity Ads",
+            shortDescription = "Fonctionnement des bannières Unity Ads et des vidéos récompensées.",
             fileName = "publicites.html",
             paragraphs = listOf(
                 "1. Publicités bannières : Lorsque votre appareil dispose d'une connexion Internet active, une bannière publicitaire discrète est affichée afin de financer gratuitement le développement du jeu.",
-                "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire via Start.io pour recevoir +1 Vie, +1 Indice, +1 Jeton (+4 coups) ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
-                "3. Partenaires & consentement : Le SDK officiel Start.io diffuse les annonces dans l'application distribuée sur nos boutiques d'applications Android officielles et respecte les paramètres de confidentialité et de consentement applicables."
+                "2. Publicités récompensées volontaires : Vous pouvez choisir librement de regarder une courte vidéo publicitaire via Unity Ads pour recevoir +1 Vie, +1 Indice, +1 Jeton (+4 coups) ou des tours supplémentaires sur la Roue Quotidienne (jusqu'à 5 par jour).",
+                "3. Partenaires & consentement : Le SDK officiel Unity Ads diffuse les annonces dans l'application distribuée sur nos boutiques d'applications Android officielles et respecte les paramètres de confidentialité et de consentement applicables."
             )
         ),
         PolicyDocumentSpec(

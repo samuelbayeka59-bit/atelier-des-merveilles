@@ -96,6 +96,10 @@ object UnityAdController {
                     override fun onInitializationComplete() {
                         isInitializing = false
                         _isSdkReady.value = true
+                        Log.d(
+                            TAG,
+                            "Unity Ads init complete (sdk=${UnityAds.version}, gameId=$gameId, testMode=${BuildConfig.UNITY_TEST_MODE})"
+                        )
                         adScope.launch(Dispatchers.Main) {
                             preloadRewardedAd(appCtx)
                         }

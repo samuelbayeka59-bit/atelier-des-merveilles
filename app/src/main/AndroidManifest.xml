@@ -51,9 +51,6 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
-        <meta-data
-            android:name="com.startapp.sdk.APPLICATION_ID"
-            android:value="${startioAppId}" />
 
         <activity
             android:name=".MainActivity"

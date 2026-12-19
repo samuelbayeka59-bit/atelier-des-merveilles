@@ -77,7 +77,6 @@ jobs:
       - name: Build Signed Release APK (Store Ready)
         if: steps.keystore.outputs.mode == 'release'
         env:
-          STARTIO_APP_ID: ${{ secrets.STARTIO_APP_ID }}
           UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
           UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
           UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}
@@ -94,7 +93,6 @@ jobs:
       - name: Build Debug APK (Test Fallback)
         if: steps.keystore.outputs.mode == 'debug'
         env:
-          STARTIO_APP_ID: ${{ secrets.STARTIO_APP_ID }}
           UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
           UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
           UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}

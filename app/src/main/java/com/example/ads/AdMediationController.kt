@@ -2,9 +2,17 @@ package com.example.ads
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,35 +41,43 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.unity3d.services.banners.BannerErrorInfo
-import com.unity3d.services.banners.BannerView
-import com.unity3d.services.banners.UnityBannerSize
+import com.unity3d.ads.AdExpiredListener
+import com.unity3d.ads.BannerAd
+import com.unity3d.ads.BannerConfiguration
+import com.unity3d.ads.BannerShowListener
+import com.unity3d.ads.BannerSize
+import com.unity3d.ads.LoadListener
+import com.unity3d.ads.UnityAdsError
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/**
+ * Central Unity Ads controller (100% Unity Ads SDK 4.21.0 — no third-party fallback networks).
+ */
 object AdMediationController {
 
-    private const val TAG = "AtelierAdMediation"
+    private const val TAG = "AtelierUnityAds"
 
     private val _bannerStatus = MutableStateFlow(
         if (UnityAdController.isConfigured) {
-            "Initialisation pub Unity Ads & Start.io..."
+            "Initialisation Unity Ads..."
         } else {
-            "Initialisation pub Start.io..."
+            "Unity Ads non configuré"
         }
     )
     val bannerStatus: StateFlow<String> = _bannerStatus.asStateFlow()
 
     private val _bannerRetryTrigger = MutableStateFlow(0)
     val bannerRetryTrigger: StateFlow<Int> = _bannerRetryTrigger.asStateFlow()
-
-    private var activeFallbackJob: Job? = null
 
     internal fun updateBannerStatus(status: String) {
         _bannerStatus.value = status
@@ -72,28 +88,22 @@ object AdMediationController {
         if (UnityAdController.isConfigured) {
             UnityAdController.initialize(appCtx)
         }
-        StartIoAdController.initialize(appCtx)
     }
 
     fun onNetworkBecameOnline(context: Context) {
         val appCtx = context.applicationContext
         if (UnityAdController.isConfigured) {
             UnityAdController.onNetworkBecameOnline(appCtx)
+            requestBannerRetry()
         }
-        StartIoAdController.onNetworkBecameOnline(appCtx)
-        requestBannerRetry()
     }
 
     fun requestBannerRetry() {
         _bannerRetryTrigger.value += 1
-        StartIoAdController.requestBannerRetry()
     }
 
     fun cancelPendingShow() {
-        activeFallbackJob?.cancel()
-        activeFallbackJob = null
         UnityAdController.cancelPendingShow()
-        StartIoAdController.cancelPendingShow()
     }
 
     fun showRewardedAd(
@@ -105,319 +115,83 @@ object AdMediationController {
         onUnavailable: () -> Unit
     ) {
         cancelPendingShow()
-        val appCtx = activity.applicationContext
-
         if (!UnityAdController.isConfigured) {
-            StartIoAdController.showRewardedAd(
-                activity = activity,
-                scope = scope,
-                onAdOpened = onAdOpened,
-                onUserEarnedReward = onUserEarnedReward,
-                onDismissedWithoutReward = onDismissedWithoutReward,
-                onUnavailable = onUnavailable
-            )
+            Log.w(TAG, "Unity Ads Game ID is missing; cannot show rewarded ad")
+            onUnavailable()
             return
         }
-
-        // Priority 1: Unity Ads already loaded
-        if (UnityAdController.hasReadyRewardedAd()) {
-            UnityAdController.showRewardedAd(
-                activity = activity,
-                scope = scope,
-                onAdOpened = onAdOpened,
-                onUserEarnedReward = onUserEarnedReward,
-                onDismissedWithoutReward = onDismissedWithoutReward,
-                onUnavailable = {
-                    // Instant fallback if Start.io has an ad cached
-                    if (StartIoAdController.hasReadyRewardedAd()) {
-                        StartIoAdController.showRewardedAd(
-                            activity = activity,
-                            scope = scope,
-                            onAdOpened = onAdOpened,
-                            onUserEarnedReward = onUserEarnedReward,
-                            onDismissedWithoutReward = onDismissedWithoutReward,
-                            onUnavailable = onUnavailable
-                        )
-                    } else {
-                        onUnavailable()
-                    }
-                }
-            )
-            return
-        }
-
-        // Priority 2: Start.io already cached while Unity fills in background
-        if (StartIoAdController.hasReadyRewardedAd()) {
-            UnityAdController.preloadRewardedAd(appCtx)
-            StartIoAdController.showRewardedAd(
-                activity = activity,
-                scope = scope,
-                onAdOpened = onAdOpened,
-                onUserEarnedReward = onUserEarnedReward,
-                onDismissedWithoutReward = onDismissedWithoutReward,
-                onUnavailable = onUnavailable
-            )
-            return
-        }
-
-        // Priority 3: Warm Start.io concurrently while trying Unity Ads first (7s window -> fallback Start.io)
-        StartIoAdController.preloadRewardedAd(appCtx)
-        var handedOffToStartIo = false
-
         UnityAdController.showRewardedAd(
             activity = activity,
             scope = scope,
-            waitTimeoutMs = 7_000L,
+            waitTimeoutMs = 12_000L,
             onAdOpened = onAdOpened,
             onUserEarnedReward = onUserEarnedReward,
             onDismissedWithoutReward = onDismissedWithoutReward,
-            onUnavailable = {
-                if (!handedOffToStartIo) {
-                    handedOffToStartIo = true
-                    Log.d(TAG, "Unity Ads unavailable/no-fill, cascading to Start.io")
-                    activeFallbackJob = scope.launch(Dispatchers.Main) {
-                        StartIoAdController.showRewardedAd(
-                            activity = activity,
-                            scope = scope,
-                            onAdOpened = onAdOpened,
-                            onUserEarnedReward = onUserEarnedReward,
-                            onDismissedWithoutReward = onDismissedWithoutReward,
-                            onUnavailable = onUnavailable
-                        )
-                    }
-                }
-            }
+            onUnavailable = onUnavailable
         )
     }
 }
 
-private enum class BannerNetwork {
-    UNITY,
-    STARTIO
-}
-
+/**
+ * Loads a Unity Ads 4.21.0 BannerAd offscreen first via the modern BannerAd/BannerConfiguration API.
+ * Only renders a container once a real creative is received — eliminating blank empty banner boxes,
+ * zero-height collapses, overlapping WebViews, and deprecated BannerView attach races.
+ */
 @Composable
 fun AtelierBannerAd(
     visible: Boolean,
     modifier: Modifier = Modifier,
     slotTag: String = "bottom",
-    preferStartIoFirst: Boolean = false,
-    updateGlobalStatus: Boolean = true
+    updateGlobalStatus: Boolean = true,
+    wrapInCompactCard: Boolean = false
 ) {
+    val context = LocalContext.current
+    val appCtx = remember(context) { context.applicationContext }
     val unityConfigured = UnityAdController.isConfigured
     val unitySdkReady by UnityAdController.isSdkReady.collectAsStateWithLifecycle()
-    val startIoSdkReady by StartIoAdController.isSdkReady.collectAsStateWithLifecycle()
     val manualRetryTrigger by AdMediationController.bannerRetryTrigger.collectAsStateWithLifecycle()
 
-    val defaultPrimary = remember(preferStartIoFirst, unityConfigured) {
-        when {
-            !unityConfigured -> BannerNetwork.STARTIO
-            preferStartIoFirst -> BannerNetwork.STARTIO
-            else -> BannerNetwork.UNITY
+    var loadedBanner by remember(slotTag) { mutableStateOf<BannerAd?>(null) }
+    var loadAttempt by remember(slotTag) { mutableIntStateOf(0) }
+    var awaitingRetry by remember(slotTag) { mutableStateOf(false) }
+    var lastHandledRetryTrigger by remember(slotTag) { mutableIntStateOf(manualRetryTrigger) }
+
+    // Ensure Unity Ads initializes if the banner becomes visible before init completes
+    LaunchedEffect(visible, unityConfigured, unitySdkReady) {
+        if (visible && unityConfigured && !unitySdkReady) {
+            UnityAdController.initialize(appCtx)
         }
     }
 
-    var activeNetwork by remember(slotTag, defaultPrimary) { mutableStateOf(defaultPrimary) }
-    var mountedNetwork by remember(slotTag) { mutableStateOf<BannerNetwork?>(null) }
-    var activeLoaded by remember(slotTag) { mutableStateOf(false) }
-    var cycleAttempt by remember(slotTag) { mutableIntStateOf(0) }
-    var awaitingRetry by remember(slotTag) { mutableStateOf(false) }
-    var triedUnityThisCycle by remember(slotTag) { mutableStateOf(false) }
-    var triedStartIoThisCycle by remember(slotTag) { mutableStateOf(false) }
-    var lastHandledRetryTrigger by remember(slotTag) { mutableIntStateOf(manualRetryTrigger) }
-
-    val canUseUnity = unityConfigured && unitySdkReady
-    val canUseStartIo = startIoSdkReady
-
+    // Handle offline toggle and network-recovery retry signals without tearing down a live banner
     LaunchedEffect(visible, manualRetryTrigger) {
         if (!visible) {
-            activeLoaded = false
+            loadedBanner?.onAdExpired = null
+            loadedBanner = null
             awaitingRetry = false
-            mountedNetwork = null
-            triedUnityThisCycle = false
-            triedStartIoThisCycle = false
             lastHandledRetryTrigger = manualRetryTrigger
             if (updateGlobalStatus) {
                 AdMediationController.updateBannerStatus("En attente de réseau")
             }
         } else if (manualRetryTrigger != lastHandledRetryTrigger) {
             lastHandledRetryTrigger = manualRetryTrigger
-            // Never tear down an already displayed banner on a background retry signal
-            if (!activeLoaded) {
+            if (loadedBanner == null) {
                 awaitingRetry = false
-                mountedNetwork = null
-                triedUnityThisCycle = false
-                triedStartIoThisCycle = false
-                cycleAttempt += 1
+                loadAttempt += 1
             }
         }
     }
 
-    // Automatic silent retry when neither network filled this cycle
-    LaunchedEffect(visible, awaitingRetry, cycleAttempt) {
-        if (visible && awaitingRetry) {
-            delay(20_000L)
-            activeLoaded = false
-            mountedNetwork = null
-            triedUnityThisCycle = false
-            triedStartIoThisCycle = false
-            activeNetwork = if (activeNetwork == BannerNetwork.UNITY && canUseStartIo) {
-                BannerNetwork.STARTIO
-            } else if (unityConfigured) {
-                BannerNetwork.UNITY
-            } else {
-                BannerNetwork.STARTIO
-            }
-            cycleAttempt += 1
+    // Silent automatic retry every 15 seconds if no banner is currently loaded
+    LaunchedEffect(visible, awaitingRetry, loadAttempt) {
+        if (visible && awaitingRetry && loadedBanner == null) {
+            delay(15_000L)
             awaitingRetry = false
+            loadAttempt += 1
         }
     }
 
-    if (!visible) return
-
-    // Choose the single active network without swapping out an already mounted/loaded view
-    val chosenNetwork: BannerNetwork? = when {
-        awaitingRetry -> null
-        mountedNetwork == BannerNetwork.UNITY && canUseUnity -> BannerNetwork.UNITY
-        mountedNetwork == BannerNetwork.STARTIO && canUseStartIo -> BannerNetwork.STARTIO
-        else -> when (activeNetwork) {
-            BannerNetwork.UNITY -> when {
-                canUseUnity && !triedUnityThisCycle -> BannerNetwork.UNITY
-                canUseStartIo && !triedStartIoThisCycle -> BannerNetwork.STARTIO
-                else -> null
-            }
-            BannerNetwork.STARTIO -> when {
-                canUseStartIo && !triedStartIoThisCycle -> BannerNetwork.STARTIO
-                canUseUnity && !triedUnityThisCycle -> BannerNetwork.UNITY
-                else -> null
-            }
-        }
-    }
-
-    LaunchedEffect(chosenNetwork, awaitingRetry) {
-        if (!awaitingRetry && chosenNetwork != null && mountedNetwork != chosenNetwork) {
-            mountedNetwork = chosenNetwork
-            activeNetwork = chosenNetwork
-        }
-    }
-
-    val currentCycle = cycleAttempt
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("mediated_banner_container_$slotTag"),
-        contentAlignment = Alignment.Center
-    ) {
-        val bannerHeightDp = if (maxWidth >= 728.dp) 90.dp else 50.dp
-
-        Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = if (activeLoaded) 1.dp else 0.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(bannerHeightDp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(bannerHeightDp),
-                contentAlignment = Alignment.Center
-            ) {
-                when (chosenNetwork) {
-                    BannerNetwork.UNITY -> {
-                        UnityBannerSlot(
-                            visible = visible && canUseUnity,
-                            cycleAttempt = currentCycle,
-                            slotTag = slotTag,
-                            onAdLoadedChanged = { loaded ->
-                                if (cycleAttempt != currentCycle) return@UnityBannerSlot
-                                activeLoaded = loaded
-                                if (loaded) {
-                                    awaitingRetry = false
-                                    if (updateGlobalStatus) {
-                                        AdMediationController.updateBannerStatus("Bannière Unity Ads active")
-                                    }
-                                }
-                            },
-                            onBannerFailed = { reason ->
-                                if (cycleAttempt != currentCycle || awaitingRetry) return@UnityBannerSlot
-                                activeLoaded = false
-                                triedUnityThisCycle = true
-                                mountedNetwork = null
-                                if (canUseStartIo && !triedStartIoThisCycle) {
-                                    Log.d("AtelierAdMediation", "Banner[$slotTag] Unity failed ($reason), switching cleanly to Start.io")
-                                    activeNetwork = BannerNetwork.STARTIO
-                                    cycleAttempt += 1
-                                } else {
-                                    if (updateGlobalStatus) {
-                                        AdMediationController.updateBannerStatus(
-                                            if (!reason.isNullOrBlank()) "Unity: $reason" else "Bannière indisponible"
-                                        )
-                                    }
-                                    awaitingRetry = true
-                                }
-                            }
-                        )
-                    }
-
-                    BannerNetwork.STARTIO -> {
-                        StartIoBannerSlot(
-                            visible = visible && canUseStartIo,
-                            slotTag = "${slotTag}_c$currentCycle",
-                            updateGlobalStatus = updateGlobalStatus,
-                            onAdLoadedChanged = { loaded ->
-                                if (cycleAttempt != currentCycle) return@StartIoBannerSlot
-                                activeLoaded = loaded
-                                if (loaded) {
-                                    awaitingRetry = false
-                                    if (updateGlobalStatus) {
-                                        AdMediationController.updateBannerStatus("Bannière Start.io active")
-                                    }
-                                }
-                            },
-                            onBannerFailed = { reason ->
-                                if (cycleAttempt != currentCycle || awaitingRetry) return@StartIoBannerSlot
-                                activeLoaded = false
-                                triedStartIoThisCycle = true
-                                mountedNetwork = null
-                                if (canUseUnity && !triedUnityThisCycle) {
-                                    Log.d("AtelierAdMediation", "Banner[$slotTag] Start.io failed ($reason), switching cleanly to Unity Ads")
-                                    activeNetwork = BannerNetwork.UNITY
-                                    cycleAttempt += 1
-                                } else {
-                                    if (updateGlobalStatus) {
-                                        AdMediationController.updateBannerStatus(
-                                            if (!reason.isNullOrBlank()) "Start.io: $reason" else "Bannière indisponible"
-                                        )
-                                    }
-                                    awaitingRetry = true
-                                }
-                            }
-                        )
-                    }
-
-                    null -> Unit
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnityBannerSlot(
-    visible: Boolean,
-    cycleAttempt: Int,
-    onAdLoadedChanged: (Boolean) -> Unit,
-    onBannerFailed: (String?) -> Unit,
-    modifier: Modifier = Modifier,
-    slotTag: String = "bottom"
-) {
-    val context = LocalContext.current
-    val hostActivity = remember(context) { context.findActivity() }
-    if (hostActivity == null || !visible) return
-
-    var adLoaded by remember(slotTag, cycleAttempt) { mutableStateOf(false) }
+    if (!visible || !unityConfigured) return
 
     BoxWithConstraints(
         modifier = modifier
@@ -426,11 +200,12 @@ private fun UnityBannerSlot(
         contentAlignment = Alignment.Center
     ) {
         val isTablet = maxWidth >= 728.dp
-        val bannerWidthDp = if (isTablet) 728 else 320
-        val bannerHeightDp = if (isTablet) 90.dp else 50.dp
-        val bannerHeightPxDp = if (isTablet) 90 else 50
+        val bannerSize = if (isTablet) BannerSize.leaderboard else BannerSize.standard
+        val bannerWidthDp = bannerSize.width
+        val bannerHeightPxDp = bannerSize.height
+        val bannerHeightDp = bannerHeightPxDp.dp
 
-        val density = hostActivity.resources.displayMetrics
+        val density = context.resources.displayMetrics
         val widthPx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_DIP,
             bannerWidthDp.toFloat(),
@@ -442,89 +217,215 @@ private fun UnityBannerSlot(
             density
         ).toInt()
 
-        val bannerView = remember(hostActivity, bannerWidthDp, slotTag, cycleAttempt) {
-            runCatching {
-                BannerView(
-                    hostActivity,
-                    UnityAdController.bannerPlacement,
-                    UnityBannerSize(bannerWidthDp, bannerHeightPxDp)
-                ).apply {
-                    layoutParams = ViewGroup.LayoutParams(widthPx, heightPx)
-                    listener = object : BannerView.Listener() {
-                        override fun onBannerLoaded(bannerAdView: BannerView) {
-                            Log.d("AtelierUnityAds", "Unity banner[$slotTag] LOADED")
-                            adLoaded = true
-                            UnityAdController.updateBannerError(null)
-                            onAdLoadedChanged(true)
-                        }
+        val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-                        override fun onBannerFailedToLoad(
-                            bannerAdView: BannerView,
-                            errorInfo: BannerErrorInfo
-                        ) {
-                            val reason = errorInfo.errorMessage?.takeIf { it.isNotBlank() }
-                            UnityAdController.updateBannerError(reason)
-                            Log.w("AtelierUnityAds", "Unity banner[$slotTag] failed: $reason")
-                            adLoaded = false
-                            onAdLoadedChanged(false)
-                            onBannerFailed(reason)
-                        }
+        // Request BannerAd offscreen via Unity Ads 4.21.0 modern API once SDK is initialized
+        DisposableEffect(visible, unitySdkReady, bannerWidthDp, bannerHeightPxDp, slotTag, loadAttempt) {
+            if (!visible || !unitySdkReady || loadedBanner != null) {
+                return@DisposableEffect onDispose { }
+            }
 
-                        override fun onBannerClick(bannerAdView: BannerView) = Unit
+            var disposed = false
+            val currentAttempt = loadAttempt
+
+            val showListener = object : BannerShowListener {
+                override fun onImpression(ad: BannerAd) {
+                    Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] IMPRESSION")
+                }
+
+                override fun onClicked(ad: BannerAd) {
+                    Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] CLICKED")
+                }
+
+                override fun onFailedToShow(ad: BannerAd, error: UnityAdsError) {
+                    mainHandler.post {
+                        if (disposed || loadAttempt != currentAttempt) return@post
+                        val msg = "Unity [${error.code}]: ${error.message}"
+                        Log.w("AtelierUnityAds", "Unity BannerAd[$slotTag] failed to show: $msg")
+                        UnityAdController.updateBannerError(msg)
+                        if (updateGlobalStatus) {
+                            AdMediationController.updateBannerStatus(msg)
+                        }
+                        ad.onAdExpired = null
+                        if (loadedBanner === ad) {
+                            loadedBanner = null
+                        }
+                        awaitingRetry = true
                     }
                 }
-            }.getOrNull()
-        }
-
-        // Load once attached to the window at full 320x50/728x90 unclipped bounds
-        LaunchedEffect(bannerView) {
-            if (bannerView != null) {
-                bannerView.post {
-                    runCatching { bannerView.load() }
-                }
             }
-        }
 
-        // Fallback timeout if Unity doesn't respond in 10s so Start.io gets its turn cleanly
-        LaunchedEffect(bannerView, adLoaded) {
-            if (bannerView != null && !adLoaded) {
-                delay(10_000L)
-                if (!adLoaded) {
-                    Log.w("AtelierUnityAds", "Unity banner[$slotTag] timed out waiting for fill")
-                    onBannerFailed("timeout")
-                }
-            }
-        }
+            val config = BannerConfiguration.Builder(
+                UnityAdController.bannerPlacement,
+                bannerSize,
+                showListener
+            ).build()
 
-        DisposableEffect(bannerView) {
-            onDispose {
-                runCatching { bannerView?.destroy() }
-            }
-        }
+            Log.d(
+                "AtelierUnityAds",
+                "Unity BannerAd[$slotTag] loading placement=${UnityAdController.bannerPlacement} size=${bannerWidthDp}x${bannerHeightPxDp} attempt=$currentAttempt"
+            )
 
-        if (bannerView != null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(bannerHeightDp)
-                    .alpha(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                AndroidView(
-                    factory = { bannerView },
-                    modifier = Modifier
-                        .width(bannerWidthDp.dp)
-                        .height(bannerHeightDp)
+            runCatching {
+                BannerAd.load(
+                    config,
+                    object : LoadListener<BannerAd> {
+                        override fun onAdLoaded(ad: BannerAd?, error: UnityAdsError?) {
+                            mainHandler.post {
+                                if (disposed || loadAttempt != currentAttempt) {
+                                    ad?.onAdExpired = null
+                                    return@post
+                                }
+
+                                if (error != null || ad == null) {
+                                    val reason = error?.let {
+                                        "Unity [${it.code}]: ${it.message}"
+                                    } ?: "Unity: aucune annonce disponible"
+                                    Log.w("AtelierUnityAds", "Unity BannerAd[$slotTag] load failed: $reason")
+                                    UnityAdController.updateBannerError(reason)
+                                    if (updateGlobalStatus) {
+                                        AdMediationController.updateBannerStatus(reason)
+                                    }
+                                    loadedBanner = null
+                                    awaitingRetry = true
+                                    return@post
+                                }
+
+                                Log.d(
+                                    "AtelierUnityAds",
+                                    "Unity BannerAd[$slotTag] LOADED (${bannerWidthDp}x${bannerHeightPxDp})"
+                                )
+                                UnityAdController.updateBannerError(null)
+                                if (updateGlobalStatus) {
+                                    AdMediationController.updateBannerStatus("Bannière Unity Ads active")
+                                }
+                                awaitingRetry = false
+
+                                ad.onAdExpired = AdExpiredListener { expiredAd ->
+                                    mainHandler.post {
+                                        if (disposed) return@post
+                                        Log.d("AtelierUnityAds", "Unity BannerAd[$slotTag] expired; refreshing")
+                                        expiredAd.onAdExpired = null
+                                        if (loadedBanner === expiredAd) {
+                                            loadedBanner = null
+                                            loadAttempt += 1
+                                        }
+                                    }
+                                }
+
+                                loadedBanner?.onAdExpired = null
+                                loadedBanner = ad
+                            }
+                        }
+                    }
                 )
+            }.onFailure { err ->
+                val reason = "Unity banner error: ${err.message ?: err::class.simpleName}"
+                Log.w("AtelierUnityAds", "BannerAd.load[$slotTag] threw", err)
+                UnityAdController.updateBannerError(reason)
+                if (updateGlobalStatus) {
+                    AdMediationController.updateBannerStatus(reason)
+                }
+                awaitingRetry = true
+            }
+
+            onDispose {
+                disposed = true
+            }
+        }
+
+        // Cleanup BannerAd callbacks when the composable leaves composition
+        DisposableEffect(slotTag) {
+            onDispose {
+                loadedBanner?.onAdExpired = null
+                loadedBanner = null
+            }
+        }
+
+        val activeAd = loadedBanner
+        AnimatedVisibility(
+            visible = activeAd != null,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            if (activeAd != null) {
+                val bannerContent: @Composable () -> Unit = {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(bannerHeightDp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(bannerHeightDp)
+                                .alpha(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    FrameLayout(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            heightPx
+                                        )
+                                    }
+                                },
+                                update = { container ->
+                                    val adView = activeAd.view
+                                    if (adView.parent !== container) {
+                                        (adView.parent as? ViewGroup)?.removeView(adView)
+                                        container.removeAllViews()
+                                        container.addView(
+                                            adView,
+                                            FrameLayout.LayoutParams(
+                                                widthPx,
+                                                heightPx,
+                                                Gravity.CENTER
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .width(bannerWidthDp.dp)
+                                    .height(bannerHeightDp)
+                            )
+                        }
+                    }
+                }
+
+                if (wrapInCompactCard) {
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_compact_banner_card")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            bannerContent()
+                        }
+                    }
+                } else {
+                    bannerContent()
+                }
             }
         }
     }
 }
 
 /**
- * Compact second banner slot for the center of the main Home screen.
- * Prioritizes Start.io while the bottom bar prioritizes Unity Ads so both ad networks
- * actively fill independent, unobstructed 320x50 (728x90 tablet) placements.
+ * Compact second Unity Ads banner slot for the center of the main Home screen.
+ * Only becomes visible once a real Unity banner creative finishes loading (zero blank boxes).
  */
 @Composable
 fun AtelierSquareBannerAd(
@@ -533,24 +434,11 @@ fun AtelierSquareBannerAd(
 ) {
     if (!visible) return
 
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("home_compact_banner_card")
-    ) {
-        AtelierBannerAd(
-            visible = visible,
-            slotTag = "home_center",
-            preferStartIoFirst = true,
-            updateGlobalStatus = false,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 4.dp)
-        )
-    }
+    AtelierBannerAd(
+        visible = visible,
+        slotTag = "home_center",
+        updateGlobalStatus = false,
+        wrapInCompactCard = true,
+        modifier = modifier.fillMaxWidth()
+    )
 }
-

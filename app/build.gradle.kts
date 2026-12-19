@@ -29,16 +29,6 @@ fun resolveEnvConfig(key: String, defaultValue: String): String {
   return cleaned.ifEmpty { defaultValue }
 }
 
-fun resolveStartioAppId(key: String, defaultValue: String): String {
-  val candidate = resolveEnvConfig(key, defaultValue)
-  return if (Regex("^\\d{6,12}$").matches(candidate)) {
-    candidate
-  } else {
-    logger.warn("Invalid $key format detected; falling back to default Start.io App ID.")
-    defaultValue
-  }
-}
-
 fun resolveUnityGameId(key: String, defaultValue: String): String {
   val candidate = resolveEnvConfig(key, defaultValue)
   if (candidate.isEmpty()) return defaultValue
@@ -87,7 +77,6 @@ android {
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-    val startioAppId = resolveStartioAppId("STARTIO_APP_ID", "211263725")
     val unityGameId = resolveUnityGameId("UNITY_GAME_ID", "800528033")
     val unityRewardedPlacement = resolvePlacementId("UNITY_REWARDED_PLACEMENT", "BP_Rewarded_Android")
     val unityInterstitialPlacement = resolvePlacementId("UNITY_INTERSTITIAL_PLACEMENT", "BP_Interstitial_Android")
@@ -98,8 +87,6 @@ android {
     val requireOfficialStoreInstall =
       resolveEnvConfig("REQUIRE_OFFICIAL_STORE_INSTALL", "false").toBooleanStrictOrNull() ?: false
 
-    manifestPlaceholders["startioAppId"] = startioAppId
-    buildConfigField("String", "STARTIO_APP_ID", "\"$startioAppId\"")
     buildConfigField("String", "UNITY_GAME_ID", "\"$unityGameId\"")
     buildConfigField("String", "UNITY_REWARDED_PLACEMENT", "\"$unityRewardedPlacement\"")
     buildConfigField("String", "UNITY_INTERSTITIAL_PLACEMENT", "\"$unityInterstitialPlacement\"")
@@ -163,7 +150,6 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
-  ignoreList.add("STARTIO_APP_ID")
   ignoreList.add("UNITY_GAME_ID")
   ignoreList.add("UNITY_REWARDED_PLACEMENT")
   ignoreList.add("UNITY_INTERSTITIAL_PLACEMENT")
@@ -216,7 +202,6 @@ dependencies {
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
   // implementation(libs.play.services.ads)
-  implementation(libs.startio.inapp.sdk)
   implementation(libs.unity.ads)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
