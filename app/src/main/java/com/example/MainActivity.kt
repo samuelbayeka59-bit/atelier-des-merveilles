@@ -75,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Card
@@ -440,7 +441,8 @@ private fun AtelierAppSession(
                     displayNameHint = displayNameHint,
                     isCloudMode = isCloudMode,
                     challengeTracker = DailyChallengeTracker(app),
-                    sessionStore = PuzzleSessionStore(app)
+                    sessionStore = PuzzleSessionStore(app),
+                    appContext = app
                 )
             }
         }
@@ -462,6 +464,8 @@ private fun AtelierAppSession(
     val showOutOfHintsPrompt by viewModel.outOfHintsPrompt.collectAsStateWithLifecycle()
     val showOutOfBonusMovesPrompt by viewModel.outOfBonusMovesPrompt.collectAsStateWithLifecycle()
     val showOutOfUndosPrompt by viewModel.outOfUndosPrompt.collectAsStateWithLifecycle()
+    val showNexusPromptEvent by viewModel.showNexusPromptEvent.collectAsStateWithLifecycle()
+    val christmasGiftClaimedToday by viewModel.christmasGiftClaimedToday.collectAsStateWithLifecycle()
     val feedbackMessage by viewModel.feedbackMessage.collectAsStateWithLifecycle()
 
     val currentDash = (dashboardUiState as? UiState.Success)?.data
@@ -485,6 +489,30 @@ private fun AtelierAppSession(
     var isUpdateInProgress by remember { mutableStateOf(false) }
     var updateStatusText by remember { mutableStateOf("Préparation de la mise à jour...") }
     var activeUpdateJob by remember { mutableStateOf<Job?>(null) }
+    var showWhatsNewDialog by remember {
+        mutableStateOf(
+            runCatching {
+                val prefs = context.getSharedPreferences("atelier_release_notes_v1", Context.MODE_PRIVATE)
+                prefs.getInt("last_seen_changelog_version_code", 0) < BuildConfig.VERSION_CODE
+            }.getOrDefault(false)
+        )
+    }
+
+    val maybeShowPendingInterstitial: (() -> Unit) -> Unit = { then ->
+        val activity = context.findActivity()
+        if (!safeMode && isOnline && activity != null && viewModel.consumePendingInterstitial()) {
+            AdMediationController.showInterstitialIfReady(
+                activity = activity,
+                onAdOpened = { audioManager.setDuckedForAd(true) },
+                onAdClosed = {
+                    audioManager.setDuckedForAd(false)
+                    then()
+                }
+            )
+        } else {
+            then()
+        }
+    }
 
     val appTabs = remember(strings) {
         listOf(
@@ -732,7 +760,14 @@ private fun AtelierAppSession(
                                                 contentDescription = tab.label
                                             )
                                         },
-                                        label = { Text(tab.label, maxLines = 1) },
+                                        label = {
+                                            Text(
+                                                text = tab.label,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                fontSize = 10.sp
+                                            )
+                                        },
                                         modifier = Modifier.testTag("nav_tab_${tab.route}")
                                     )
                                 }
@@ -828,14 +863,24 @@ private fun AtelierAppSession(
                                         onHint = { viewModel.useHint() },
                                         onBonusMove = { viewModel.useBonusMove() },
                                         onRetry = { viewModel.retryCurrentLevel() },
-                                        onNextLevel = { nextLvl -> viewModel.requestStartLevel(nextLvl) },
+                                        onNextLevel = { nextLvl ->
+                                            maybeShowPendingInterstitial {
+                                                viewModel.requestStartLevel(nextLvl)
+                                            }
+                                        },
                                         onWatchAdForLife = { pendingLvl -> viewModel.startRewardedAd(pendingLvl) },
                                         onWatchAdForBonusMoves = { viewModel.startRewardedAdForBonusMoves() },
                                         onOpenBuilder = {
-                                            viewModel.closePuzzleSession()
-                                            safeNavigate(navController, "builder")
+                                            maybeShowPendingInterstitial {
+                                                viewModel.closePuzzleSession()
+                                                safeNavigate(navController, "builder")
+                                            }
                                         },
-                                        onExit = { viewModel.closePuzzleSession() }
+                                        onExit = {
+                                            maybeShowPendingInterstitial {
+                                                viewModel.closePuzzleSession()
+                                            }
+                                        }
                                     )
                                 } else {
                                     NavHost(
@@ -847,6 +892,8 @@ private fun AtelierAppSession(
                                                 state = dash,
                                                 isOnline = isOnline,
                                                 showSquareBannerAd = !safeMode && shouldShowBannerAd,
+                                                christmasGiftClaimedToday = christmasGiftClaimedToday,
+                                                onClaimChristmasGift = { viewModel.claimChristmasGift() },
                                                 dailyChallengeProgress = dailyChallengeProgress,
                                                 onClaimDailyChallenge = { spec -> viewModel.claimDailyChallenge(spec) },
                                                 savedRemainingMoves = savedRemainingMoves,
@@ -1081,6 +1128,82 @@ private fun AtelierAppSession(
                 RankUpCrownDialog(
                     rank = rankUp,
                     onDismiss = { viewModel.dismissRankUpEvent() }
+                )
+            }
+
+            if (showNexusPromptEvent &&
+                !isCloudMode &&
+                !isSplashVisible &&
+                puzzleSession?.victorySummary == null &&
+                leaguePromo == null &&
+                rankUp == null
+            ) {
+                AlertDialog(
+                    onDismissRequest = { viewModel.dismissNexusPrompt() },
+                    title = { Text("Rejoignez la famille Nexus !") },
+                    text = {
+                        Text(
+                            "Bravo pour vos 3 victoires ! Créez votre Compte Nexus gratuit pour sauvegarder vos points, vos monuments et entrer dans le Classement mondial."
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                viewModel.dismissNexusPrompt()
+                                onOpenAuthScreen()
+                            },
+                            modifier = Modifier.testTag("nexus_prompt_signup_button")
+                        ) {
+                            Text("Créer mon compte Nexus")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            onClick = { viewModel.dismissNexusPrompt() },
+                            modifier = Modifier.testTag("nexus_prompt_later_button")
+                        ) {
+                            Text("Plus tard")
+                        }
+                    }
+                )
+            }
+
+            if (showWhatsNewDialog &&
+                !isSplashVisible &&
+                languageState.hasSelectedLanguage &&
+                currentDash?.profile?.hasRegisteredPseudo == true &&
+                availableAppUpdate == null &&
+                !showNexusPromptEvent &&
+                puzzleSession == null
+            ) {
+                val markSeen: () -> Unit = {
+                    showWhatsNewDialog = false
+                    runCatching {
+                        context.getSharedPreferences("atelier_release_notes_v1", Context.MODE_PRIVATE)
+                            .edit()
+                            .putInt("last_seen_changelog_version_code", BuildConfig.VERSION_CODE)
+                            .apply()
+                    }
+                }
+                AlertDialog(
+                    onDismissRequest = markSeen,
+                    title = { Text("🎄 Nouveautés v${BuildConfig.VERSION_NAME}") },
+                    text = {
+                        Text(
+                            "• Cadeaux de Noël quotidiens : ouvrez votre coffre festif sur l'accueil (+250 pts, +15 diamants, indices, jetons, annulations & vie).\n" +
+                                "• Bannières Unity Ads 4.21 optimisées et interstitielles légères tous les 3 niveaux.\n" +
+                                "• Invitation Compte Nexus après 3 victoires & détection intelligente des comptes existants.\n" +
+                                "• Onglet Classement ajusté pour une lisibilité parfaite."
+                        )
+                    },
+                    confirmButton = {
+                        Button(
+                            onClick = markSeen,
+                            modifier = Modifier.testTag("whats_new_ok_button")
+                        ) {
+                            Text("Super, jouer !")
+                        }
+                    }
                 )
             }
 

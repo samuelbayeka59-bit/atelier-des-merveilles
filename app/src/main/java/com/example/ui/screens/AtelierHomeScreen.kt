@@ -92,6 +92,8 @@ fun AtelierHomeScreen(
     modifier: Modifier = Modifier,
     isOnline: Boolean = false,
     showSquareBannerAd: Boolean = false,
+    christmasGiftClaimedToday: Boolean = false,
+    onClaimChristmasGift: () -> Unit = {},
     dailyChallengeProgress: Map<String, Int> = emptyMap(),
     onClaimDailyChallenge: (DailyChallengeSpec) -> Unit = {},
     savedRemainingMoves: Map<Int, Int> = emptyMap(),
@@ -365,6 +367,20 @@ fun AtelierHomeScreen(
                         .widthIn(max = 600.dp)
                 )
             }
+        }
+
+        // Festive Christmas Gift Card (v1.4.4 daily holiday bundle)
+        item(key = "home_christmas_gift_card") {
+            ChristmasGiftCard(
+                claimedToday = christmasGiftClaimedToday,
+                onClaim = {
+                    audio?.playClick()
+                    onClaimChristmasGift()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+            )
         }
 
         // Daily Online Streak Card (7-day connection bonus +25 Diamonds)
@@ -769,3 +785,117 @@ fun AtelierHomeScreen(
         }
     }
 }
+
+@Composable
+private fun ChristmasGiftCard(
+    claimedToday: Boolean,
+    onClaim: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgBrush = if (claimedToday) {
+        Brush.horizontalGradient(
+            colors = listOf(Color(0xFF19322B), Color(0xFF16253A))
+        )
+    } else {
+        Brush.horizontalGradient(
+            colors = listOf(Color(0xFF7B1123), Color(0xFF165B33))
+        )
+    }
+
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(
+            width = 1.5.dp,
+            color = if (claimedToday) GoldBurnished.copy(alpha = 0.45f) else GoldBright
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (claimedToday) 1.dp else 4.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(bgBrush)
+                .padding(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (claimedToday) GoldBurnished.copy(alpha = 0.25f) else GoldBright,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.CardGiftcard,
+                                contentDescription = "Cadeaux de Noël",
+                                tint = if (claimedToday) GoldBright else Color(0xFF7B1123),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            color = GoldBright.copy(alpha = 0.20f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "🎄 ÉDITION SPÉCIALE NOËL v1.4.4",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = GoldBright,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (claimedToday) "Cadeau du jour ouvert" else "Cadeaux de Noël quotidiens",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Text(
+                    text = "+250 pts • +15 diamants • +2 indices • +2 jetons • +2 annulations • +1 vie",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFF6E7C1),
+                    fontWeight = FontWeight.Medium
+                )
+
+                Button(
+                    onClick = onClaim,
+                    enabled = !claimedToday,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = GoldBright,
+                        contentColor = SapphireDeep,
+                        disabledContainerColor = Color(0xFF2B4159),
+                        disabledContentColor = Color(0xFFB8C6DB)
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("claim_christmas_gift_button")
+                ) {
+                    Icon(
+                        imageVector = if (claimedToday) Icons.Filled.AutoAwesome else Icons.Filled.CardGiftcard,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (claimedToday) "Déjà récupéré — Revenez demain" else "Ouvrir le cadeau",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+

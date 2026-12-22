@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -133,12 +134,17 @@ class AtelierViewModel(
     private val displayNameHint: String?,
     private val isCloudMode: Boolean = false,
     private val challengeTracker: DailyChallengeTracker? = null,
-    private val sessionStore: PuzzleSessionStore? = null
+    private val sessionStore: PuzzleSessionStore? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private companion object {
         const val TAG = "AtelierVM"
         const val STOP_TIMEOUT_MILLIS = 5000L
+        const val GROWTH_PREFS = "atelier_growth_prefs_v1"
+        const val KEY_WINS_COUNT = "wins_count_v1"
+        const val HOLIDAY_PREFS = "atelier_holiday_gifts_v1"
+        const val KEY_CHRISTMAS_CLAIMED_DAY = "christmas_gift_claimed_day"
     }
 
     val isDeviceOnline: StateFlow<Boolean> = connectivityObserver.observeIsOnline()
@@ -283,6 +289,17 @@ class AtelierViewModel(
     private val _outOfUndosPrompt = MutableStateFlow(false)
     val outOfUndosPrompt: StateFlow<Boolean> = _outOfUndosPrompt.asStateFlow()
 
+    private val _showNexusPromptEvent = MutableStateFlow(false)
+    val showNexusPromptEvent: StateFlow<Boolean> = _showNexusPromptEvent.asStateFlow()
+
+    private val _pendingInterstitialEvent = MutableStateFlow(false)
+    val pendingInterstitialEvent: StateFlow<Boolean> = _pendingInterstitialEvent.asStateFlow()
+
+    private val _christmasGiftClaimedToday = MutableStateFlow(
+        readChristmasGiftClaimedDay() >= (System.currentTimeMillis() / 86_400_000L)
+    )
+    val christmasGiftClaimedToday: StateFlow<Boolean> = _christmasGiftClaimedToday.asStateFlow()
+
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
@@ -292,8 +309,55 @@ class AtelierViewModel(
     private var lastSyncedLivesStamp: Long = -1L
     private var streakSyncAttemptedDay: Long = -1L
     private var lastTrackedEpochDay: Long = System.currentTimeMillis() / 86_400_000L
+    private var sessionWinsCount: Int = readPersistedWinsCount()
     @Volatile
     private var isAppInForeground: Boolean = true
+
+    private fun readPersistedWinsCount(): Int {
+        val ctx = appContext ?: return 0
+        return runCatching {
+            ctx.getSharedPreferences(GROWTH_PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_WINS_COUNT, 0)
+        }.getOrDefault(0)
+    }
+
+    private fun writePersistedWinsCount(value: Int) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(GROWTH_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(KEY_WINS_COUNT, value)
+                .apply()
+        }
+    }
+
+    private fun readChristmasGiftClaimedDay(): Long {
+        val ctx = appContext ?: return -1L
+        return runCatching {
+            ctx.getSharedPreferences(HOLIDAY_PREFS, Context.MODE_PRIVATE)
+                .getLong(KEY_CHRISTMAS_CLAIMED_DAY, -1L)
+        }.getOrDefault(-1L)
+    }
+
+    private fun writeChristmasGiftClaimedDay(day: Long) {
+        val ctx = appContext ?: return
+        runCatching {
+            ctx.getSharedPreferences(HOLIDAY_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(KEY_CHRISTMAS_CLAIMED_DAY, day)
+                .apply()
+        }
+    }
+
+    fun dismissNexusPrompt() {
+        _showNexusPromptEvent.value = false
+    }
+
+    fun consumePendingInterstitial(): Boolean {
+        val shouldShow = _pendingInterstitialEvent.value
+        _pendingInterstitialEvent.value = false
+        return shouldShow
+    }
 
     fun setAppInForeground(inForeground: Boolean) {
         isAppInForeground = inForeground
@@ -419,6 +483,7 @@ class AtelierViewModel(
             )
         }
         streakSyncAttemptedDay = -1L
+        _christmasGiftClaimedToday.value = readChristmasGiftClaimedDay() >= todayDay
         checkDailyOnlineStreak()
     }
 
@@ -841,6 +906,16 @@ class AtelierViewModel(
         _puzzleSession.value = session.copy(victorySummary = summary)
         clearSavedSession(level.levelNumber)
 
+        // Every 3 games won: queue an interstitial ad (when leaving victory) and invite guests to create a Nexus account
+        sessionWinsCount += 1
+        writePersistedWinsCount(sessionWinsCount)
+        if (sessionWinsCount % 3 == 0) {
+            _pendingInterstitialEvent.value = true
+            if (!isCloudMode) {
+                _showNexusPromptEvent.value = true
+            }
+        }
+
         challengeTracker?.let { tracker ->
             val todayDay = tracker.currentEpochDay()
             val updatedToday = tracker.recordWin(
@@ -1153,6 +1228,29 @@ class AtelierViewModel(
                 }
                 .onFailure {
                     _feedbackMessage.value = it.localizedMessage ?: "Coffre indisponible pour le moment."
+                }
+        }
+    }
+
+    fun claimChristmasGift() {
+        val currentDash = (dashboardState.value as? UiState.Success)?.data ?: return
+        val now = System.currentTimeMillis()
+        val todayDay = now / 86_400_000L
+        if (readChristmasGiftClaimedDay() >= todayDay || _christmasGiftClaimedToday.value) {
+            _christmasGiftClaimedToday.value = true
+            _feedbackMessage.value = "Cadeau de Noël déjà ouvert aujourd'hui. Revenez demain !"
+            return
+        }
+        viewModelScope.launch {
+            dataSource.claimChristmasGift(currentDash.profile, now)
+                .onSuccess {
+                    writeChristmasGiftClaimedDay(todayDay)
+                    _christmasGiftClaimedToday.value = true
+                    emitEmoticon("🎄", "Joyeux Noël !", tier = 5, accentHex = 0xFFFFD700, motion = EmoticonMotion.BOUNCE)
+                    _feedbackMessage.value = "Cadeau de Noël ouvert : +250 pts, +15 💎, +2 indices, +2 jetons, +2 annulations et +1 vie !"
+                }
+                .onFailure {
+                    _feedbackMessage.value = it.localizedMessage ?: "Impossible d'ouvrir le cadeau pour le moment."
                 }
         }
     }

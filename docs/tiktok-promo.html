@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Studio Vidéo Promo TikTok — Atelier des Merveilles</title>
+  <style>
+    :root {
+      --bg: #080d17;
+      --card: #121b2c;
+      --card-2: #18253d;
+      --gold: #f5c84c;
+      --gold-dim: #b58d24;
+      --red: #9f1239;
+      --green: #14532d;
+      --text: #f8f5ec;
+      --muted: #b6c2d6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(159, 18, 57, 0.22), transparent 42%),
+        radial-gradient(circle at top right, rgba(20, 83, 45, 0.28), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .back-link {
+      color: var(--gold);
+      text-decoration: none;
+      font-weight: 700;
+      padding: 8px 14px;
+      border: 1px solid rgba(245, 200, 76, 0.35);
+      border-radius: 10px;
+      background: rgba(245, 200, 76, 0.08);
+    }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background: linear-gradient(90deg, rgba(159, 18, 57, 0.6), rgba(20, 83, 45, 0.6));
+      border: 1px solid rgba(245, 200, 76, 0.45);
+      color: var(--gold);
+    }
+    h1 {
+      margin: 8px 0 6px;
+      font-size: clamp(1.6rem, 3vw, 2.25rem);
+      color: var(--gold);
+    }
+    .lead {
+      margin: 0 0 22px;
+      color: var(--muted);
+      max-width: 720px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(280px, 380px) 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .preview-card, .panel {
+      background: var(--card);
+      border: 1px solid rgba(245, 200, 76, 0.25);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    .canvas-shell {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #05080f;
+      border: 2px solid rgba(245, 200, 76, 0.4);
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .presets {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .preset-btn {
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      background: var(--card-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.2s, transform 0.15s, background 0.2s;
+    }
+    .preset-btn:hover { transform: translateY(-1px); border-color: rgba(245, 200, 76, 0.55); }
+    .preset-btn.active {
+      border-color: var(--gold);
+      background: linear-gradient(135deg, rgba(245, 200, 76, 0.16), rgba(20, 83, 45, 0.25));
+    }
+    .preset-btn strong { display: block; color: var(--gold); font-size: 1rem; margin-bottom: 3px; }
+    .preset-btn span { color: var(--muted); font-size: 0.88rem; }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 18px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 0.92rem;
+    }
+    .options label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    button.primary, button.secondary, a.download-link {
+      border: none;
+      border-radius: 12px;
+      padding: 13px 20px;
+      font-size: 0.98rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    button.primary {
+      background: linear-gradient(135deg, var(--gold), #e0a619);
+      color: #0b101b;
+    }
+    button.secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+    a.download-link {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      color: #fff;
+    }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .progress-wrap {
+      height: 10px;
+      background: rgba(255, 255, 255, 0.09);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 12px 0 8px;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--red), var(--gold), #22c55e);
+      transition: width 0.08s linear;
+    }
+    .status {
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 22px;
+    }
+    .tip {
+      margin-top: 18px;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(245, 200, 76, 0.08);
+      border: 1px solid rgba(245, 200, 76, 0.25);
+      font-size: 0.88rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .caption-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: #0c1322;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      font-size: 0.86rem;
+      color: #dbe4f3;
+    }
+    .caption-box code {
+      display: block;
+      white-space: pre-wrap;
+      margin-top: 6px;
+      font-family: inherit;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back-link" href="index.html">← Retour au site officiel</a>
+      <span class="badge">Format TikTok 9:16 • 1080×1920</span>
+    </div>
+
+    <h1>🎬 Studio Vidéo Promo TikTok</h1>
+    <p class="lead">
+      Générez, prévisualisez et téléchargez directement depuis votre navigateur des vidéos promotionnelles
+      verticales (<strong>1080×1920</strong>) avec les vraies captures d'<em>Atelier des Merveilles v1.4.4</em>,
+      effets de neige dorée et musique festive synthétisée.
+    </p>
+
+    <div class="grid">
+      <div class="preview-card">
+        <div class="canvas-shell">
+          <canvas id="promoCanvas" width="1080" height="1920"></canvas>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 style="margin:0 0 12px;color:var(--gold);font-size:1.2rem;">1. Choisissez un modèle TikTok</h2>
+        <div class="presets" id="presets">
+          <button class="preset-btn active" data-preset="noel">
+            <strong>🎄 Spécial Noël v1.4.4 (12s)</strong>
+            <span>Cadeaux quotidiens (+250 pts, +15 diamants), neige scintillante & appel au téléchargement.</span>
+          </button>
+          <button class="preset-btn" data-preset="gameplay">
+            <strong>⚡ Gameplay Choc — 1er Niveau (11s)</strong>
+            <span>Accroche rapide sur les conduits lumineux, Boss citadelles et combos satisfaisants.</span>
+          </button>
+          <button class="preset-btn" data-preset="classement">
+            <strong>🏆 Classement &amp; Monuments (12s)</strong>
+            <span>Montrez l'Atelier, les mondes antiques, le Top 100 mondial et le Compte Nexus.</span>
+          </button>
+        </div>
+
+        <h2 style="margin:0 0 10px;color:var(--gold);font-size:1.2rem;">2. Options d'export</h2>
+        <div class="options">
+          <label><input type="checkbox" id="optSnow" checked /> Neige &amp; paillettes dorées</label>
+          <label><input type="checkbox" id="optMusic" checked /> Musique festive (Web Audio)</label>
+        </div>
+
+        <div class="actions">
+          <button class="primary" id="btnRecord">⬇ Enregistrer &amp; Télécharger la vidéo</button>
+          <button class="secondary" id="btnPreview">▶ Rejouer l'aperçu</button>
+          <a class="download-link" id="downloadLink" style="display:none;" download>Télécharger à nouveau</a>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="status" id="statusText">Chargement des visuels officiels…</div>
+
+        <div class="caption-box">
+          <strong style="color:var(--gold);">Légende TikTok prête à copier :</strong>
+          <code id="tiktokCaption"></code>
+          <button class="secondary" id="btnCopyCaption" style="margin-top:10px;padding:8px 14px;font-size:0.85rem;">📋 Copier la légende</button>
+        </div>
+
+        <div class="tip">
+          <strong>Astuce :</strong> Utilisez Chrome ou Edge (ordinateur ou Android) pour un export fluide en
+          <strong>.mp4</strong> (si pris en charge par votre navigateur) ou <strong>.webm</strong> (accepté directement par TikTok, CapCut et YouTube Shorts).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('promoCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1920;
+
+    const btnRecord = document.getElementById('btnRecord');
+    const btnPreview = document.getElementById('btnPreview');
+    const downloadLink = document.getElementById('downloadLink');
+    const progressBar = document.getElementById('progressBar');
+    const statusText = document.getElementById('statusText');
+    const optSnow = document.getElementById('optSnow');
+    const optMusic = document.getElementById('optMusic');
+    const tiktokCaption = document.getElementById('tiktokCaption');
+    const btnCopyCaption = document.getElementById('btnCopyCaption');
+
+    const ASSETS = {
+      icon: 'store/icon_512.png',
+      accueil: 'store/screen_1_accueil.png',
+      puzzle: 'store/screen_2_puzzle.png',
+      mondes: 'store/screen_3_mondes.png',
+      atelier: 'store/screen_4_atelier.png',
+      classement: 'store/screen_5_classement.png'
+    };
+
+    const PRESETS = {
+      noel: {
+        durationMs: 12000,
+        accent: '#f5c84c',
+        bgTop: '#4c0519',
+        bgBot: '#052e16',
+        caption: "🎄 CADEAUX DE NOËL DANS ATELIER DES MERVEILLES v1.4.4 ! +250 pts, +15 diamants, indices & vies offerts chaque jour ! Télécharge sur Palm Store ou Itch.io 👇\n#AtelierDesMerveilles #JeuAndroid #Noel #PuzzleGame #GamingAfrique #NexusForge",
+        slides: [
+          { img: 'accueil', dur: 3000, badge: '🎄 MISE À JOUR v1.4.4', title: 'CADEAUX DE\nNOËL !', sub: '+250 pts • +15 💎 • +1 vie chaque jour', zoomFrom: 1.0, zoomTo: 1.12 },
+          { img: 'puzzle', dur: 3200, badge: '⚡ PUZZLE LUMINEUX', title: 'RELIEZ LES\nCONDUITS', sub: 'Combos, cristaux & niveaux Boss épiques', zoomFrom: 1.1, zoomTo: 1.0 },
+          { img: 'atelier', dur: 2800, badge: '🏛 BÂTISSEUR', title: 'ÉLEVEZ VOS\nMONUMENTS', sub: 'Débloquez des bonus permanents', zoomFrom: 1.0, zoomTo: 1.1 },
+          { img: 'classement', dur: 3000, badge: '📲 GRATUIT SUR ANDROID', title: 'TÉLÉCHARGEZ\nMAINTENANT !', sub: 'Palm Store • Itch.io • Compte Nexus Cloud', zoomFrom: 1.05, zoomTo: 1.0, cta: true }
+        ]
+      },
+      gameplay: {
+        durationMs: 11000,
+        accent: '#38bdf8',
+        bgTop: '#0b1930',
+        bgBot: '#07111f',
+        caption: "⚡ Tu arrives à illuminer ce sanctuaire en moins de 12 coups ? Relève le défi dans Atelier des Merveilles sur Android ! 🔥\n#PuzzleGame #CasseTete #JeuMobile #AtelierDesMerveilles #AndroidGaming",
+        slides: [
+          { img: 'puzzle', dur: 3600, badge: '🔥 DÉFI RÉFLEXION', title: 'PEUX-TU\nRÉSOUDRE ÇA ?', sub: 'Tourne les pierres & active tous les cristaux', zoomFrom: 1.0, zoomTo: 1.15 },
+          { img: 'mondes', dur: 3200, badge: '🗺 MONDES ANTIQUES', title: 'EXPLORE DES\nCITADELLES', sub: 'Des dizaines de niveaux progressifs & Boss', zoomFrom: 1.08, zoomTo: 1.0 },
+          { img: 'accueil', dur: 4200, badge: '🎁 BONUS NOËL INCLUS', title: 'JOUE DÈS\nMAINTENANT', sub: 'Palm Store • atelier-des-merveilles.pages.dev', zoomFrom: 1.0, zoomTo: 1.08, cta: true }
+        ]
+      },
+      classement: {
+        durationMs: 12000,
+        accent: '#f5c84c',
+        bgTop: '#172554',
+        bgBot: '#090d16',
+        caption: "🏆 Rejoins la famille Nexus et grimpe dans le Top 100 mondial d'Atelier des Merveilles ! Sauvegarde Cloud multi-téléphones incluse 🌍\n#Classement #Top100 #AtelierDesMerveilles #NexusCloud #JeuAndroid",
+        slides: [
+          { img: 'classement', dur: 3200, badge: '🌍 COMPTE NEXUS CLOUD', title: 'VISEZ LE\nTOP 100', sub: 'Sauvegarde multi-téléphones instantanée', zoomFrom: 1.0, zoomTo: 1.12 },
+          { img: 'atelier', dur: 3000, badge: '🏛 MERVEILLES', title: 'CONSTRUISEZ\nL’EMPIRE', sub: 'Chaque monument booste vos points', zoomFrom: 1.1, zoomTo: 1.0 },
+          { img: 'mondes', dur: 2800, badge: '⚔️ BOSS & DÉFIS', title: 'CHAQUE JOUR\nDES DIAMANTS', sub: 'Roue de la fortune & défis quotidiens', zoomFrom: 1.0, zoomTo: 1.1 },
+          { img: 'puzzle', dur: 3000, badge: '📲 ANDROID • v1.4.4', title: 'ATELIER DES\nMERVEILLES', sub: 'Palm Store & Itch.io — Gratuit !', zoomFrom: 1.06, zoomTo: 1.0, cta: true }
+        ]
+      }
+    };
+
+    const images = {};
+    let activePresetKey = 'noel';
+    let animId = null;
+    let startTime = 0;
+    let isRecording = false;
+    let lastBlobUrl = null;
+
+    const flakes = Array.from({ length: 78 }, (_, i) => ({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: 3 + Math.random() * 8,
+      speed: 70 + Math.random() * 170,
+      drift: (Math.random() - 0.5) * 60,
+      gold: i % 3 === 0,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    function loadImages() {
+      const entries = Object.entries(ASSETS);
+      return Promise.all(entries.map(([key, src]) => new Promise(resolve => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => { images[key] = img; resolve(); };
+        img.onerror = () => { console.warn('Asset manquant:', src); resolve(); };
+        img.src = src;
+      })));
+    }
+
+    function drawRoundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function drawCoverImage(img, x, y, w, h, zoom = 1) {
+      if (!img) return;
+      const ir = img.width / img.height;
+      const tr = w / h;
+      let sx, sy, sw, sh;
+      if (ir > tr) {
+        sh = img.height;
+        sw = sh * tr;
+        sx = (img.width - sw) / 2;
+        sy = 0;
+      } else {
+        sw = img.width;
+        sh = sw / tr;
+        sx = 0;
+        sy = (img.height - sh) / 2;
+      }
+      const zw = sw / zoom;
+      const zh = sh / zoom;
+      ctx.drawImage(img, sx + (sw - zw) / 2, sy + (sh - zh) / 2, zw, zh, x, y, w, h);
+    }
+
+    function renderFrame(elapsedMs) {
+      const preset = PRESETS[activePresetKey];
+      const clamped = Math.min(elapsedMs, preset.durationMs);
+      const tSec = clamped / 1000;
+
+      // Determine active slide
+      let acc = 0;
+      let slide = preset.slides[preset.slides.length - 1];
+      let localMs = 0;
+      for (const s of preset.slides) {
+        if (clamped < acc + s.dur) {
+          slide = s;
+          localMs = clamped - acc;
+          break;
+        }
+        acc += s.dur;
+      }
+      const p = Math.min(1, localMs / slide.dur);
+      const easeIn = Math.min(1, localMs / 350);
+      const slideZoom = slide.zoomFrom + (slide.zoomTo - slide.zoomFrom) * p;
+
+      // Rich background gradient
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, preset.bgTop);
+      bg.addColorStop(0.55, '#09111f');
+      bg.addColorStop(1, preset.bgBot);
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle glowing halo
+      const glow = ctx.createRadialGradient(W / 2, H * 0.48, 80, W / 2, H * 0.48, 680);
+      glow.addColorStop(0, 'rgba(245, 200, 76, 0.24)');
+      glow.addColorStop(1, 'rgba(245, 200, 76, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, W, H);
+
+      // Phone showcase frame with real screenshot
+      const frameW = 730;
+      const frameH = 1180;
+      const frameX = (W - frameW) / 2;
+      const frameY = 420;
+      ctx.save();
+      drawRoundRect(frameX - 10, frameY - 10, frameW + 20, frameH + 20, 56);
+      ctx.fillStyle = 'rgba(245, 200, 76, 0.72)';
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 45;
+      ctx.fill();
+      ctx.restore();
+
+      ctx.save();
+      drawRoundRect(frameX, frameY, frameW, frameH, 48);
+      ctx.clip();
+      const sImg = images[slide.img];
+      if (sImg) {
+        drawCoverImage(sImg, frameX, frameY, frameW, frameH, slideZoom);
+      } else {
+        ctx.fillStyle = '#15243b';
+        ctx.fillRect(frameX, frameY, frameW, frameH);
+      }
+      ctx.restore();
+
+      // Top dark scrim for crisp title
+      const topScrim = ctx.createLinearGradient(0, 0, 0, 480);
+      topScrim.addColorStop(0, 'rgba(5, 8, 15, 0.92)');
+      topScrim.addColorStop(1, 'rgba(5, 8, 15, 0)');
+      ctx.fillStyle = topScrim;
+      ctx.fillRect(0, 0, W, 480);
+
+      // Bottom dark scrim for subtitle / CTA
+      const botScrim = ctx.createLinearGradient(0, 1460, 0, H);
+      botScrim.addColorStop(0, 'rgba(5, 8, 15, 0)');
+      botScrim.addColorStop(0.55, 'rgba(5, 8, 15, 0.90)');
+      botScrim.addColorStop(1, 'rgba(5, 8, 15, 0.98)');
+      ctx.fillStyle = botScrim;
+      ctx.fillRect(0, 1460, W, H - 1460);
+
+      // Top icon & game name pill
+      ctx.save();
+      if (images.icon) {
+        ctx.save();
+        drawRoundRect(74, 88, 92, 92, 22);
+        ctx.clip();
+        ctx.drawImage(images.icon, 74, 88, 92, 92);
+        ctx.restore();
+      }
+      ctx.fillStyle = preset.accent;
+      ctx.font = '800 32px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('ATELIER DES MERVEILLES', 188, 128);
+      ctx.fillStyle = '#d7e2f4';
+      ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText('Édition Officielle v1.4.4 • Android', 188, 166);
+      ctx.restore();
+
+      // Slide Badge
+      ctx.save();
+      ctx.globalAlpha = easeIn;
+      ctx.font = '800 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      const bw = ctx.measureText(slide.badge).width + 58;
+      drawRoundRect((W - bw) / 2, 214, bw, 58, 29);
+      ctx.fillStyle = 'rgba(245, 200, 76, 0.22)';
+      ctx.fill();
+      ctx.strokeStyle = preset.accent;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = preset.accent;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(slide.badge, W / 2, 244);
+
+      // Slide Headline
+      const lines = slide.title.split('\n');
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.75)';
+      ctx.shadowBlur = 18;
+      ctx.font = '900 84px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      const titleOffsetY = (1 - easeIn) * 28;
+      lines.forEach((ln, idx) => {
+        ctx.fillText(ln, W / 2, 336 + idx * 92 + titleOffsetY);
+      });
+      ctx.restore();
+
+      // Bottom Subtitle & CTA button
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = '700 40px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.fillText(slide.sub, W / 2, 1658);
+
+      const pulse = 1 + Math.sin(tSec * 7) * (slide.cta ? 0.035 : 0.01);
+      ctx.translate(W / 2, 1770);
+      ctx.scale(pulse, pulse);
+      drawRoundRect(-360, -52, 720, 104, 52);
+      const btnGrad = ctx.createLinearGradient(-360, 0, 360, 0);
+      btnGrad.addColorStop(0, '#f5c84c');
+      btnGrad.addColorStop(1, '#d97706');
+      ctx.fillStyle = btnGrad;
+      ctx.fill();
+      ctx.fillStyle = '#090d16';
+      ctx.font = '900 40px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(slide.cta ? '⬇ TÉLÉCHARGER GRATUITEMENT' : '🎄 DISPONIBLE SUR ANDROID', 0, 2);
+      ctx.restore();
+
+      // Snow & golden glitter particles
+      if (optSnow.checked) {
+        ctx.save();
+        for (const f of flakes) {
+          const fy = (f.y + tSec * f.speed) % (H + 40) - 20;
+          const fx = (f.x + Math.sin(tSec * 1.4 + f.phase) * 45 + W) % W;
+          ctx.beginPath();
+          ctx.arc(fx, fy, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = f.gold
+            ? `rgba(245, 200, 76, ${0.55 + Math.sin(tSec * 5 + f.phase) * 0.35})`
+            : 'rgba(255, 255, 255, 0.72)';
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Video progress bar at very bottom
+      const ratio = clamped / preset.durationMs;
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.fillRect(0, H - 14, W, 14);
+      ctx.fillStyle = preset.accent;
+      ctx.fillRect(0, H - 14, W * ratio, 14);
+
+      progressBar.style.width = `${Math.round(ratio * 100)}%`;
+    }
+
+    function createFestiveAudioTrack(durationMs) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx || !optMusic.checked) return null;
+      const ac = new AudioCtx();
+      const dest = ac.createMediaStreamDestination();
+      const master = ac.createGain();
+      master.gain.value = 0.22;
+      master.connect(dest);
+
+      // Gentle joyful bell arpeggio inspired by holiday chimes
+      const notes = [523.25, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25, 587.33];
+      const step = 0.36;
+      const totalSec = durationMs / 1000;
+      for (let t = 0; t < totalSec; t += step) {
+        const idx = Math.floor(t / step) % notes.length;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(notes[idx], ac.currentTime + t);
+        g.gain.setValueAtTime(0.001, ac.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.55, ac.currentTime + t + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + t + step * 0.92);
+        osc.connect(g);
+        g.connect(master);
+        osc.start(ac.currentTime + t);
+        osc.stop(ac.currentTime + t + step);
+      }
+      return { ac, stream: dest.stream };
+    }
+
+    function playPreview() {
+      if (isRecording) return;
+      if (animId) cancelAnimationFrame(animId);
+      const preset = PRESETS[activePresetKey];
+      startTime = performance.now();
+      const loop = (now) => {
+        const elapsed = now - startTime;
+        renderFrame(elapsed % preset.durationMs);
+        animId = requestAnimationFrame(loop);
+      };
+      animId = requestAnimationFrame(loop);
+    }
+
+    function pickMimeType() {
+      const candidates = [
+        'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+        'video/mp4',
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm'
+      ];
+      for (const mime of candidates) {
+        if (window.MediaRecorder && MediaRecorder.isTypeSupported(mime)) return mime;
+      }
+      return '';
+    }
+
+    async function recordAndDownload() {
+      if (isRecording) return;
+      if (!window.MediaRecorder || !canvas.captureStream) {
+        statusText.textContent = 'Votre navigateur ne supporte pas MediaRecorder. Ouvrez cette page sur Chrome ou Edge.';
+        return;
+      }
+      if (animId) cancelAnimationFrame(animId);
+      isRecording = true;
+      btnRecord.disabled = true;
+      btnPreview.disabled = true;
+      downloadLink.style.display = 'none';
+
+      const preset = PRESETS[activePresetKey];
+      const videoStream = canvas.captureStream(30);
+      const audioBundle = createFestiveAudioTrack(preset.durationMs);
+      const tracks = [...videoStream.getVideoTracks()];
+      if (audioBundle) tracks.push(...audioBundle.stream.getAudioTracks());
+      const combined = new MediaStream(tracks);
+
+      const mimeType = pickMimeType();
+      const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+      const chunks = [];
+      let recorder;
+      try {
+        recorder = mimeType
+          ? new MediaRecorder(combined, { mimeType, videoBitsPerSecond: 6000000 })
+          : new MediaRecorder(combined);
+      } catch (e) {
+        recorder = new MediaRecorder(combined);
+      }
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      recorder.onstop = () => {
+        if (audioBundle) audioBundle.ac.close().catch(() => {});
+        const blob = new Blob(chunks, { type: recorder.mimeType || (ext === 'mp4' ? 'video/mp4' : 'video/webm') });
+        if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+        lastBlobUrl = URL.createObjectURL(blob);
+        const filename = `atelier_merveilles_${activePresetKey}_v144.${ext}`;
+        downloadLink.href = lastBlobUrl;
+        downloadLink.download = filename;
+        downloadLink.textContent = `⬇ Télécharger ${filename}`;
+        downloadLink.style.display = 'inline-flex';
+        downloadLink.click();
+
+        statusText.textContent = `Vidéo prête et téléchargée (${(blob.size / (1024 * 1024)).toFixed(2)} Mo — .${ext}) !`;
+        isRecording = false;
+        btnRecord.disabled = false;
+        btnPreview.disabled = false;
+        playPreview();
+      };
+
+      statusText.textContent = 'Enregistrement en cours… ne fermez pas cet onglet.';
+      recorder.start(100);
+
+      const recStart = performance.now();
+      const tick = (now) => {
+        const elapsed = now - recStart;
+        renderFrame(elapsed);
+        if (elapsed < preset.durationMs) {
+          requestAnimationFrame(tick);
+        } else {
+          renderFrame(preset.durationMs);
+          setTimeout(() => recorder.stop(), 180);
+        }
+      };
+      requestAnimationFrame(tick);
+    }
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (isRecording) return;
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activePresetKey = btn.dataset.preset;
+        tiktokCaption.textContent = PRESETS[activePresetKey].caption;
+        playPreview();
+      });
+    });
+
+    btnPreview.addEventListener('click', playPreview);
+    btnRecord.addEventListener('click', recordAndDownload);
+    btnCopyCaption.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(tiktokCaption.textContent);
+        btnCopyCaption.textContent = '✅ Légende copiée !';
+        setTimeout(() => { btnCopyCaption.textContent = '📋 Copier la légende'; }, 2000);
+      } catch {
+        statusText.textContent = 'Sélectionnez le texte ci-dessus pour copier la légende.';
+      }
+    });
+
+    tiktokCaption.textContent = PRESETS[activePresetKey].caption;
+    loadImages().then(() => {
+      statusText.textContent = 'Prêt ! Cliquez sur « Enregistrer & Télécharger la vidéo » pour créer votre TikTok.';
+      playPreview();
+    });
+  </script>
+</body>
+</html>

@@ -460,6 +460,28 @@ class LocalGameRepository(
         Result.success(Unit)
     }
 
+    override suspend fun claimChristmasGift(currentProfile: UserProfile, nowMs: Long): Result<Unit> = mutex.withLock {
+        val base = _profile.value ?: currentProfile
+        val effectiveLives = base.effectiveLives(nowMs)
+        val nextLives = (effectiveLives + 1L).coerceIn(0L, UserProfile.MAX_LIVES)
+        val updated = base.copy(
+            id = accountId,
+            userId = accountId,
+            points = (base.points + 250L).coerceAtMost(1_000_000_000L),
+            totalPointsEarned = (base.totalPointsEarned + 250L).coerceAtMost(1_000_000_000L),
+            diamonds = (base.diamonds + 15L).coerceAtMost(100_000_000L),
+            hints = (base.hints + 2L).coerceAtMost(99999L),
+            bonusMoves = (base.bonusMoves + 2L).coerceAtMost(99999L),
+            undos = (base.undos + 2L).coerceAtMost(99999L),
+            lives = nextLives,
+            lastLifeUpdateMs = if (nextLives >= UserProfile.MAX_LIVES) 0L else base.lastLifeUpdateMs
+        )
+        saveProfile(updated)
+        _profile.value = updated
+        syncLeaderboardIfEligible(updated)
+        Result.success(Unit)
+    }
+
     override suspend fun claimWheelSpinReward(
         currentProfile: UserProfile,
         reward: WheelRewardSpec,

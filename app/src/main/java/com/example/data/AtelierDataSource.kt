@@ -60,6 +60,8 @@ interface AtelierDataSource {
 
     suspend fun claimDailyBonus(currentProfile: UserProfile, todayEpochDay: Long): Result<Unit>
 
+    suspend fun claimChristmasGift(currentProfile: UserProfile, nowMs: Long): Result<Unit>
+
     suspend fun claimWheelSpinReward(
         currentProfile: UserProfile,
         reward: WheelRewardSpec,

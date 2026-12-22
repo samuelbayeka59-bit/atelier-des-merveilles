@@ -1181,6 +1181,62 @@ class GameRepository(
         }
     }
 
+    override suspend fun claimChristmasGift(currentProfile: UserProfile, nowMs: Long): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Utilisateur non connecté"))
+        localMirror(uid)?.claimChristmasGift(currentProfile, nowMs)
+        val userRef = db.collection("users").document(uid)
+        val email = currentUserEmail().ifBlank { currentProfile.email }
+        return try {
+            val effectiveLives = currentProfile.effectiveLives(nowMs)
+            val nextLives = (effectiveLives + 1L).coerceIn(0L, UserProfile.MAX_LIVES)
+            val newPoints = (currentProfile.points + 250L).coerceAtMost(1_000_000_000L)
+            val newTotalPoints = (currentProfile.totalPointsEarned + 250L).coerceAtMost(1_000_000_000L)
+            val newDiamonds = (currentProfile.diamonds + 15L).coerceAtMost(100_000_000L)
+            awaitCloudWrite(
+                userRef.update(
+                    mapOf(
+                        "points" to newPoints,
+                        "totalPointsEarned" to newTotalPoints,
+                        "diamonds" to newDiamonds,
+                        "hints" to (currentProfile.hints + 2L).coerceAtMost(99999L),
+                        "bonusMoves" to (currentProfile.bonusMoves + 2L).coerceAtMost(99999L),
+                        "undos" to (currentProfile.undos + 2L).coerceAtMost(99999L),
+                        "lives" to nextLives,
+                        "lastLifeUpdateMs" to if (nextLives >= UserProfile.MAX_LIVES) 0L else currentProfile.lastLifeUpdateMs,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            )
+            upsertLeaderboard(
+                uid = uid,
+                displayName = currentProfile.displayName,
+                totalPointsEarned = newTotalPoints,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                gamesWonCount = currentProfile.gamesWonCount,
+                gamesLostCount = currentProfile.gamesLostCount
+            )
+            syncCurrentGameSummary(
+                uid = uid,
+                email = email,
+                displayName = currentProfile.displayName,
+                points = newPoints,
+                totalPointsEarned = newTotalPoints,
+                highestUnlockedLevel = currentProfile.highestUnlockedLevel,
+                levelsCompletedCount = currentProfile.levelsCompletedCount,
+                totalStars = currentProfile.totalStars,
+                monumentsBuiltCount = currentProfile.monumentsBuiltCount
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
+        }
+    }
+
     override suspend fun claimWheelSpinReward(
         currentProfile: UserProfile,
         reward: WheelRewardSpec,

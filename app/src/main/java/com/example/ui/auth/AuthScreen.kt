@@ -93,16 +93,19 @@ fun AuthScreen(
     var nexusPseudoInput by rememberSaveable { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var existingAccountNotice by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = onDismissModal != null) {
         onDismissModal?.invoke()
     }
 
-    val launchNexusCloudFlow: (String?) -> Unit = { nameHint ->
+    val launchNexusCloudFlow: (String?, Boolean) -> Unit = { nameHint, isSignUp ->
         if (!cloudAvailable) {
             errorMessage = "Service Nexus Cloud indisponible sur cet appareil."
+            existingAccountNotice = null
         } else {
             errorMessage = null
+            existingAccountNotice = null
             isLoading = true
             onNexusCloudSignInClicked(
                 context = context,
@@ -118,6 +121,13 @@ fun AuthScreen(
                 scope = scope,
                 onAuthCancelled = {
                     isLoading = false
+                },
+                isSignUpAttempt = isSignUp,
+                onAccountAlreadyExists = { msg ->
+                    isLoading = false
+                    errorMessage = null
+                    existingAccountNotice = msg
+                    selectedTab = 1
                 }
             )
         }
@@ -250,6 +260,7 @@ fun AuthScreen(
                             selected = selectedTab == 0,
                             onClick = {
                                 errorMessage = null
+                                existingAccountNotice = null
                                 selectedTab = 0
                             },
                             text = {
@@ -279,6 +290,25 @@ fun AuthScreen(
                     }
 
                     Spacer(modifier = Modifier.height(16.dp))
+
+                    if (existingAccountNotice != null) {
+                        Surface(
+                            color = GoldBright.copy(alpha = 0.18f),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 12.dp)
+                                .testTag("nexus_existing_account_notice")
+                        ) {
+                            Text(
+                                text = existingAccountNotice ?: "",
+                                color = GoldBright,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
 
                     if (errorMessage != null) {
                         Surface(
@@ -344,7 +374,7 @@ fun AuthScreen(
                                     errorMessage = "Veuillez saisir votre nom ou pseudo Nexus (2 caractères minimum)."
                                     return@Button
                                 }
-                                launchNexusCloudFlow(cleanName)
+                                launchNexusCloudFlow(cleanName, true)
                             },
                             enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
@@ -391,7 +421,7 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.height(14.dp))
 
                         Button(
-                            onClick = { launchNexusCloudFlow(null) },
+                            onClick = { launchNexusCloudFlow(null, false) },
                             enabled = !isLoading,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = GoldBright,

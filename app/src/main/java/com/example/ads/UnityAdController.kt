@@ -70,8 +70,16 @@ object UnityAdController {
     private val pendingLoadedCallbacks = mutableListOf<() -> Unit>()
     private val pendingFailedCallbacks = mutableListOf<() -> Unit>()
 
+    private var readyInterstitialPlacementId: String? = null
+    private var isLoadingInterstitial = false
+    private var lastInterstitialShownAtMs: Long = 0L
+    private const val INTERSTITIAL_COOLDOWN_MS = 60_000L
+
     fun hasReadyRewardedAd(): Boolean =
         isConfigured && _isSdkReady.value && !readyPlacementId.isNullOrBlank()
+
+    fun hasReadyInterstitialAd(): Boolean =
+        isConfigured && _isSdkReady.value && !readyInterstitialPlacementId.isNullOrBlank()
 
     fun initialize(context: Context) {
         if (!isConfigured) return
@@ -102,6 +110,7 @@ object UnityAdController {
                         )
                         adScope.launch(Dispatchers.Main) {
                             preloadRewardedAd(appCtx)
+                            preloadInterstitialAd(appCtx)
                         }
                     }
 
@@ -133,9 +142,14 @@ object UnityAdController {
         val appCtx = context.applicationContext
         if (!_isSdkReady.value) {
             initialize(appCtx)
-        } else if (!hasReadyRewardedAd()) {
+        } else {
             adScope.launch(Dispatchers.Main) {
-                preloadRewardedAd(appCtx)
+                if (!hasReadyRewardedAd()) {
+                    preloadRewardedAd(appCtx)
+                }
+                if (!hasReadyInterstitialAd()) {
+                    preloadInterstitialAd(appCtx)
+                }
             }
         }
     }
@@ -421,6 +435,114 @@ object UnityAdController {
                 onUnavailable()
             }
         }
+    }
+
+    fun preloadInterstitialAd(context: Context) {
+        if (!isConfigured || !_isSdkReady.value) return
+        if (!readyInterstitialPlacementId.isNullOrBlank() || isLoadingInterstitial) return
+        val placementId = interstitialPlacement
+        if (placementId.isBlank()) return
+
+        isLoadingInterstitial = true
+        runCatching {
+            UnityAds.load(
+                placementId,
+                object : IUnityAdsLoadListener {
+                    override fun onUnityAdsAdLoaded(loadedPlacementId: String) {
+                        adScope.launch(Dispatchers.Main) {
+                            isLoadingInterstitial = false
+                            readyInterstitialPlacementId = loadedPlacementId.ifBlank { placementId }
+                            Log.d(TAG, "Unity interstitial preloaded: $readyInterstitialPlacementId")
+                        }
+                    }
+
+                    override fun onUnityAdsFailedToLoad(
+                        failedPlacementId: String,
+                        error: UnityAds.UnityAdsLoadError,
+                        message: String
+                    ) {
+                        adScope.launch(Dispatchers.Main) {
+                            isLoadingInterstitial = false
+                            readyInterstitialPlacementId = null
+                            Log.w(TAG, "Unity interstitial preload failed ($placementId): [$error] $message")
+                        }
+                    }
+                }
+            )
+        }.onFailure { err ->
+            isLoadingInterstitial = false
+            readyInterstitialPlacementId = null
+            Log.w(TAG, "Unity interstitial load threw", err)
+        }
+    }
+
+    fun showInterstitialIfReady(
+        activity: Activity,
+        onAdOpened: () -> Unit = {},
+        onAdClosed: () -> Unit = {}
+    ): Boolean {
+        if (!isConfigured || !_isSdkReady.value) return false
+        val now = System.currentTimeMillis()
+        if (now - lastInterstitialShownAtMs < INTERSTITIAL_COOLDOWN_MS) return false
+
+        val placementId = readyInterstitialPlacementId
+        if (placementId.isNullOrBlank()) {
+            preloadInterstitialAd(activity.applicationContext)
+            return false
+        }
+
+        val appCtx = activity.applicationContext
+        readyInterstitialPlacementId = null
+        lastInterstitialShownAtMs = now
+        var finished = false
+
+        val launched = runCatching {
+            UnityAds.show(
+                activity,
+                placementId,
+                UnityAdsShowOptions(),
+                object : IUnityAdsShowListener {
+                    override fun onUnityAdsShowFailure(
+                        failedPlacementId: String,
+                        error: UnityAds.UnityAdsShowError,
+                        message: String
+                    ) {
+                        adScope.launch(Dispatchers.Main) {
+                            if (finished) return@launch
+                            finished = true
+                            Log.w(TAG, "Unity interstitial show failed ($placementId): [$error] $message")
+                            preloadInterstitialAd(appCtx)
+                            onAdClosed()
+                        }
+                    }
+
+                    override fun onUnityAdsShowStart(startedPlacementId: String) {
+                        adScope.launch(Dispatchers.Main) { onAdOpened() }
+                    }
+
+                    override fun onUnityAdsShowClick(clickedPlacementId: String) = Unit
+
+                    override fun onUnityAdsShowComplete(
+                        completedPlacementId: String,
+                        state: UnityAds.UnityAdsShowCompletionState
+                    ) {
+                        adScope.launch(Dispatchers.Main) {
+                            if (finished) return@launch
+                            finished = true
+                            preloadInterstitialAd(appCtx)
+                            onAdClosed()
+                        }
+                    }
+                }
+            )
+            true
+        }.getOrElse { err ->
+            Log.w(TAG, "UnityAds.show interstitial threw", err)
+            preloadInterstitialAd(appCtx)
+            false
+        }
+
+        return launched
     }
 
     internal fun updateBannerError(reason: String?) {

@@ -137,6 +137,19 @@ object AdMediationController {
             onUnavailable = onUnavailable
         )
     }
+
+    fun showInterstitialIfReady(
+        activity: Activity,
+        onAdOpened: () -> Unit = {},
+        onAdClosed: () -> Unit = {}
+    ): Boolean {
+        if (!UnityAdController.isConfigured) return false
+        return UnityAdController.showInterstitialIfReady(
+            activity = activity,
+            onAdOpened = onAdOpened,
+            onAdClosed = onAdClosed
+        )
+    }
 }
 
 private enum class UnityBannerApiMode {
@@ -601,7 +614,7 @@ fun AtelierBannerAd(
                                         .padding(horizontal = 5.dp, vertical = 2.dp)
                                 )
                                 Text(
-                                    text = slotStatusMessage,
+                                    text = "Espace partenaire Unity Ads",
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

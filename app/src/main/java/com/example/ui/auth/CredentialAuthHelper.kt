@@ -16,13 +16,19 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+const val NEXUS_ACCOUNT_ALREADY_EXISTS_MSG =
+    "Ce compte existe déjà dans la famille Nexus. Veuillez vous connecter seulement."
 
 private fun Context.findActivity(): Activity? =
     generateSequence(this) { (it as? ContextWrapper)?.baseContext }
@@ -89,7 +95,9 @@ fun onNexusCloudSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: () -> Unit = {},
+    isSignUpAttempt: Boolean = false,
+    onAccountAlreadyExists: ((String) -> Unit)? = null
 ) {
     if (credentialManager == null) {
         onAuthError("Service d'authentification Cloud indisponible sur cet appareil.")
@@ -116,10 +124,43 @@ fun onNexusCloudSignInClicked(
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                val authResult = Firebase.auth
+                    .signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                    .await()
+                val signedInUser = authResult.user
+                if (isSignUpAttempt && signedInUser != null) {
+                    val isReturningAuthUser = authResult.additionalUserInfo?.isNewUser == false
+                    val firestoreDocExists = runCatching {
+                        val dbId = context.applicationContext.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(dbId)
+                        withTimeoutOrNull(4500L) {
+                            db.collection("users").document(signedInUser.uid).get().await().exists()
+                        } ?: false
+                    }.getOrDefault(false)
+
+                    if (isReturningAuthUser || firestoreDocExists) {
+                        runCatching { Firebase.auth.signOut() }
+                        runCatching {
+                            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                        }
+                        if (onAccountAlreadyExists != null) {
+                            onAccountAlreadyExists(NEXUS_ACCOUNT_ALREADY_EXISTS_MSG)
+                        } else {
+                            onAuthError(NEXUS_ACCOUNT_ALREADY_EXISTS_MSG)
+                        }
+                        return@launch
+                    }
+                }
                 onAuthSuccess()
             } else {
                 onAuthError("Type d'identifiant Nexus inattendu.")
+            }
+        } catch (_: FirebaseAuthUserCollisionException) {
+            runCatching { Firebase.auth.signOut() }
+            if (onAccountAlreadyExists != null) {
+                onAccountAlreadyExists(NEXUS_ACCOUNT_ALREADY_EXISTS_MSG)
+            } else {
+                onAuthError(NEXUS_ACCOUNT_ALREADY_EXISTS_MSG)
             }
         } catch (e: GetCredentialCancellationException) {
             Log.w("Auth", "Nexus Cloud sign-in cancelled: ${e.message}", e)
