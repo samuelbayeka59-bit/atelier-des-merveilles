@@ -63,6 +63,10 @@ object UnityAdController {
     var lastBannerErrorMessage: String? = null
         private set
 
+    @Volatile
+    var lastInterstitialErrorMessage: String? = null
+        private set
+
     private var readyPlacementId: String? = null
     private var isLoadingRewarded = false
     private var loadingStartedAtMs: Long = 0L
@@ -72,8 +76,22 @@ object UnityAdController {
 
     private var readyInterstitialPlacementId: String? = null
     private var isLoadingInterstitial = false
+    private var interstitialRetryJob: Job? = null
+    private var interstitialRetryCount = 0
     private var lastInterstitialShownAtMs: Long = 0L
     private const val INTERSTITIAL_COOLDOWN_MS = 60_000L
+    private const val INTERSTITIAL_RETRY_DELAY_MS = 20_000L
+
+    fun diagnosticsSummary(): String {
+        val bannerPart = lastBannerErrorMessage?.takeIf { it.isNotBlank() } ?: "OK"
+        val interPart = when {
+            !readyInterstitialPlacementId.isNullOrBlank() -> "Prête"
+            isLoadingInterstitial -> "Chargement..."
+            !lastInterstitialErrorMessage.isNullOrBlank() -> lastInterstitialErrorMessage
+            else -> "En attente"
+        }
+        return "Unity ID=$gameId | test=${BuildConfig.UNITY_TEST_MODE} | Ban($bannerPlacement)=$bannerPart | Int($interstitialPlacement)=$interPart"
+    }
 
     fun hasReadyRewardedAd(): Boolean =
         isConfigured && _isSdkReady.value && !readyPlacementId.isNullOrBlank()
@@ -89,6 +107,9 @@ object UnityAdController {
             isInitializing = false
             if (!hasReadyRewardedAd()) {
                 preloadRewardedAd(appCtx)
+            }
+            if (!hasReadyInterstitialAd()) {
+                preloadInterstitialAd(appCtx)
             }
             return
         }
@@ -443,6 +464,9 @@ object UnityAdController {
         val placementId = interstitialPlacement
         if (placementId.isBlank()) return
 
+        val appCtx = context.applicationContext
+        interstitialRetryJob?.cancel()
+        interstitialRetryJob = null
         isLoadingInterstitial = true
         runCatching {
             UnityAds.load(
@@ -451,7 +475,9 @@ object UnityAdController {
                     override fun onUnityAdsAdLoaded(loadedPlacementId: String) {
                         adScope.launch(Dispatchers.Main) {
                             isLoadingInterstitial = false
+                            interstitialRetryCount = 0
                             readyInterstitialPlacementId = loadedPlacementId.ifBlank { placementId }
+                            lastInterstitialErrorMessage = null
                             Log.d(TAG, "Unity interstitial preloaded: $readyInterstitialPlacementId")
                         }
                     }
@@ -464,7 +490,9 @@ object UnityAdController {
                         adScope.launch(Dispatchers.Main) {
                             isLoadingInterstitial = false
                             readyInterstitialPlacementId = null
+                            lastInterstitialErrorMessage = "[$error]: $message"
                             Log.w(TAG, "Unity interstitial preload failed ($placementId): [$error] $message")
+                            scheduleInterstitialRetry(appCtx)
                         }
                     }
                 }
@@ -472,7 +500,21 @@ object UnityAdController {
         }.onFailure { err ->
             isLoadingInterstitial = false
             readyInterstitialPlacementId = null
+            lastInterstitialErrorMessage = err.message ?: err::class.simpleName
             Log.w(TAG, "Unity interstitial load threw", err)
+            scheduleInterstitialRetry(appCtx)
+        }
+    }
+
+    private fun scheduleInterstitialRetry(appCtx: Context) {
+        if (interstitialRetryJob?.isActive == true) return
+        val delayMs = (INTERSTITIAL_RETRY_DELAY_MS * (interstitialRetryCount.coerceAtMost(3) + 1))
+        interstitialRetryCount = (interstitialRetryCount + 1).coerceAtMost(5)
+        interstitialRetryJob = adScope.launch(Dispatchers.Main) {
+            delay(delayMs)
+            if (isConfigured && _isSdkReady.value && readyInterstitialPlacementId.isNullOrBlank()) {
+                preloadInterstitialAd(appCtx)
+            }
         }
     }
 

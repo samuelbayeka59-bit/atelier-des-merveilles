@@ -150,6 +150,8 @@ object AdMediationController {
             onAdClosed = onAdClosed
         )
     }
+
+    fun diagnosticsSummary(): String = UnityAdController.diagnosticsSummary()
 }
 
 private enum class UnityBannerApiMode {
@@ -186,12 +188,21 @@ fun AtelierBannerAd(
     var loadedLegacyView by remember(slotTag) { mutableStateOf<BannerView?>(null) }
     var loadAttempt by remember(slotTag) { mutableIntStateOf(0) }
     var awaitingRetry by remember(slotTag) { mutableStateOf(false) }
+    var staggerReady by remember(slotTag) { mutableStateOf(slotTag == "bottom") }
     var lastHandledRetryTrigger by remember(slotTag) { mutableIntStateOf(manualRetryTrigger) }
     var slotStatusMessage by remember(slotTag) {
         mutableStateOf(
             if (unityConfigured) "Unity Ads • $bannerPlacement"
             else "Unity Ads non configuré"
         )
+    }
+
+    // Stagger secondary banner slot slightly so both slots don't collide on the same frame
+    LaunchedEffect(slotTag, visible, unitySdkReady) {
+        if (!staggerReady && visible && unitySdkReady) {
+            delay(950L)
+            staggerReady = true
+        }
     }
 
     // Ensure Unity Ads initializes if the banner becomes visible before init completes
@@ -264,10 +275,11 @@ fun AtelierBannerAd(
         val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
         // Mode 1: Modern Unity Ads 4.21.0 BannerAd.load(...)
-        DisposableEffect(visible, unitySdkReady, bannerWidthDp, bannerHeightPxDp, slotTag, apiMode, loadAttempt) {
+        DisposableEffect(visible, unitySdkReady, staggerReady, bannerWidthDp, bannerHeightPxDp, slotTag, apiMode, loadAttempt) {
             if (
                 !visible ||
                 !unitySdkReady ||
+                !staggerReady ||
                 apiMode != UnityBannerApiMode.MODERN_BANNER_AD ||
                 loadedBanner != null ||
                 loadedLegacyView != null ||

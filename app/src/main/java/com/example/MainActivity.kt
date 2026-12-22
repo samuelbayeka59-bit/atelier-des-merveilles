@@ -501,7 +501,7 @@ private fun AtelierAppSession(
     val maybeShowPendingInterstitial: (() -> Unit) -> Unit = { then ->
         val activity = context.findActivity()
         if (!safeMode && isOnline && activity != null && viewModel.consumePendingInterstitial()) {
-            AdMediationController.showInterstitialIfReady(
+            val shown = AdMediationController.showInterstitialIfReady(
                 activity = activity,
                 onAdOpened = { audioManager.setDuckedForAd(true) },
                 onAdClosed = {
@@ -509,6 +509,9 @@ private fun AtelierAppSession(
                     then()
                 }
             )
+            if (!shown) {
+                then()
+            }
         } else {
             then()
         }
@@ -716,7 +719,7 @@ private fun AtelierAppSession(
                                             AdMediationController.requestBannerRetry()
                                         }
                                         showToastFeedback(
-                                            if (liveOnline) AdMediationController.bannerStatus.value else strings.offlineLabel
+                                            if (liveOnline) AdMediationController.diagnosticsSummary() else strings.offlineLabel
                                         )
                                     }
                                 },
