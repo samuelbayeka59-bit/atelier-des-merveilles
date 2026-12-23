@@ -90,6 +90,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.AtelierApplication
+import com.example.ads.AdMediationController
 import com.example.audio.AudioSettingsState
 import com.example.audio.LocalAtelierAudio
 import com.example.audio.LocalAtelierVoice
@@ -363,6 +365,71 @@ fun PremiumSettingsAndShopScreen(
                             .testTag("settings_check_updates_button")
                     ) {
                         Text("Vérifier les mises à jour (v${com.example.BuildConfig.VERSION_NAME})")
+                    }
+
+                    var adDiagText by remember { mutableStateOf("") }
+                    var showAdDiag by remember { mutableStateOf(false) }
+                    OutlinedButton(
+                        onClick = {
+                            audio?.playClick()
+                            val netTransport = ExternalLinkOpener.hasActiveTransport(context)
+                            val netValidated = ExternalLinkOpener.hasInternetConnection(context)
+                            val bgErr = runCatching {
+                                val f = File(context.filesDir, AtelierApplication.BG_ERROR_FILE)
+                                if (f.exists()) f.readText().take(260) else ""
+                            }.getOrDefault("")
+                            val status = AdMediationController.bannerStatus.value
+                            adDiagText = buildString {
+                                appendLine("Version: v${com.example.BuildConfig.VERSION_NAME} (code ${com.example.BuildConfig.VERSION_CODE})")
+                                appendLine("Réseau: transport=${if (netTransport) "OUI" else "NON"} | validé=${if (netValidated) "OUI" else "NON"}")
+                                appendLine(AdMediationController.diagnosticsSummary())
+                                append("Dernier état bannière: $status")
+                                if (bgErr.isNotBlank()) {
+                                    append("\nErreur bg: ${bgErr.replace('\n', ' ')}")
+                                }
+                            }
+                            showAdDiag = true
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_unity_diag_button")
+                    ) {
+                        Text("Diagnostic pubs Unity Ads")
+                    }
+
+                    if (showAdDiag) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = adDiagText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Button(
+                                    onClick = {
+                                        audio?.playClick()
+                                        AdMediationController.forceReloadAll(context)
+                                        onShowFeedback("Rechargement Unity Ads lancé...")
+                                        adDiagText = AdMediationController.diagnosticsSummary()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("settings_unity_reload_button")
+                                ) {
+                                    Text("Recharger les pubs")
+                                }
+                            }
+                        }
                     }
                 }
             }

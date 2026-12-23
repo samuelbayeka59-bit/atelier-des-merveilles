@@ -75,41 +75,21 @@ jobs:
           fi
 
       - name: Verify Unity Ads Configuration
-        env:
-          UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
-          UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
-          UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}
-          UNITY_BANNER_PLACEMENT: ${{ secrets.UNITY_BANNER_PLACEMENT }}
         run: |
-          EFF_GAME_ID="${UNITY_GAME_ID:-800528033}"
-          EFF_REWARDED="${UNITY_REWARDED_PLACEMENT:-BP_Rewarded_Android}"
-          EFF_INTER="${UNITY_INTERSTITIAL_PLACEMENT:-BP_Interstitial_Android}"
-          EFF_BANNER="${UNITY_BANNER_PLACEMENT:-BP_Banner_Android}"
-          echo "Resolved UNITY_GAME_ID=$EFF_GAME_ID (default: 800528033)"
-          echo "Resolved UNITY_BANNER_PLACEMENT=$EFF_BANNER (default: BP_Banner_Android)"
-          echo "Resolved UNITY_INTERSTITIAL_PLACEMENT=$EFF_INTER (default: BP_Interstitial_Android)"
-          echo "Resolved UNITY_REWARDED_PLACEMENT=$EFF_REWARDED (default: BP_Rewarded_Android)"
-          echo "Resolved UNITY_TEST_MODE=false"
-          if [ "$EFF_GAME_ID" != "800528033" ]; then
-            echo "::warning::GitHub Secret UNITY_GAME_ID ($EFF_GAME_ID) remplace la valeur officielle 800528033 !"
-          fi
-          if [ "$EFF_BANNER" != "BP_Banner_Android" ]; then
-            echo "::warning::GitHub Secret UNITY_BANNER_PLACEMENT ($EFF_BANNER) remplace la valeur officielle BP_Banner_Android !"
-          fi
-          if [ "$EFF_INTER" != "BP_Interstitial_Android" ]; then
-            echo "::warning::GitHub Secret UNITY_INTERSTITIAL_PLACEMENT ($EFF_INTER) remplace la valeur officielle BP_Interstitial_Android !"
-          fi
-          if [ "$EFF_REWARDED" != "BP_Rewarded_Android" ]; then
-            echo "::warning::GitHub Secret UNITY_REWARDED_PLACEMENT ($EFF_REWARDED) remplace la valeur officielle BP_Rewarded_Android !"
-          fi
+          echo "Using locked verified Unity Ads config (same as Preview):"
+          echo "  UNITY_GAME_ID=800528033"
+          echo "  UNITY_BANNER_PLACEMENT=BP_Banner_Android"
+          echo "  UNITY_INTERSTITIAL_PLACEMENT=BP_Interstitial_Android"
+          echo "  UNITY_REWARDED_PLACEMENT=BP_Rewarded_Android"
+          echo "  UNITY_TEST_MODE=false"
 
       - name: Build Signed Release APK (Store Ready)
         if: steps.keystore.outputs.mode == 'release'
         env:
-          UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
-          UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
-          UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}
-          UNITY_BANNER_PLACEMENT: ${{ secrets.UNITY_BANNER_PLACEMENT }}
+          UNITY_GAME_ID: "800528033"
+          UNITY_REWARDED_PLACEMENT: "BP_Rewarded_Android"
+          UNITY_INTERSTITIAL_PLACEMENT: "BP_Interstitial_Android"
+          UNITY_BANNER_PLACEMENT: "BP_Banner_Android"
           UNITY_TEST_MODE: "false"
           GITHUB_REPO: ${{ github.repository }}
           REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}
@@ -123,10 +103,10 @@ jobs:
       - name: Build Debug APK (Test Fallback)
         if: steps.keystore.outputs.mode == 'debug'
         env:
-          UNITY_GAME_ID: ${{ secrets.UNITY_GAME_ID }}
-          UNITY_REWARDED_PLACEMENT: ${{ secrets.UNITY_REWARDED_PLACEMENT }}
-          UNITY_INTERSTITIAL_PLACEMENT: ${{ secrets.UNITY_INTERSTITIAL_PLACEMENT }}
-          UNITY_BANNER_PLACEMENT: ${{ secrets.UNITY_BANNER_PLACEMENT }}
+          UNITY_GAME_ID: "800528033"
+          UNITY_REWARDED_PLACEMENT: "BP_Rewarded_Android"
+          UNITY_INTERSTITIAL_PLACEMENT: "BP_Interstitial_Android"
+          UNITY_BANNER_PLACEMENT: "BP_Banner_Android"
           UNITY_TEST_MODE: "false"
           GITHUB_REPO: ${{ github.repository }}
           REQUIRE_OFFICIAL_STORE_INSTALL: ${{ secrets.REQUIRE_OFFICIAL_STORE_INSTALL }}

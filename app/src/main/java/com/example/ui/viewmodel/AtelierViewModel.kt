@@ -152,10 +152,21 @@ class AtelierViewModel(
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            false
+            connectivityObserver.hasUsableTransport()
         )
 
     val shouldShowBannerAd: StateFlow<Boolean> = isDeviceOnline
+        .let { onlineFlow ->
+            kotlinx.coroutines.flow.flow {
+                onlineFlow.collect { online ->
+                    emit(online || connectivityObserver.hasUsableTransport())
+                }
+            }.stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                connectivityObserver.hasUsableTransport()
+            )
+        }
 
     private val _adErrorDialogState = MutableStateFlow<AdErrorDialogState?>(null)
     val adErrorDialogState: StateFlow<AdErrorDialogState?> = _adErrorDialogState.asStateFlow()

@@ -82,15 +82,53 @@ object UnityAdController {
     private const val INTERSTITIAL_COOLDOWN_MS = 60_000L
     private const val INTERSTITIAL_RETRY_DELAY_MS = 20_000L
 
+    val rewardedPlacementName: String
+        get() = rewardedPlacement
+
+    val interstitialPlacementName: String
+        get() = interstitialPlacement
+
+    @Volatile
+    var lastInitErrorMessage: String? = null
+        private set
+
     fun diagnosticsSummary(): String {
-        val bannerPart = lastBannerErrorMessage?.takeIf { it.isNotBlank() } ?: "OK"
+        val bannerPart = lastBannerErrorMessage?.takeIf { it.isNotBlank() } ?: "OK / En attente"
         val interPart = when {
             !readyInterstitialPlacementId.isNullOrBlank() -> "Prête"
             isLoadingInterstitial -> "Chargement..."
             !lastInterstitialErrorMessage.isNullOrBlank() -> lastInterstitialErrorMessage
             else -> "En attente"
         }
-        return "Unity ID=$gameId | test=${BuildConfig.UNITY_TEST_MODE} | Ban($bannerPlacement)=$bannerPart | Int($interstitialPlacement)=$interPart"
+        val rewardPart = when {
+            !readyPlacementId.isNullOrBlank() -> "Prête"
+            isLoadingRewarded -> "Chargement..."
+            !lastRewardedErrorMessage.isNullOrBlank() -> lastRewardedErrorMessage
+            else -> "En attente"
+        }
+        val sdkText = if (_isSdkReady.value || UnityAds.isInitialized) {
+            "Prêt (${UnityAds.version})"
+        } else {
+            lastInitErrorMessage?.let { "Échec: $it" } ?: "Non initialisé"
+        }
+        return "SDK=$sdkText | ID=$gameId (test=${BuildConfig.UNITY_TEST_MODE})\n" +
+            "Bannière ($bannerPlacement): $bannerPart\n" +
+            "Interstitielle ($interstitialPlacement): $interPart\n" +
+            "Récompensée ($rewardedPlacement): $rewardPart"
+    }
+
+    fun forceReloadAll(context: Context) {
+        val appCtx = context.applicationContext
+        interstitialRetryJob?.cancel()
+        interstitialRetryJob = null
+        interstitialRetryCount = 0
+        if (!_isSdkReady.value && !UnityAds.isInitialized) {
+            initialize(appCtx)
+        } else {
+            _isSdkReady.value = true
+            preloadRewardedAd(appCtx)
+            preloadInterstitialAd(appCtx)
+        }
     }
 
     fun hasReadyRewardedAd(): Boolean =
@@ -125,6 +163,7 @@ object UnityAdController {
                     override fun onInitializationComplete() {
                         isInitializing = false
                         _isSdkReady.value = true
+                        lastInitErrorMessage = null
                         Log.d(
                             TAG,
                             "Unity Ads init complete (sdk=${UnityAds.version}, gameId=$gameId, testMode=${BuildConfig.UNITY_TEST_MODE})"
@@ -141,6 +180,7 @@ object UnityAdController {
                     ) {
                         isInitializing = false
                         _isSdkReady.value = false
+                        lastInitErrorMessage = "[$error]: $message"
                         lastRewardedErrorMessage = "Unity init [$error]: $message"
                         Log.w(TAG, "Unity Ads init failed: [$error] $message")
                         adScope.launch(Dispatchers.Main) {
@@ -152,6 +192,7 @@ object UnityAdController {
         }.onFailure { err ->
             isInitializing = false
             _isSdkReady.value = false
+            lastInitErrorMessage = err.message ?: err::class.simpleName
             lastRewardedErrorMessage = "Unity init exception: ${err.message ?: err::class.simpleName}"
             Log.w(TAG, "Unity Ads initialize threw", err)
             dispatchPreloadFailure()
