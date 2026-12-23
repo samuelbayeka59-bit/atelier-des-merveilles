@@ -347,12 +347,7 @@ fun AtelierBannerAd(
                                         AdMediationController.updateBannerStatus(reason)
                                     }
                                     loadedBanner = null
-                                    if (hostActivity != null) {
-                                        apiMode = UnityBannerApiMode.LEGACY_BANNER_VIEW
-                                        loadAttempt += 1
-                                    } else {
-                                        awaitingRetry = true
-                                    }
+                                    awaitingRetry = true
                                     return@post
                                 }
 

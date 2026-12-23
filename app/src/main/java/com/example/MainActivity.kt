@@ -63,6 +63,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -623,6 +624,9 @@ private fun AtelierAppSession(
         }
     }
 
+    val latestIsOnline by rememberUpdatedState(isOnline)
+    val latestSafeMode by rememberUpdatedState(safeMode)
+
     DisposableEffect(lifecycleOwner, audioManager) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -642,6 +646,9 @@ private fun AtelierAppSession(
                     audioManager.onAppResume()
                     AtelierNotificationManager.loadState(context)
                     viewModel.refreshConnectivity()
+                    if (!latestSafeMode && latestIsOnline) {
+                        AdMediationController.onNetworkBecameOnline(context)
+                    }
                     viewModel.refreshDailyStateForNewDay()
                 }
                 else -> Unit

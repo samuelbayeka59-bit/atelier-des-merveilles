@@ -52,6 +52,9 @@ object UnityAdController {
             .distinct()
 
     private var isInitializing = false
+    private var initStartedAtMs: Long = 0L
+    private var initWatchdogJob: Job? = null
+    private const val INIT_TIMEOUT_MS = 25_000L
     private val _isSdkReady = MutableStateFlow(false)
     val isSdkReady: StateFlow<Boolean> = _isSdkReady.asStateFlow()
 
@@ -141,6 +144,8 @@ object UnityAdController {
         if (!isConfigured) return
         val appCtx = context.applicationContext
         if (UnityAds.isInitialized) {
+            initWatchdogJob?.cancel()
+            initWatchdogJob = null
             _isSdkReady.value = true
             isInitializing = false
             if (!hasReadyRewardedAd()) {
@@ -151,9 +156,30 @@ object UnityAdController {
             }
             return
         }
-        if (isInitializing || _isSdkReady.value) return
+        if (_isSdkReady.value) return
+        val nowMs = System.currentTimeMillis()
+        if (isInitializing && nowMs - initStartedAtMs in 0L until INIT_TIMEOUT_MS) {
+            return
+        }
 
         isInitializing = true
+        initStartedAtMs = nowMs
+        initWatchdogJob?.cancel()
+        initWatchdogJob = adScope.launch(Dispatchers.Main) {
+            delay(INIT_TIMEOUT_MS)
+            if (UnityAds.isInitialized) {
+                isInitializing = false
+                _isSdkReady.value = true
+                lastInitErrorMessage = null
+                preloadRewardedAd(appCtx)
+                preloadInterstitialAd(appCtx)
+            } else if (isInitializing) {
+                isInitializing = false
+                lastInitErrorMessage = "Délai d'initialisation dépassé"
+                Log.w(TAG, "Unity Ads init timed out after ${INIT_TIMEOUT_MS}ms; resetting lock for retry")
+                dispatchPreloadFailure()
+            }
+        }
         runCatching {
             UnityAds.initialize(
                 appCtx,
@@ -161,6 +187,8 @@ object UnityAdController {
                 BuildConfig.UNITY_TEST_MODE,
                 object : IUnityAdsInitializationListener {
                     override fun onInitializationComplete() {
+                        initWatchdogJob?.cancel()
+                        initWatchdogJob = null
                         isInitializing = false
                         _isSdkReady.value = true
                         lastInitErrorMessage = null
@@ -178,6 +206,8 @@ object UnityAdController {
                         error: UnityAds.UnityAdsInitializationError,
                         message: String
                     ) {
+                        initWatchdogJob?.cancel()
+                        initWatchdogJob = null
                         isInitializing = false
                         _isSdkReady.value = false
                         lastInitErrorMessage = "[$error]: $message"
@@ -190,6 +220,8 @@ object UnityAdController {
                 }
             )
         }.onFailure { err ->
+            initWatchdogJob?.cancel()
+            initWatchdogJob = null
             isInitializing = false
             _isSdkReady.value = false
             lastInitErrorMessage = err.message ?: err::class.simpleName
@@ -202,7 +234,7 @@ object UnityAdController {
     fun onNetworkBecameOnline(context: Context) {
         if (!isConfigured) return
         val appCtx = context.applicationContext
-        if (!_isSdkReady.value) {
+        if (!_isSdkReady.value && !UnityAds.isInitialized) {
             initialize(appCtx)
         } else {
             adScope.launch(Dispatchers.Main) {
